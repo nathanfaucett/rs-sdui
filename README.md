@@ -25,6 +25,7 @@ Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does
 | Package     | Purpose                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------- |
 | `@sdui/web` | Renderer-independent processor connections, async transports, and SharedWorker synchronization. |
+| `@sdui/a2ui-svelte` | Zod 4 A2UI catalog authoring, deterministic JSON, and Svelte 5 runtime assembly. |
 
 Reusable TypeScript, WASM, and npm packages live under `packages/`. Deployable and demo applications live under `apps/`. The helper does not select a rendering library.
 

@@ -90,7 +90,9 @@
       "!**/coverage",
       "!**/target",
       "!**/common_types.json",
-      "!**/catalog.json"
+      "!**/catalog.json",
+      "!**/.svelte-kit",
+      "!**/*.svelte"
     ]
   }
 }

@@ -29,3 +29,31 @@ test("converts resolved bindings and nested properties without mutating node pro
   assert.deepEqual(writes, [3]);
   assert.equal(output.setValues, undefined);
 });
+
+test("converts nested writable bindings and preserves action and validation values", () => {
+  const writes = [];
+  const readOnly = new ResolvedBinding("Read only");
+  const writable = new WritableBinding("Initial", (value) => writes.push(value), "/nested/value");
+  const action = () => Promise.resolve();
+  const validationResults = [{ valid: false, message: "Required", severity: "error" }];
+  const input = {
+    label: readOnly,
+    nested: { value: writable },
+    action,
+    isValid: false,
+    validationResults,
+  };
+
+  const output = toViewProps(input);
+  assert.equal(output.label, "Read only");
+  assert.equal(Object.hasOwn(output, "setLabel"), false);
+  assert.equal(output.nested.value, "Initial");
+  assert.equal(typeof output.nested.setValue, "function");
+  assert.equal(output.action, action);
+  assert.equal(output.isValid, false);
+  assert.deepEqual(output.validationResults, validationResults);
+
+  output.nested.setValue("Updated");
+  assert.deepEqual(writes, ["Updated"]);
+  assert.equal(Object.hasOwn(input.nested, "setValue"), false);
+});

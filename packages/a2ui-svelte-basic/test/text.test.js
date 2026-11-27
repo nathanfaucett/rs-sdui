@@ -53,9 +53,7 @@ test("Text never renders agent HTML, links, images, or event attributes", async 
       "[link](https://example.com)",
       "![image](https://example.com/image.png)",
       "**safe**",
-    ].join("
-
-"),
+    ].join("\n\n"),
   });
   const text = document.querySelector("[data-a2ui-text]");
   assert.ok(text);

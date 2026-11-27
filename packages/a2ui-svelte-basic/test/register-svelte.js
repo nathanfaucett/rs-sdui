@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
-import { compile } from "svelte/compiler";
+import { registerHooks, stripTypeScriptTypes } from "node:module";
+import { compile, compileModule } from "svelte/compiler";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -17,12 +17,18 @@ registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (!url.endsWith(".svelte")) return nextLoad(url, context);
+    const isComponent = url.endsWith(".svelte");
+    const isRuneModule = url.endsWith(".svelte.js") || url.endsWith(".svelte.ts");
+    if (!isComponent && !isRuneModule) return nextLoad(url, context);
+
     const source = readFileSync(new URL(url), "utf8");
-    const compiled = compile(source, {
-      filename: new URL(url).pathname,
-      generate: "client",
-    });
+    const filename = new URL(url).pathname;
+    const compiled = isComponent
+      ? compile(source, { filename, generate: "client" })
+      : compileModule(url.endsWith(".svelte.ts") ? stripTypeScriptTypes(source) : source, {
+          filename,
+          generate: "client",
+        });
     return { format: "module", source: compiled.js.code, shortCircuit: true };
   },
 });

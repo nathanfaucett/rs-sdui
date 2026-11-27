@@ -1,0 +1,21 @@
+@layer ui-sdk;
+
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+@source "./**/*.{ts,svelte}";
+
+@theme inline {
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --radius-card: var(--radius);
+}
+
+@layer ui-sdk {
+  :where([data-slot][hidden]:not([hidden="until-found"])) {
+    /* biome-ignore lint/complexity/noImportantStyles: Keep closed UI SDK parts hidden before hydration. */
+    display: none !important;
+  }
+}

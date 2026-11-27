@@ -8,6 +8,7 @@ const forbidden = [
   /node:fs/,
   /authoring/,
   /catalog-json/,
+  /setSignalImplementation/,
   /\.\/emit\.js/,
   /\.\/annotations\.js/,
   /\.\/catalog-definition\.js/,
@@ -31,6 +32,9 @@ test("root and runtime entries exclude Zod 4, Node, and authoring modules", asyn
   const rootClosure = await dependencyClosure(new URL("dist/index.js", root));
   const runtimeClosure = await dependencyClosure(new URL("dist/runtime-catalog.js", root));
   assert.ok(rootClosure.has(new URL("dist/runtime-properties.js", root).href));
+  assert.ok(rootClosure.has(new URL("dist/A2uiSurface.svelte", root).href));
+  assert.ok(rootClosure.has(new URL("dist/A2uiNode.svelte", root).href));
+  assert.ok(rootClosure.has(new URL("dist/signal-value.js", root).href));
   assert.ok(runtimeClosure.size >= 1);
 
   const manifest = JSON.parse(await readFile(new URL("package.json", root), "utf8"));

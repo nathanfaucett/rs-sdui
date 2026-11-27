@@ -6,7 +6,7 @@ Typed A2UI v1.0 catalog authoring and runtime assembly for Svelte 5. One Zod 4 s
 
 | Import | Purpose | Dependencies |
 | --- | --- | --- |
-| `@sdui/a2ui-svelte` | View types and resolved-property conversion | Svelte and `@a2ui/web_core` |
+| `@sdui/a2ui-svelte` | `A2uiSurface`, `A2uiNode`, view types, and resolved-property conversion | Svelte and `@a2ui/web_core` |
 | `@sdui/a2ui-svelte/authoring` | Zod 4 definitions, wire helpers, annotations, and property types | Zod 4; no DOM or Node APIs |
 | `@sdui/a2ui-svelte/runtime-catalog` | Generated JSON to an executable, view-extended SDK `Catalog` | `@a2ui/web_core`; no Zod 4 |
 | `@sdui/a2ui-svelte/catalog-json` | Deterministic emission and file writing | Zod 4 and Node filesystem |
@@ -84,9 +84,46 @@ import { operations } from "./operations.js";
 const catalog = createRuntimeCatalog(catalogDocument, operations);
 ```
 
-The adapter calls official `Catalog.fromJson()` and `copyWith()`. Loaded `JsonComponentApi` and `JsonFunctionApi` entries retain their original JSON definitions when views and executables attach, so `catalog.toJson()` preserves the input document. Function execution is adapted with official `createFunctionImplementation`; the generated JSON is not changed.
+The adapter calls official `Catalog.fromJson()` and `copyWith()`. Loaded `JsonComponentApi` and `JsonFunctionApi` subclasses retain their original JSON definitions when views and executables attach, so `catalog.toJson()` preserves the input document. SDK 0.16.1 does not export `copyLoadedDefinition`; the official loaded-entry constructors perform that definition registration. Function execution is adapted with official `createFunctionImplementation`; the generated JSON is not changed.
 
 `toViewProps()` converts official `NodeResolver` properties for a Svelte view. It recursively unwraps `ResolvedBinding`, adds setters only for `WritableBinding`, preserves `NodeAction` and `ComponentNode`, and does not mutate node properties.
+
+## Render a surface
+
+```svelte
+<script lang="ts">
+  import { A2uiSurface } from "@sdui/a2ui-svelte";
+  import type { SurfaceModel } from "@a2ui/web_core";
+  import type { ViewComponent } from "@sdui/a2ui-svelte";
+
+  let { surface }: { surface?: SurfaceModel<ViewComponent> } = $props();
+</script>
+
+<A2uiSurface {surface} />
+```
+
+The application owns the `MessageProcessor`, catalog registration, transport, surface selection, and reconnection. `A2uiSurface` creates one official `NodeResolver` for the current surface and disposes it on replacement or unmount. `undefined` renders nothing. Create a fresh processor for a full reconnect snapshot, then pass its surface to the same component.
+
+`A2uiNode` dispatches through `node.impl.view`, never a global component-name registry. It keys each view by `node.id`, so a replaced protocol instance resets local view state. Pending, unknown-type, cyclic, and disposed nodes render nothing.
+
+A view receives converted resolved properties. It renders child `ComponentNode` values recursively:
+
+```svelte
+<script>
+  import { A2uiNode } from "@sdui/a2ui-svelte";
+
+  let { child, children = [] } = $props();
+</script>
+
+{#if child}
+  <A2uiNode node={child} />
+{/if}
+{#each children as childNode (childNode.id)}
+  <A2uiNode node={childNode} />
+{/each}
+```
+
+The signal adapter uses Svelte `createSubscriber` with official `effect`, `getValue`, and `peekValue` calls. It does not change the SDK global signal implementation. Subscriptions stop on replacement and unmount. The resolver retains ownership of nodes and binders; unmounting a view does not dispose them.
 
 ## Zod version boundary
 

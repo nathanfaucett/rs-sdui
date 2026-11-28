@@ -58,6 +58,7 @@ function returnFocus() {
     <DialogBackdrop data-a2ui-modal-backdrop />
     <DialogContent
       data-a2ui-modal-content
+      initialFocus="content"
       finalFocus={returnFocus}
       {...commonAttributes(accessibility)}
     >

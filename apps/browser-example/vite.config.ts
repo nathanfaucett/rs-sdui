@@ -1,4 +1,5 @@
 import tailwindcss from "@tailwindcss/vite";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 
 const { SERVER_WS_ADDR, PORT } = process.env;
@@ -15,7 +16,7 @@ const websocketProxy = { target: `ws://${websocketAddress}`, ws: true };
 export default defineConfig({
   root: ".",
   publicDir: "public",
-  plugins: [tailwindcss()],
+  plugins: [svelte(), tailwindcss()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

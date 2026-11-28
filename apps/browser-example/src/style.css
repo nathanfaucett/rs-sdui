@@ -1,1 +1,11 @@
+@layer ui-sdk;
+@import "@sdui/a2ui-svelte-basic/styles.css";
 @import "tailwindcss";
+
+:root {
+  --card: var(--color-slate-900);
+  --card-foreground: var(--color-slate-100);
+  --border: var(--color-slate-700);
+  --muted-foreground: var(--color-slate-400);
+  --radius: var(--radius-xl);
+}

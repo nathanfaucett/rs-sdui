@@ -188,3 +188,21 @@ fn generated_validation_functions_work_as_check_rule_conditions() {
         })
     );
 }
+
+#[test]
+fn browser_build_uses_the_package_catalog_and_retains_attribution() {
+    let build = include_str!("../build.rs");
+    assert!(build.contains("packages/a2ui-svelte-basic/catalog.json"));
+    assert!(!build.contains("pnpm"));
+
+    let notice = include_str!("../BASIC-NOTICE");
+    assert!(notice.contains("5ff1b05f02d39f969b52a942e78e864ef3ac01fa"));
+    assert!(notice.contains("Apache License 2.0"));
+
+    let catalog: Value = serde_json::from_str(include_str!(
+        "../../../../packages/a2ui-svelte-basic/catalog.json"
+    ))
+    .expect("package catalog must be valid JSON");
+    assert_eq!(catalog["components"].as_object().map(serde_json::Map::len), Some(18));
+    assert_eq!(catalog["functions"].as_object().map(serde_json::Map::len), Some(14));
+}

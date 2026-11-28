@@ -10,6 +10,10 @@ use crate::state::{Filter, Todo, TodoApp};
 impl TodoApp {
     #[must_use]
     pub fn view(&self) -> Element {
+        if let Some(gallery) = &self.gallery {
+            return crate::gallery::view(gallery);
+        }
+
         let remaining = self.remaining();
         let summary = if remaining == 1 {
             "1 task remaining".to_owned()
@@ -36,6 +40,11 @@ impl TodoApp {
             Button::new(
                 Text::new(format!("Clear completed ({completed})")),
                 Event::new("clear_completed").on(|state: &Self, _| state.clear_completed()),
+            )
+            .variant(ButtonVariant::Borderless),
+            Button::new(
+                Text::new("Open Basic gallery"),
+                Event::new("show_gallery").on(|state: &Self, _| state.show_gallery()),
             )
             .variant(ButtonVariant::Borderless),
         ))

@@ -4,7 +4,7 @@ Server-driven UI (SDUI) tools built on the [official A2UI v1.0 specification](ht
 
 Write owned Rust state, explicit transitions, and fluent catalog views. Run the same application on a server, in WASM, or on another Rust target. The output is always standard A2UI JSON. Transport and rendering stay outside the library.
 
-This workspace is not a full A2UI Core SDK, Agent SDK, or renderer. Official A2UI SDKs perform renderer-side expression evaluation, local input state, function execution, and rendering. The workspace provides offline function-schema validation and bidirectional function RPC, but no inference compiler.
+The Rust crates are not a full A2UI Core SDK or Agent SDK. Official A2UI SDKs perform renderer-side expression evaluation, local input state, and function execution; the Svelte packages provide catalog rendering. The workspace also provides offline function-schema validation and bidirectional function RPC, but no inference compiler.
 
 ## Rust crates
 
@@ -24,8 +24,9 @@ Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does
 
 | Package     | Purpose                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------- |
-| `@sdui/web` | Renderer-independent processor connections, async transports, and SharedWorker synchronization. |
-| `@sdui/a2ui-svelte` | Zod 4 A2UI catalog authoring, deterministic JSON, and the Svelte 5 surface renderer. |
+| `@sdui/web` | Renderer-independent processor connections, async transports, and SharedWorker synchronization. No renderer or application state. |
+| `@sdui/a2ui-svelte` | Svelte 5 surfaces, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. Applications retain processors and transports. |
+| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles. |
 
 Reusable TypeScript, WASM, and npm packages live under `packages/`. Deployable and demo applications live under `apps/`. The helper does not select a rendering library.
 
@@ -33,7 +34,7 @@ Reusable TypeScript, WASM, and npm packages live under `packages/`. Deployable a
 
 | Application             | Purpose                                                                             |
 | ----------------------- | ----------------------------------------------------------------------------------- |
-| `@sdui/browser-example` | A complete Rust/WASM todo application with two side-by-side official Lit renderers. |
+| `@sdui/browser-example` | One Rust/WASM todo application with selectable Svelte and Lit renderers and a complete Basic gallery. |
 
 ## Application model
 
@@ -313,9 +314,11 @@ The page starts with two configurable application instances. **Add instance** cr
 
 WASM is necessary because the Rust application executes inside that browser worker. `sdui` owns the reusable FFI on WASM targets; the example declares only `sdui::export_application!(crate::application, crate::TodoApp)`. `@sdui/web` owns worker synchronization. A server-hosted Rust application does not use the browser binding.
 
-`packages/web` defines the renderer-independent `Transport`/`Connection` seam, `connectMessageProcessor` wiring, and SharedWorker lifecycle helpers. Every connection exposes inbound messages as an `AsyncIterable` and accepts outbound renderer messages through `send()`. `SharedWorkerTransport`, `WebSocketTransport`, `SseTransport`, and `LocalStreamTransport` implement the same contract. The wire contains standard A2UI messages only; session IDs belong in worker names and WebSocket URLs. The example owns its Lit adapter in `apps/browser-example/src/mount-a2ui.ts`; other applications can use any rendering library.
+`packages/web` defines the renderer-independent `Transport`/`Connection` seam, `connectMessageProcessor` wiring, and SharedWorker lifecycle helpers. Every connection exposes inbound messages as an `AsyncIterable` and accepts outbound renderer messages through `send()`. `SharedWorkerTransport`, `WebSocketTransport`, `SseTransport`, and `LocalStreamTransport` implement the same contract. The wire contains standard A2UI messages only; session IDs belong in worker names and WebSocket URLs.
 
-A reconnection must use a fresh renderer mount and message processor. The new connection sends `Application::snapshot()` before new updates. The official processor rejects `createSurface` for an existing surface ID, so sending a snapshot into the old processor is invalid. Each renderer's **Go offline**/**Go online** toggle demonstrates missed updates and snapshot recovery while the other renderer keeps the worker alive. A transport with durable sequence replay can replay missed updates instead; otherwise, a full snapshot is the recovery mechanism. Do not blindly replay outbound actions because their side effects can already have run. If the application owner also stops, its in-memory state is gone; recovery then requires application-owned persistence.
+The example dynamically loads one application-owned adapter: `mount-a2ui-svelte.ts` mounts `@sdui/a2ui-svelte-basic`, while `mount-a2ui.ts` mounts official Lit. The renderer selector does not change transport, worker, session, or Rust runtime code. **Open Basic gallery** switches the same `TodoApp` to a fixture containing all 18 Basic components, all 14 Basic functions, typed bindings, checks, and standard event and function-call actions. **Return to Todo** restores the todo view.
+
+A reconnection must use a fresh renderer mount and message processor. Replacing or removing a renderer disposes its Svelte view or Lit element and its old processor. Going offline preserves the stale UI until reconnection or removal. The new connection sends `Application::snapshot()` before new updates. The official processor rejects `createSurface` for an existing surface ID, so sending a snapshot into the old processor is invalid. Each renderer's **Go offline**/**Go online** toggle demonstrates missed updates and snapshot recovery while the other renderer keeps the worker alive. A transport with durable sequence replay can replay missed updates instead; otherwise, a full snapshot is the recovery mechanism. Do not blindly replay outbound actions because their side effects can already have run. If the application owner also stops, its in-memory state is gone; recovery then requires application-owned persistence.
 
 The `dev` and `preview` scripts start the Rust WebSocket server on a dynamic internal port and use the named `sdui-browser` portless route. Vite proxies same-origin `/ws` connections to Rust. Portless supplies a dynamic `PORT` to Vite and prints the local `.localhost` URL. The standalone server listens on `127.0.0.1:8081`; override it with `SERVER_WS_ADDR`.
 
@@ -327,7 +330,9 @@ pnpm run check               # builds WASM and checks TypeScript and Biome
 pnpm run build               # production WASM + Vite build
 ```
 
-The example uses official `@a2ui/web_core 0.16.1` and `@a2ui/lit 0.16.0` with the matching official v1.0 Basic Catalog. `@sdui/web` depends only on protocol types and schemas from `web_core`, not Lit or another renderer. No compatibility transform is applied. Keep the schema and SDK revisions aligned.
+The example uses official `@a2ui/web_core 0.16.1` and optional `@a2ui/lit 0.16.0` with the matching official v1.0 Basic Catalog. The Svelte path uses `@sdui/a2ui-svelte` and `@sdui/a2ui-svelte-basic`; dynamic imports keep official Lit views out of that path. Rust code generation reads the checked-in `packages/a2ui-svelte-basic/catalog.json` directly and never invokes pnpm. `BASIC-NOTICE` retains the upstream commit and Apache License 2.0 attribution.
+
+`@sdui/web` depends only on protocol types and schemas from `web_core`, not Svelte, Lit, or another renderer. No compatibility transform is applied. Keep the schema and SDK revisions aligned. See the package READMEs for installation, UI SDK cascade-layer and theme setup, Zod 4 authoring, generation commands, custom catalogs, and runtime JSON loading.
 
 ## Validation
 

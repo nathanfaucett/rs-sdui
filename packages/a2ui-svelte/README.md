@@ -2,6 +2,26 @@
 
 Typed A2UI v1.0 catalog authoring and runtime assembly for Svelte 5. One Zod 4 schema defines each component's wire properties, generated JSON Schema, and resolved Svelte view properties.
 
+## Installation
+
+For a custom Svelte catalog:
+
+```sh
+pnpm add @sdui/a2ui-svelte @a2ui/web_core svelte
+pnpm add -D zod@4.6.7
+```
+
+Zod 4 is an optional peer and is required only by authoring and Node-only generation code. The root renderer and runtime-catalog entries do not load it. To use the ready-made Basic views and styles, follow `@sdui/a2ui-svelte-basic/README.md`.
+
+## Ownership
+
+| Owner | Responsibility |
+| --- | --- |
+| `@sdui/a2ui-svelte` | Surface/node rendering, property conversion, Zod 4 authoring, JSON emission, and runtime view/function attachment |
+| `@a2ui/web_core` | Message processing, resolved bindings, checks, function execution, and protocol semantics |
+| Application | Catalog documents, view selection, processor registration, transport, persistence, and reconnects |
+| `@sdui/a2ui-svelte-basic` | The standard Basic views and official Basic function executables |
+
 ## Entry points
 
 | Import | Purpose | Dependencies |
@@ -79,10 +99,21 @@ await writeCatalogJson("catalog.json", operations);
 ```ts
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import catalogDocument from "./catalog.json" with { type: "json" };
-import { operations } from "./operations.js";
+import MetricCardView from "./MetricCardView.svelte";
 
-const catalog = createRuntimeCatalog(catalogDocument, operations);
+const catalog = createRuntimeCatalog(catalogDocument, {
+  catalogId: "https://example.com/catalogs/operations.json",
+  components: [{ name: "MetricCard", view: MetricCardView }],
+  functions: [
+    {
+      name: "double",
+      execute: ({ value }: { value: number }) => value * 2,
+    },
+  ],
+});
 ```
+
+This browser module imports only JSON, views, and executable functions. It does not import the Zod 4 `operations` authoring definition. Share pure function implementations between authoring and runtime modules when required.
 
 The adapter calls official `Catalog.fromJson()` and `copyWith()`. Loaded `JsonComponentApi` and `JsonFunctionApi` subclasses retain their original JSON definitions when views and executables attach, so `catalog.toJson()` preserves the input document. SDK 0.16.1 does not export `copyLoadedDefinition`; the official loaded-entry constructors perform that definition registration. Function execution is adapted with official `createFunctionImplementation`; the generated JSON is not changed.
 
@@ -102,7 +133,9 @@ The adapter calls official `Catalog.fromJson()` and `copyWith()`. Loaded `JsonCo
 <A2uiSurface {surface} />
 ```
 
-The application owns the `MessageProcessor`, catalog registration, transport, surface selection, and reconnection. `A2uiSurface` creates one official `NodeResolver` for the current surface and disposes it on replacement or unmount. `undefined` renders nothing. Create a fresh processor for a full reconnect snapshot, then pass its surface to the same component.
+The application owns the `MessageProcessor`, catalog registration, transport, surface selection, and reconnection. `A2uiSurface` creates one official `NodeResolver` for the current surface and disposes it on replacement or unmount. `undefined` renders nothing.
+
+For a full reconnect, close the old connection and keep its stale UI while offline. Before the snapshot arrives, unmount the old surface, dispose its processor, and create a fresh processor and renderer mount. Register the same runtime catalogs before connecting transport. Apply `Application::snapshot()` only to the fresh processor because the old processor rejects duplicate `createSurface` messages. Do not replay outbound actions because their effects may already have run. The browser example implements this lifecycle in `apps/browser-example/src/main.ts` and its two mount adapters.
 
 `A2uiNode` dispatches through `node.impl.view`, never a global component-name registry. It keys each view by `node.id`, so a replaced protocol instance resets local view state. Pending, unknown-type, cyclic, and disposed nodes render nothing.
 

@@ -1,4 +1,4 @@
-use a2ui::{CheckRule, DynamicBoolean, Event};
+use a2ui::{CheckRule, DataBinding, DynamicBoolean, Event};
 use sdui::{Element, EventExt};
 use serde_json::json;
 
@@ -93,7 +93,7 @@ pub fn view(_gallery: &Gallery) -> Element {
                 {"label": "Lit", "value": "lit"},
                 {"label": "Rust", "value": "rust"},
             ]),
-            paths.choices(),
+            DataBinding::new(paths.choices().into_string()),
         )
         .label("Renderer choices")
         .variant(ChoicePickerVariant::MultipleSelection)

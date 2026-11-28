@@ -45,7 +45,7 @@ test("Button emits its official Basic schema and applies canonical validation", 
 });
 
 test("Button renders variants, children, weight, and accessibility overrides", async (t) => {
-  await mountTicket04Surface(t, {
+  const { processor } = await mountTicket04Surface(t, {
     components: [Row, Button, Card, Text],
     messages: [
       { id: "root", component: "Row", children: ["default", "primary", "borderless"] },
@@ -91,11 +91,33 @@ test("Button renders variants, children, weight, and accessibility overrides", a
   );
   assert.ok(buttons[0].querySelector("[data-a2ui-card]"));
   assert.equal(buttons[0].textContent.trim(), "Nested card content");
+  assert.equal(wrappers[0].hasAttribute("inert"), false);
   assert.equal(wrappers[0].style.getPropertyValue("--a2ui-weight"), "0");
   assert.equal(buttons[1].getAttribute("aria-label"), "Primary override");
   assert.equal(buttons[1].getAttribute("aria-description"), "Runs the primary action");
   assert.equal(wrappers[1].getAttribute("aria-live"), "polite");
   assert.match(buttons[2].className, /bg-transparent/);
+
+  processor.processMessages({
+    version: "1.0",
+    updateComponents: {
+      surfaceId: "main",
+      components: [
+        {
+          id: "primary",
+          component: "Button",
+          child: "primaryLabel",
+          action: { event: { name: "primary" } },
+          variant: "primary",
+          "@accessibility": { hidden: true },
+        },
+      ],
+    },
+  });
+  flushSync();
+  await settle();
+  assert.equal(wrappers[1].hasAttribute("inert"), true);
+  assert.equal(wrappers[0].hasAttribute("inert"), false);
 });
 
 test("Button checks control disabled state, errors, and one direct action dispatch", async (t) => {

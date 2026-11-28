@@ -34,7 +34,7 @@ export function commonAttributes(accessibility: ResolvedAccessibility | undefine
   const hidden = accessibility?.hidden;
   return {
     hidden: hidden === true,
-    inert: hidden === true,
+    inert: hidden === true ? true : undefined,
     "aria-hidden": typeof hidden === "boolean" ? hidden : undefined,
     "aria-live": accessibility?.live,
   };

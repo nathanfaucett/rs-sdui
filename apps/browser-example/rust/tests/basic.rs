@@ -3,7 +3,7 @@ use sdui::A2uiData;
 use sdui::{Element, EventExt, SurfaceExt};
 use sdui_browser_example::basic::v1::{self, Button, ButtonVariant, Column, Text};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 #[derive(A2uiData, Serialize)]
 struct Trip {

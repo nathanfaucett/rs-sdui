@@ -118,9 +118,7 @@ test("Slider writes decimal numbers through keyboard interaction and honors boun
 test("Slider literals stay read-only at zero", async (t) => {
   await mountTicket05Surface(t, {
     components: [Slider],
-    messages: [
-      { id: "root", component: "Slider", label: "Literal", value: 0, max: 1, steps: 4 },
-    ],
+    messages: [{ id: "root", component: "Slider", label: "Literal", value: 0, max: 1, steps: 4 }],
   });
 
   const input = document.querySelector("[data-a2ui-slider] [data-slot=slider-thumb-input]");

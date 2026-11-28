@@ -168,9 +168,7 @@ test("TextField renders every UI SDK variant with controlled local writes", asyn
 test("TextField literals stay controlled without a writable setter", async (t) => {
   await mountTicket05Surface(t, {
     components: [TextField],
-    messages: [
-      { id: "root", component: "TextField", label: "Literal", value: "Read only" },
-    ],
+    messages: [{ id: "root", component: "TextField", label: "Literal", value: "Read only" }],
   });
 
   const input = document.querySelector("[data-a2ui-text-field] [data-slot=input]");

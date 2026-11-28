@@ -80,13 +80,11 @@ const requiredUtilities = [
   "hover:bg-transparent",
 ];
 
-const selectors = {
-  "grow-(--a2ui-weight)": ".grow-\\(--a2ui-weight\\){",
-  "rounded-(--ui-radius)": ".rounded-\\(\\-\\-ui-radius\\){",
-  "text-(--ui-primary)": ".text-\\(\\-\\-ui-primary\\){",
-  "text-(--ui-destructive)": ".text-\\(\\-\\-ui-destructive\\){",
-  "hover:bg-transparent": ".hover\\:bg-transparent:hover{",
-};
+function selectorFor(utility) {
+  const variants = utility.split(":").slice(0, -1);
+  const suffix = variants.map((variant) => `:${variant}`).join("");
+  return `.${window.CSS.escape(utility)}${suffix}{`;
+}
 
 test("every Basic utility is static and present in compiled package CSS", async () => {
   const sourceNames = [
@@ -119,7 +117,7 @@ test("every Basic utility is static and present in compiled package CSS", async 
       sources.some((source) => source.includes(utility)),
       `${utility} is not static`
     );
-    const selector = selectors[utility] ?? `.${utility}{`;
+    const selector = selectorFor(utility);
     assert.ok(compiled.includes(selector), `${utility} is missing from styles.css`);
   }
 });

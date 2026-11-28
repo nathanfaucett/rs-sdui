@@ -14,21 +14,21 @@ import {
 } from "./fixtures/operations.ts";
 
 test("an application-owned catalog emits deterministic JSON and round-trips", () => {
-  const document = emitCatalogJson(operationsDefinition);
+  const catalogDocument = emitCatalogJson(operationsDefinition);
   assert.equal(
     stringifyCatalogJson(operationsDefinition),
     stringifyCatalogJson(operationsDefinition)
   );
-  assert.deepEqual(Object.keys(document.components), ["Text"]);
-  assert.deepEqual(Object.keys(document.functions), ["formatOperationsValue"]);
-  assert.equal(document.components.Text.properties.component.const, "Text");
-  assert.equal(document.functions.formatOperationsValue.returnType, "string");
+  assert.deepEqual(Object.keys(catalogDocument.components), ["Text"]);
+  assert.deepEqual(Object.keys(catalogDocument.functions), ["formatOperationsValue"]);
+  assert.equal(catalogDocument.components.Text.properties.component.const, "Text");
+  assert.equal(catalogDocument.functions.formatOperationsValue.returnType, "string");
   assert.equal(OperationsText.name, "Text");
   assert.equal(formatOperationsValue.name, "formatOperationsValue");
-  assert.deepEqual(Catalog.fromJson(document).toJson(), document);
+  assert.deepEqual(Catalog.fromJson(catalogDocument).toJson(), catalogDocument);
 
-  const runtime = createRuntimeCatalog(document, operationsDefinition);
-  assert.deepEqual(runtime.toJson(), document);
+  const runtime = createRuntimeCatalog(catalogDocument, operationsDefinition);
+  assert.deepEqual(runtime.toJson(), catalogDocument);
   assert.equal(runtime.components.get("Text").view, OperationsText.view);
   assert.equal(
     runtime.functions
@@ -39,8 +39,8 @@ test("an application-owned catalog emits deterministic JSON and round-trips", ()
 });
 
 test("duplicate Text names render beside Basic by implementation identity", async (t) => {
-  const document = emitCatalogJson(operationsDefinition);
-  const operationsCatalog = createRuntimeCatalog(document, operationsDefinition);
+  const catalogDocument = emitCatalogJson(operationsDefinition);
+  const operationsCatalog = createRuntimeCatalog(catalogDocument, operationsDefinition);
   const processor = new MessageProcessor([basicCatalog, operationsCatalog]);
   processor.processMessages({
     version: "1.0",

@@ -206,7 +206,7 @@ fn collect_format_string_paths(value: &Value, paths: &mut BTreeSet<String>) {
     match value {
         Value::Object(object) => {
             if object.get("@call").and_then(Value::as_str) == Some("formatString")
-                && let Some(template) = object.pointer("/args/value").and_then(Value::as_str)
+                && let Some(template) = object.get("args").and_then(|args| args.get("value")).and_then(Value::as_str)
             {
                 for segment in template.split("${/").skip(1) {
                     if let Some((path, _)) = segment.split_once('}') {

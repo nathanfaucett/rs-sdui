@@ -5,8 +5,8 @@ import { Catalog } from "@a2ui/web_core";
 import { basicCatalog as officialBasicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import {
   AudioPlayer,
-  basicDefinition,
   Button,
+  basicDefinition,
   Card,
   CheckBox,
   ChoicePicker,

@@ -9,8 +9,8 @@ import { basicCatalog, CATALOG_ID } from "../dist/index.js";
 import { document, target } from "./dom.js";
 import {
   formatOperationsValue,
-  operationsDefinition,
   OperationsText,
+  operationsDefinition,
 } from "./fixtures/operations.ts";
 
 test("an application-owned catalog emits deterministic JSON and round-trips", () => {

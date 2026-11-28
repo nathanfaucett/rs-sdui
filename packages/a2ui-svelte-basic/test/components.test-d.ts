@@ -47,45 +47,91 @@ type ContainsAny<Value> =
               ? true
               : false
             : false;
-type WithoutAny<Value> = Assert<Equal<ContainsAny<Value>, false>>;
-type ViewContract<Definition extends { readonly schema: z.ZodType }, Props> = Assert<
-  Equal<Simplify<Props>, Simplify<ViewProps<Definition> & SharedViewProps>>
+export type TextViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof TextView>>,
+    Simplify<ViewProps<typeof Text> & SharedViewProps>
+  >
+>;
+export type ImageViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof ImageView>>,
+    Simplify<ViewProps<typeof Image> & SharedViewProps>
+  >
+>;
+export type IconViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof IconView>>,
+    Simplify<ViewProps<typeof Icon> & SharedViewProps>
+  >
+>;
+export type VideoViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof VideoView>>,
+    Simplify<ViewProps<typeof Video> & SharedViewProps>
+  >
+>;
+export type AudioPlayerViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof AudioPlayerView>>,
+    Simplify<ViewProps<typeof AudioPlayer> & SharedViewProps>
+  >
+>;
+export type RowViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof RowView>>,
+    Simplify<ViewProps<typeof Row> & SharedViewProps>
+  >
+>;
+export type ColumnViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof ColumnView>>,
+    Simplify<ViewProps<typeof Column> & SharedViewProps>
+  >
+>;
+export type ListViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof ListView>>,
+    Simplify<ViewProps<typeof List> & SharedViewProps>
+  >
+>;
+export type CardViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof CardView>>,
+    Simplify<ViewProps<typeof Card> & SharedViewProps>
+  >
+>;
+export type DividerViewContract = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof DividerView>>,
+    Simplify<ViewProps<typeof Divider> & SharedViewProps>
+  >
 >;
 
-export type TextViewContract = ViewContract<typeof Text, ComponentProps<typeof TextView>>;
-export type ImageViewContract = ViewContract<typeof Image, ComponentProps<typeof ImageView>>;
-export type IconViewContract = ViewContract<typeof Icon, ComponentProps<typeof IconView>>;
-export type VideoViewContract = ViewContract<typeof Video, ComponentProps<typeof VideoView>>;
-export type AudioPlayerViewContract = ViewContract<
-  typeof AudioPlayer,
-  ComponentProps<typeof AudioPlayerView>
+export type TextWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Text>>, false>>;
+export type ImageWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Image>>, false>>;
+export type IconWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Icon>>, false>>;
+export type VideoWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Video>>, false>>;
+export type AudioPlayerWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof AudioPlayer>>, false>
 >;
-export type RowViewContract = ViewContract<typeof Row, ComponentProps<typeof RowView>>;
-export type ColumnViewContract = ViewContract<typeof Column, ComponentProps<typeof ColumnView>>;
-export type ListViewContract = ViewContract<typeof List, ComponentProps<typeof ListView>>;
-export type CardViewContract = ViewContract<typeof Card, ComponentProps<typeof CardView>>;
-export type DividerViewContract = ViewContract<typeof Divider, ComponentProps<typeof DividerView>>;
-
-export type TextWireHasNoAny = WithoutAny<WireProps<typeof Text>>;
-export type ImageWireHasNoAny = WithoutAny<WireProps<typeof Image>>;
-export type IconWireHasNoAny = WithoutAny<WireProps<typeof Icon>>;
-export type VideoWireHasNoAny = WithoutAny<WireProps<typeof Video>>;
-export type AudioPlayerWireHasNoAny = WithoutAny<WireProps<typeof AudioPlayer>>;
-export type RowWireHasNoAny = WithoutAny<WireProps<typeof Row>>;
-export type ColumnWireHasNoAny = WithoutAny<WireProps<typeof Column>>;
-export type ListWireHasNoAny = WithoutAny<WireProps<typeof List>>;
-export type CardWireHasNoAny = WithoutAny<WireProps<typeof Card>>;
-export type DividerWireHasNoAny = WithoutAny<WireProps<typeof Divider>>;
-export type TextViewHasNoAny = WithoutAny<ViewProps<typeof Text>>;
-export type ImageViewHasNoAny = WithoutAny<ViewProps<typeof Image>>;
-export type IconViewHasNoAny = WithoutAny<ViewProps<typeof Icon>>;
-export type VideoViewHasNoAny = WithoutAny<ViewProps<typeof Video>>;
-export type AudioPlayerViewHasNoAny = WithoutAny<ViewProps<typeof AudioPlayer>>;
-export type DividerViewHasNoAny = WithoutAny<ViewProps<typeof Divider>>;
-export type RowViewHasNoAny = WithoutAny<ViewProps<typeof Row>>;
-export type ColumnViewHasNoAny = WithoutAny<ViewProps<typeof Column>>;
-export type ListViewHasNoAny = WithoutAny<ViewProps<typeof List>>;
-export type CardViewHasNoAny = WithoutAny<ViewProps<typeof Card>>;
+export type RowWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Row>>, false>>;
+export type ColumnWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Column>>, false>>;
+export type ListWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof List>>, false>>;
+export type CardWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Card>>, false>>;
+export type DividerWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Divider>>, false>>;
+export type TextViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Text>>, false>>;
+export type ImageViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Image>>, false>>;
+export type IconViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Icon>>, false>>;
+export type VideoViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Video>>, false>>;
+export type AudioPlayerViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof AudioPlayer>>, false>
+>;
+export type DividerViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Divider>>, false>>;
+export type RowViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Row>>, false>>;
+export type ColumnViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Column>>, false>>;
+export type ListViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof List>>, false>>;
+export type CardViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Card>>, false>>;
 
 declare const child: ComponentNode;
 

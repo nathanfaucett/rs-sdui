@@ -70,14 +70,14 @@ test("Tabs handles dynamic content, keyboard selection, and clamping", async (t)
   assert.equal(wrapper.getAttribute("aria-live"), "polite");
   assert.equal(wrapper.style.getPropertyValue("--a2ui-weight"), "0");
   assert.equal(selectedTab().textContent, "First");
-  assert.equal(document.querySelector("[role=tabpanel]").textContent, "First body");
+  assert.equal(document.querySelector("[role=tabpanel]").textContent.trim(), "First body");
 
   let tabs = [...document.querySelectorAll("[role=tab]")];
   tabs[1].click();
   flushSync();
   await settle();
   assert.equal(selectedTab().textContent, "Second");
-  assert.equal(document.querySelector("[role=tabpanel]").textContent, "Second body");
+  assert.equal(document.querySelector("[role=tabpanel]").textContent.trim(), "Second body");
 
   tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
   flushSync();
@@ -105,7 +105,7 @@ test("Tabs handles dynamic content, keyboard selection, and clamping", async (t)
   await settle();
   assert.equal(tabs[0].textContent, "First renamed");
   assert.equal(selectedTab().textContent, "Third");
-  assert.equal(document.querySelector("[role=tabpanel]").textContent, "Third updated");
+  assert.equal(document.querySelector("[role=tabpanel]").textContent.trim(), "Third updated");
 
   processor.processMessages({
     version: "1.0",
@@ -124,7 +124,7 @@ test("Tabs handles dynamic content, keyboard selection, and clamping", async (t)
   tabs = [...document.querySelectorAll("[role=tab]")];
   assert.equal(tabs.length, 1);
   assert.equal(selectedTab().textContent, "First renamed");
-  assert.equal(document.querySelector("[role=tabpanel]").textContent, "First body");
+  assert.equal(document.querySelector("[role=tabpanel]").textContent.trim(), "First body");
 
   processor.processMessages({
     version: "1.0",

@@ -1,6 +1,11 @@
-import { Window } from "happy-dom";
+import { JSDOM } from "jsdom";
 
-export const window = new Window();
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  pretendToBeVisual: true,
+  url: "http://localhost/",
+});
+
+export const window = dom.window;
 export const document = window.document;
 
 const globals = {
@@ -11,7 +16,10 @@ const globals = {
   Node: window.Node,
   Text: window.Text,
   Comment: window.Comment,
+  Document: window.Document,
   DocumentFragment: window.DocumentFragment,
+  ShadowRoot: window.ShadowRoot,
+  NodeFilter: window.NodeFilter,
   MutationObserver: window.MutationObserver,
   Element: window.Element,
   HTMLElement: window.HTMLElement,
@@ -19,6 +27,7 @@ const globals = {
   SVGElement: window.SVGElement,
   Event: window.Event,
   CustomEvent: window.CustomEvent,
+  FocusEvent: window.FocusEvent,
   MouseEvent: window.MouseEvent,
   KeyboardEvent: window.KeyboardEvent,
   InputEvent: window.InputEvent,

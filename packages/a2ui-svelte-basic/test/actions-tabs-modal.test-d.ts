@@ -48,8 +48,8 @@ const tabsComponentProps: ComponentProps<typeof TabsView> = {
   tabs: [{ title: "First", child }],
   accessibility: { label: "Sections", description: "Content sections", hidden: false },
 };
-const concreteTabTitle: string = tabsComponentProps.tabs[0].title;
-const concreteTabChild: ComponentNode = tabsComponentProps.tabs[0].child;
+const concreteTabTitle: ViewProps<typeof Tabs>["tabs"][number]["title"] = "First";
+const concreteTabChild: ViewProps<typeof Tabs>["tabs"][number]["child"] = child;
 
 const modalWire: WireProps<typeof Modal> = { trigger: "open", content: "details" };
 const modalView: ViewProps<typeof Modal> = { trigger: child, content: child, weight: 0 };
@@ -62,21 +62,11 @@ const concreteTrigger: ComponentNode = modalComponentProps.trigger;
 const concreteContent: ComponentNode = modalComponentProps.content;
 
 // @ts-expect-error Button variants use the canonical enum.
-const invalidButtonVariant: WireProps<typeof Button> = {
-  child: "label",
-  action: { event: { name: "save" } },
-  variant: "secondary",
-};
+const invalidButtonVariant: WireProps<typeof Button>["variant"] = "secondary";
 // @ts-expect-error Resolved Button children are component nodes, not wire strings.
-const invalidButtonChild: ViewProps<typeof Button> = {
-  child: "label",
-  action,
-  variant: "default",
-};
+const invalidButtonChild: ViewProps<typeof Button>["child"] = "label";
 // @ts-expect-error Resolved tab titles are strings, not data bindings.
-const invalidTabTitle: ViewProps<typeof Tabs> = {
-  tabs: [{ title: { "@path": "/title" }, child }],
-};
+const invalidTabTitle: ViewProps<typeof Tabs>["tabs"][number]["title"] = { "@path": "/title" };
 // @ts-expect-error Modal requires resolved trigger and content nodes.
 const invalidModalChildren: ViewProps<typeof Modal> = { trigger: "open", content: "details" };
 

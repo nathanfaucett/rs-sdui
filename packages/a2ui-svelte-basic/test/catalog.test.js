@@ -32,7 +32,7 @@ import {
 
 const official = JSON.parse(
   await readFile(
-    new URL("../../../apps/browser-example/rust/catalog.json", import.meta.url),
+    new URL("../catalog.json", import.meta.url),
     "utf8"
   )
 );

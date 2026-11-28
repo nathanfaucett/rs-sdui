@@ -23,7 +23,17 @@ const globals = {
   MutationObserver: window.MutationObserver,
   Element: window.Element,
   HTMLElement: window.HTMLElement,
+  HTMLButtonElement: window.HTMLButtonElement,
+  HTMLFieldSetElement: window.HTMLFieldSetElement,
+  HTMLIFrameElement: window.HTMLIFrameElement,
+  HTMLInputElement: window.HTMLInputElement,
   HTMLMediaElement: window.HTMLMediaElement,
+  HTMLMeterElement: window.HTMLMeterElement,
+  HTMLOutputElement: window.HTMLOutputElement,
+  HTMLProgressElement: window.HTMLProgressElement,
+  HTMLSelectElement: window.HTMLSelectElement,
+  HTMLSlotElement: window.HTMLSlotElement,
+  HTMLTextAreaElement: window.HTMLTextAreaElement,
   SVGElement: window.SVGElement,
   Event: window.Event,
   CustomEvent: window.CustomEvent,
@@ -37,6 +47,33 @@ const globals = {
 };
 for (const [key, value] of Object.entries(globals)) {
   Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+}
+
+if (typeof Element.prototype.getAnimations !== "function") {
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    writable: true,
+    value: () => [],
+  });
+}
+
+const nativeFocus = HTMLElement.prototype.focus;
+if (typeof nativeFocus === "function") {
+  Object.defineProperty(HTMLElement.prototype, "focus", {
+    configurable: true,
+    writable: true,
+    value: function (...args) {
+      const popover = this.getAttribute("popover");
+      if (popover === null) return nativeFocus.apply(this, args);
+
+      this.removeAttribute("popover");
+      try {
+        return nativeFocus.apply(this, args);
+      } finally {
+        this.setAttribute("popover", popover);
+      }
+    },
+  });
 }
 
 export function target() {

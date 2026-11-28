@@ -57,6 +57,25 @@ if (typeof Element.prototype.getAnimations !== "function") {
   });
 }
 
+const nativeFocus = HTMLElement.prototype.focus;
+if (typeof nativeFocus === "function") {
+  Object.defineProperty(HTMLElement.prototype, "focus", {
+    configurable: true,
+    writable: true,
+    value: function (...args) {
+      const popover = this.getAttribute("popover");
+      if (popover === null) return nativeFocus.apply(this, args);
+
+      this.removeAttribute("popover");
+      try {
+        return nativeFocus.apply(this, args);
+      } finally {
+        this.setAttribute("popover", popover);
+      }
+    },
+  });
+}
+
 export function target() {
   const element = document.createElement("div");
   document.body.append(element);

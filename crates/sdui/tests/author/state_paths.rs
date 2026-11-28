@@ -1,3 +1,4 @@
+use a2ui::DataBinding;
 use sdui::A2uiData;
 use serde::Serialize;
 
@@ -78,4 +79,11 @@ fn generated_paths_match_the_serialized_data_model() {
     assert_eq!(bindings[4].path, "/optional/displayName");
     assert_eq!(bindings[5].path, "/scalars/0");
     assert_eq!(bindings[6].path, "/kind");
+}
+
+#[test]
+fn generated_collection_path_converts_to_a_data_binding() {
+    let binding = DataBinding::from(State::paths().items());
+
+    assert_eq!(binding.path, "/items");
 }

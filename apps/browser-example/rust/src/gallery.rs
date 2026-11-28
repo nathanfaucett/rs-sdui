@@ -93,7 +93,7 @@ pub fn view(_gallery: &Gallery) -> Element {
                 {"label": "Lit", "value": "lit"},
                 {"label": "Rust", "value": "rust"},
             ]),
-            DataBinding::new(paths.choices().into_string()),
+            DataBinding::from(paths.choices()),
         )
         .label("Renderer choices")
         .variant(ChoicePickerVariant::MultipleSelection)

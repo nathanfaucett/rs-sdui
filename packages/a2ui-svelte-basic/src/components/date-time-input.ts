@@ -12,6 +12,7 @@ import DateTimeInputView from "./DateTimeInputView.svelte";
 
 const iso8601Bound = {
   if: { type: "string" },
+  // biome-ignore lint/suspicious/noThenProperty: JSON Schema "then" is conditional syntax, not a Promise.
   then: { oneOf: [{ format: "date" }, { format: "time" }, { format: "date-time" }] },
 };
 

@@ -814,6 +814,19 @@ mod tests {
     }
 
     #[test]
+    fn accepts_svelte_basic_catalog_without_node() {
+        let catalog_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/a2ui-svelte-basic/catalog.json");
+        let generated = generate_source(&[Catalog::new("basic", catalog_path)])
+            .expect("published Svelte Basic catalog must generate");
+
+        assert!(generated.contains("pub struct Text"));
+        assert!(generated.contains("pub struct DateTimeInput"));
+        assert!(generated.contains("pub fn format_currency"));
+        assert!(generated.contains("pub fn open_url"));
+    }
+
+    #[test]
     fn rejects_other_protocol_versions() {
         let document = json!({"protocolVersion": "0.9.1", "catalogId": "example:test"});
         let error = render_catalog("v1", &document).unwrap_err();

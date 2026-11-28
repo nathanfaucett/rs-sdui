@@ -118,7 +118,7 @@
     "build": "pnpm run generate:catalog && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run build:styles && pnpm run check:catalog",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --experimental-test-module-mocks --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js",
-    "prepack": "pnpm run build"
+    "prepack": "pnpm run build && node scripts/verify-package.js"
   },
   "dependencies": {
     "@lucide/svelte": "1.81.0",

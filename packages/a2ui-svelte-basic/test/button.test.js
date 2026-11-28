@@ -90,7 +90,7 @@ test("Button renders variants, children, weight, and accessibility overrides", a
     ["default", "primary", "borderless"]
   );
   assert.ok(buttons[0].querySelector("[data-a2ui-card]"));
-  assert.equal(buttons[0].textContent, "Nested card content");
+  assert.equal(buttons[0].textContent.trim(), "Nested card content");
   assert.equal(wrappers[0].style.getPropertyValue("--a2ui-weight"), "0");
   assert.equal(buttons[1].getAttribute("aria-label"), "Primary override");
   assert.equal(buttons[1].getAttribute("aria-description"), "Runs the primary action");
@@ -188,6 +188,7 @@ test("Button handles action promises during user activation", async (t) => {
   button.click();
   active = false;
   assert.deepEqual(activations, [true]);
+  flushSync();
   assert.equal(button.hasAttribute("data-pending"), true);
   assert.equal(button.getAttribute("aria-busy"), "true");
   assert.equal(button.getAttribute("aria-disabled"), "true");

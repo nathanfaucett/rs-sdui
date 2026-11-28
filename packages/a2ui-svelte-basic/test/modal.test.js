@@ -8,10 +8,7 @@ import { Card } from "../dist/components/card.js";
 import { Modal } from "../dist/components/modal.js";
 import { Text } from "../dist/components/text.js";
 import { document } from "./dom.js";
-import {
-  createTicket04Runtime,
-  mountTicket04Surface,
-} from "./fixtures/ticket-04-runtime.js";
+import { createTicket04Runtime, mountTicket04Surface } from "./fixtures/ticket-04-runtime.js";
 import { settle } from "./view-helpers.js";
 
 async function settleDialog() {
@@ -80,7 +77,7 @@ test("Modal manages children, focus, closing, and node identity", async (t) => {
   await settleDialog();
   assert.equal(actions.length, 1);
   assert.equal(actions[0].name, "open-trigger");
-  let dialog = document.querySelector("[role=dialog]");
+  const dialog = document.querySelector("[role=dialog]");
   assert.ok(dialog);
   assert.equal(dialog.hasAttribute("data-a2ui-modal-content"), true);
   const title = document.getElementById(dialog.getAttribute("aria-labelledby"));

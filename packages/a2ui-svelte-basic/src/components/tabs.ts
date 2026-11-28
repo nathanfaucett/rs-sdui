@@ -1,8 +1,8 @@
 import {
   Child,
   type ComponentDefinition,
-  defineComponent,
   DynamicString,
+  defineComponent,
 } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
 import { Weight } from "../schemas.js";

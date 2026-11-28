@@ -6,10 +6,7 @@ import { flushSync } from "svelte";
 import { Tabs } from "../dist/components/tabs.js";
 import { Text } from "../dist/components/text.js";
 import { document } from "./dom.js";
-import {
-  createTicket04Runtime,
-  mountTicket04Surface,
-} from "./fixtures/ticket-04-runtime.js";
+import { createTicket04Runtime, mountTicket04Surface } from "./fixtures/ticket-04-runtime.js";
 import { settle } from "./view-helpers.js";
 
 const first = { title: { "@path": "/firstTitle" }, child: "first" };

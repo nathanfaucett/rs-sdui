@@ -1,10 +1,6 @@
 import { MessageProcessor } from "@a2ui/web_core";
 import { A2uiSurface } from "@sdui/a2ui-svelte";
-import {
-  defineCatalog,
-  defineFunction,
-  DynamicValue,
-} from "@sdui/a2ui-svelte/authoring";
+import { DynamicValue, defineCatalog, defineFunction } from "@sdui/a2ui-svelte/authoring";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";

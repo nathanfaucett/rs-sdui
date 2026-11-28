@@ -29,10 +29,9 @@ export const buttonSchema = annotateSchema(
   { mixins: [Checkable] }
 );
 
-export const Button: ComponentDefinition<typeof buttonSchema, typeof ButtonView> =
-  defineComponent({
-    name: "Button",
-    schema: buttonSchema,
-    view: ButtonView,
-  });
+export const Button: ComponentDefinition<typeof buttonSchema, typeof ButtonView> = defineComponent({
+  name: "Button",
+  schema: buttonSchema,
+  view: ButtonView,
+});
 export { default as ButtonView } from "./ButtonView.svelte";

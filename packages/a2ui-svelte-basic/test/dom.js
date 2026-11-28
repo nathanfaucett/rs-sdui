@@ -27,6 +27,7 @@ const globals = {
   HTMLFieldSetElement: window.HTMLFieldSetElement,
   HTMLIFrameElement: window.HTMLIFrameElement,
   HTMLInputElement: window.HTMLInputElement,
+  HTMLLabelElement: window.HTMLLabelElement,
   HTMLMediaElement: window.HTMLMediaElement,
   HTMLMeterElement: window.HTMLMeterElement,
   HTMLOutputElement: window.HTMLOutputElement,

@@ -100,8 +100,8 @@ function writeValue(next: string | null) {
       <DateInput
         bind:value={() => controlValue, writeValue}
         granularity={enableTime ? "minute" : "day"}
-        min={controlMin}
-        max={controlMax}
+        {...(controlMin === undefined ? {} : { min: controlMin })}
+        {...(controlMax === undefined ? {} : { max: controlMax })}
         readOnly={!setValue}
         data-a2ui-date-input
         aria-label={accessibility?.label}
@@ -114,8 +114,8 @@ function writeValue(next: string | null) {
       <TimeInput
         bind:value={() => controlValue, writeValue}
         granularity="minute"
-        min={controlMin}
-        max={controlMax}
+        {...(controlMin === undefined ? {} : { min: controlMin })}
+        {...(controlMax === undefined ? {} : { max: controlMax })}
         readOnly={!setValue}
         data-a2ui-time-input
         aria-label={accessibility?.label}

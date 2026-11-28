@@ -71,7 +71,13 @@ function writeValue(next: number | number[]) {
     {#if hasAttributeValue(accessibility?.description)}
       <FieldDescription id={descriptionId}>{accessibility?.description}</FieldDescription>
     {/if}
-    <Slider bind:value={() => value, writeValue} {min} {max} {step} readOnly={!setValue}>
+    <Slider
+      bind:value={() => value, writeValue}
+      {min}
+      {max}
+      {...(step === undefined ? {} : { step })}
+      readOnly={!setValue}
+    >
       {#if hasAccessibilityLabel}
         <span id={accessibilityLabelId} class="sr-only">{accessibility?.label}</span>
       {/if}

@@ -67,4 +67,3 @@ test("Text never renders agent HTML, links, images, or event attributes", async 
   assert.equal(text.querySelector("strong").textContent, "safe");
   assert.match(text.textContent, /link/);
 });
-

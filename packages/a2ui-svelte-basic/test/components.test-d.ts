@@ -1,7 +1,7 @@
 import type { ComponentNode } from "@a2ui/web_core";
-import type { ComponentProps } from "svelte";
 import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
-import {
+import type { ComponentProps } from "svelte";
+import type {
   AudioPlayer,
   AudioPlayerView,
   Card,
@@ -77,10 +77,7 @@ export type AudioPlayerViewContract = Assert<
   >
 >;
 export type RowViewContract = Assert<
-  Equal<
-    Simplify<ComponentProps<typeof RowView>>,
-    Simplify<ViewProps<typeof Row> & SharedViewProps>
-  >
+  Equal<Simplify<ComponentProps<typeof RowView>>, Simplify<ViewProps<typeof Row> & SharedViewProps>>
 >;
 export type ColumnViewContract = Assert<
   Equal<

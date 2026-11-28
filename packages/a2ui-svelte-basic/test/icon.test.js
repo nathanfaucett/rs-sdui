@@ -22,7 +22,7 @@ test("every declared icon name has a static SVG implementation", async () => {
 });
 
 test("custom icon paths stay in a d attribute and never become markup", async (t) => {
-  const maliciousPath = "M0 0h24\"/><script>globalThis.iconCompromised = true</script><path d=\"";
+  const maliciousPath = 'M0 0h24"/><script>globalThis.iconCompromised = true</script><path d="';
   await mountView(t, IconView, {
     name: { svgPath: maliciousPath },
     accessibility: { description: "Custom shape" },

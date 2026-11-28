@@ -122,11 +122,7 @@ export const iconNames = [
 
 export const iconSchema = z.object({
   name: z
-    .xor([
-      z.enum(iconNames),
-      z.object({ svgPath: DynamicString }).strict(),
-      DataBinding,
-    ])
+    .xor([z.enum(iconNames), z.object({ svgPath: DynamicString }).strict(), DataBinding])
     .describe("The name of the icon to display."),
   weight: Weight.optional(),
 });

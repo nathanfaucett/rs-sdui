@@ -1,4 +1,3 @@
-export { basicDefinition, CATALOG_ID } from "./definition.js";
 export { AudioPlayer, AudioPlayerView, audioPlayerSchema } from "./components/audio-player.js";
 export { Card, CardView, cardSchema } from "./components/card.js";
 export { Column, ColumnView, columnSchema } from "./components/column.js";
@@ -9,4 +8,5 @@ export { List, ListView, listSchema } from "./components/list.js";
 export { Row, RowView, rowSchema } from "./components/row.js";
 export { Text, TextView, textSchema } from "./components/text.js";
 export { Video, VideoView, videoSchema } from "./components/video.js";
+export { basicDefinition, CATALOG_ID } from "./definition.js";
 export { Weight } from "./schemas.js";

@@ -83,11 +83,12 @@ test("every display and layout utility is static and present in compiled package
   );
   const compiled = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   for (const utility of requiredUtilities) {
-    assert.ok(sources.some((source) => source.includes(utility)), `${utility} is not static`);
+    assert.ok(
+      sources.some((source) => source.includes(utility)),
+      `${utility} is not static`
+    );
     const selector =
-      utility === "grow-(--a2ui-weight)"
-        ? ".grow-\\(--a2ui-weight\\){"
-        : `.${utility}{`;
+      utility === "grow-(--a2ui-weight)" ? ".grow-\\(--a2ui-weight\\){" : `.${utility}{`;
     assert.ok(compiled.includes(selector), `${utility} is missing from styles.css`);
   }
 });

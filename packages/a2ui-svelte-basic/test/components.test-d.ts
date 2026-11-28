@@ -1,6 +1,5 @@
 import type { ComponentNode } from "@a2ui/web_core";
 import type { ComponentProps } from "svelte";
-import type { z } from "zod";
 import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
 import {
   AudioPlayer,
@@ -181,12 +180,8 @@ const invalidTextBinding: WireProps<typeof Text> = { text: {} };
 const invalidImageFit: WireProps<typeof Image> = { url: "/image.png", fit: "scale-down" };
 // @ts-expect-error Resolved Text props include the default output variant.
 const invalidTextView: ViewProps<typeof Text> = { text: "Ready" };
-// @ts-expect-error Layout children are resolved component nodes.
-const invalidRowView: ViewProps<typeof Row> = {
-  children: ["child"],
-  justify: "start",
-  align: "stretch",
-};
+// @ts-expect-error Layout children are resolved component nodes, not wire strings.
+const invalidRowChildren: ViewProps<typeof Row>["children"] = ["child"];
 // @ts-expect-error Card accepts one child reference on the wire.
 const invalidCardWire: WireProps<typeof Card> = { child: ["one", "two"] };
 // @ts-expect-error Divider supports only horizontal and vertical axes.
@@ -208,7 +203,7 @@ void [
   invalidTextBinding,
   invalidImageFit,
   invalidTextView,
-  invalidRowView,
+  invalidRowChildren,
   invalidCardWire,
   invalidDividerWire,
 ];

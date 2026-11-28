@@ -1,5 +1,5 @@
 import type { ComponentNode } from "@a2ui/web_core";
-import type { Component, ComponentProps } from "svelte";
+import type { ComponentProps } from "svelte";
 import type { z } from "zod";
 import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
 import {
@@ -36,31 +36,35 @@ type IsAny<Value> = 0 extends 1 & Value ? true : false;
 type ContainsAny<Value> =
   IsAny<Value> extends true
     ? true
-    : Value extends readonly (infer Item)[]
-      ? ContainsAny<Item>
-      : Value extends object
-        ? true extends { [Key in keyof Value]: ContainsAny<Value[Key]> }[keyof Value]
-          ? true
-          : false
-        : false;
+    : Value extends ComponentNode
+      ? false
+      : Value extends (...args: never[]) => unknown
+        ? false
+        : Value extends readonly (infer Item)[]
+          ? ContainsAny<Item>
+          : Value extends object
+            ? true extends { [Key in keyof Value]: ContainsAny<Value[Key]> }[keyof Value]
+              ? true
+              : false
+            : false;
 type WithoutAny<Value> = Assert<Equal<ContainsAny<Value>, false>>;
-type ViewContract<
-  Definition extends { readonly schema: z.ZodType },
-  View extends Component,
-> = Assert<
-  Equal<Simplify<ComponentProps<View>>, Simplify<ViewProps<Definition> & SharedViewProps>>
+type ViewContract<Definition extends { readonly schema: z.ZodType }, Props> = Assert<
+  Equal<Simplify<Props>, Simplify<ViewProps<Definition> & SharedViewProps>>
 >;
 
-export type TextViewContract = ViewContract<typeof Text, typeof TextView>;
-export type ImageViewContract = ViewContract<typeof Image, typeof ImageView>;
-export type IconViewContract = ViewContract<typeof Icon, typeof IconView>;
-export type VideoViewContract = ViewContract<typeof Video, typeof VideoView>;
-export type AudioPlayerViewContract = ViewContract<typeof AudioPlayer, typeof AudioPlayerView>;
-export type RowViewContract = ViewContract<typeof Row, typeof RowView>;
-export type ColumnViewContract = ViewContract<typeof Column, typeof ColumnView>;
-export type ListViewContract = ViewContract<typeof List, typeof ListView>;
-export type CardViewContract = ViewContract<typeof Card, typeof CardView>;
-export type DividerViewContract = ViewContract<typeof Divider, typeof DividerView>;
+export type TextViewContract = ViewContract<typeof Text, ComponentProps<typeof TextView>>;
+export type ImageViewContract = ViewContract<typeof Image, ComponentProps<typeof ImageView>>;
+export type IconViewContract = ViewContract<typeof Icon, ComponentProps<typeof IconView>>;
+export type VideoViewContract = ViewContract<typeof Video, ComponentProps<typeof VideoView>>;
+export type AudioPlayerViewContract = ViewContract<
+  typeof AudioPlayer,
+  ComponentProps<typeof AudioPlayerView>
+>;
+export type RowViewContract = ViewContract<typeof Row, ComponentProps<typeof RowView>>;
+export type ColumnViewContract = ViewContract<typeof Column, ComponentProps<typeof ColumnView>>;
+export type ListViewContract = ViewContract<typeof List, ComponentProps<typeof ListView>>;
+export type CardViewContract = ViewContract<typeof Card, ComponentProps<typeof CardView>>;
+export type DividerViewContract = ViewContract<typeof Divider, ComponentProps<typeof DividerView>>;
 
 export type TextWireHasNoAny = WithoutAny<WireProps<typeof Text>>;
 export type ImageWireHasNoAny = WithoutAny<WireProps<typeof Image>>;
@@ -78,6 +82,10 @@ export type IconViewHasNoAny = WithoutAny<ViewProps<typeof Icon>>;
 export type VideoViewHasNoAny = WithoutAny<ViewProps<typeof Video>>;
 export type AudioPlayerViewHasNoAny = WithoutAny<ViewProps<typeof AudioPlayer>>;
 export type DividerViewHasNoAny = WithoutAny<ViewProps<typeof Divider>>;
+export type RowViewHasNoAny = WithoutAny<ViewProps<typeof Row>>;
+export type ColumnViewHasNoAny = WithoutAny<ViewProps<typeof Column>>;
+export type ListViewHasNoAny = WithoutAny<ViewProps<typeof List>>;
+export type CardViewHasNoAny = WithoutAny<ViewProps<typeof Card>>;
 
 declare const child: ComponentNode;
 

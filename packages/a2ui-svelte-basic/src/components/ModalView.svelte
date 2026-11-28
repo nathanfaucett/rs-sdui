@@ -48,7 +48,6 @@ function returnFocus() {
           data-a2ui-modal-trigger
           class="contents"
           role={undefined}
-          tabindex={undefined}
         >
           <!-- The catalog child owns its native role and tab stop; the SDK handles its bubbled click. -->
           <A2uiNode node={viewNode(trigger)} />

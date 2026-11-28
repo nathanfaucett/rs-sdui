@@ -77,6 +77,7 @@ fn gallery_snapshot_covers_the_complete_basic_contract() {
 
     let mut bindings = BTreeSet::new();
     collect_values_for_key(&gallery, "@path", &mut bindings);
+    collect_format_string_paths(&gallery, &mut bindings);
     assert_eq!(
         bindings,
         BTreeSet::from([
@@ -89,6 +90,20 @@ fn gallery_snapshot_covers_the_complete_basic_contract() {
             "/gallery/imageUrl".to_owned(),
             "/gallery/modalOpenings".to_owned(),
         ])
+    );
+
+    let data_model = &gallery["createSurface"]["dataModel"];
+    for path in &bindings {
+        assert!(
+            data_model.pointer(path).is_some(),
+            "initial data model must contain bound path {path}"
+        );
+    }
+    assert_eq!(
+        data_model
+            .pointer("/gallery/modalOpenings")
+            .and_then(Value::as_u64),
+        Some(0)
     );
 
     let mut checks = Vec::new();
@@ -181,6 +196,31 @@ fn collect_values_for_key(value: &Value, key: &str, output: &mut BTreeSet<String
         Value::Array(array) => {
             for child in array {
                 collect_values_for_key(child, key, output);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_format_string_paths(value: &Value, paths: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(object) => {
+            if object.get("@call").and_then(Value::as_str) == Some("formatString")
+                && let Some(template) = object.pointer("/args/value").and_then(Value::as_str)
+            {
+                for segment in template.split("${/").skip(1) {
+                    if let Some((path, _)) = segment.split_once('}') {
+                        paths.insert(format!("/{path}"));
+                    }
+                }
+            }
+            for child in object.values() {
+                collect_format_string_paths(child, paths);
+            }
+        }
+        Value::Array(array) => {
+            for child in array {
+                collect_format_string_paths(child, paths);
             }
         }
         _ => {}

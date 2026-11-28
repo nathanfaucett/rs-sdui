@@ -117,7 +117,7 @@
     "build:styles": "tailwindcss -i src/styles.css -o styles.css --minify",
     "build": "pnpm run generate:catalog && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run build:styles && pnpm run check:catalog",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
-    "test": "pnpm run build && node --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js",
+    "test": "pnpm run build && node --experimental-test-module-mocks --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js",
     "prepack": "pnpm run build"
   },
   "dependencies": {

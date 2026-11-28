@@ -147,10 +147,11 @@ const invalidTextFieldSetter: ViewProps<typeof TextField>["setValue"] = (value: 
 const invalidCheckBoxValue: WireProps<typeof CheckBox>["value"] = 0;
 // @ts-expect-error CheckBox setters write booleans.
 const invalidCheckBoxSetter: ViewProps<typeof CheckBox>["setValue"] = (value: string) => void value;
-// @ts-expect-error ChoicePicker options require stable literal string values.
-const invalidChoiceOption: WireProps<typeof ChoicePicker>["options"] = [
-  { label: "Alpha", value: { "@path": "/value" } },
-];
+type ChoicePickerOptionValue = NonNullable<
+  WireProps<typeof ChoicePicker>["options"]
+>[number]["value"];
+// @ts-expect-error ChoicePicker option values require stable literal strings.
+const invalidChoiceOptionValue: ChoicePickerOptionValue = { "@path": "/value" };
 // @ts-expect-error Resolved ChoicePicker values are string arrays.
 const invalidChoiceValue: ViewProps<typeof ChoicePicker>["value"] = "alpha";
 // @ts-expect-error Slider writes numbers, not DOM strings.
@@ -194,7 +195,7 @@ void [
   invalidTextFieldSetter,
   invalidCheckBoxValue,
   invalidCheckBoxSetter,
-  invalidChoiceOption,
+  invalidChoiceOptionValue,
   invalidChoiceValue,
   invalidSliderSetter,
   invalidSliderSteps,

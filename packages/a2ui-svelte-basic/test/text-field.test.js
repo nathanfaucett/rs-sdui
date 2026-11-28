@@ -130,7 +130,7 @@ test("TextField renders every UI SDK variant with controlled local writes", asyn
   change(short, "Ada");
   await settle();
   assert.equal(surface.dataModel.get("/short"), "Ada");
-  assert.equal(document.querySelector("[data-a2ui-text]").textContent, "Ada");
+  assert.equal(document.querySelector("[data-a2ui-text]").textContent.trim(), "Ada");
   assert.equal(short.getAttribute("aria-invalid"), null);
   assert.equal(fields[0].querySelector("[data-slot=field-error]"), null);
   assert.equal(actions.length, 0);

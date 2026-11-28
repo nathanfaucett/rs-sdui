@@ -28,7 +28,8 @@ let {
   validationErrors = [],
 }: Props = $props();
 
-const errorId = `${$props.id()}-errors`;
+const uid = $props.id();
+const errorId = `${uid}-errors`;
 const baseClasses = "rounded-(--ui-radius)";
 const variantClasses = {
   default: "",

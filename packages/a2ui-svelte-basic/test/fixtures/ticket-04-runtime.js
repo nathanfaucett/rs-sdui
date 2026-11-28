@@ -64,3 +64,8 @@ export async function mountTicket04Surface(
     processor.dispose();
     document.body.replaceChildren();
   }
+  t.after(cleanup);
+  flushSync();
+  await settle();
+  return { ...runtime, actions, app, cleanup, processor, surface };
+}

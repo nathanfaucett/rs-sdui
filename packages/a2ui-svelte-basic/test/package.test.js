@@ -123,7 +123,8 @@ test("pnpm pack contains only publication artifacts", async () => {
       assert.ok(files.has(required), `${required} is missing from the archive`);
     }
     for (const path of files) {
-      assert.doesNotMatch(path, /\/(?:test|fixtures|scripts|node_modules)\//, path);
+      assert.doesNotMatch(path, /\/(?:test|fixtures|scripts|stories|node_modules)\//, path);
+      assert.doesNotMatch(path, /storybook/i, path);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });

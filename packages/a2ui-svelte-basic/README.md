@@ -70,6 +70,19 @@ pnpm --filter @sdui/a2ui-svelte-basic run prepack
 
 Rust `sdui-codegen` consumes the checked-in file directly. Cargo does not invoke pnpm. `apps/browser-example/rust/BASIC-NOTICE` retains the official upstream commit and Apache License 2.0 attribution.
 
+## Storybook
+
+The development Storybook covers Text, Button, and TextField with standard TypeScript CSF generated from the Basic Zod schemas and semantic fixtures. Stories use the source runtime, views, and stylesheet. Development and static builds regenerate the stories first. The package check fails when the committed generated files are stale.
+
+```sh
+pnpm --filter @sdui/a2ui-svelte-basic run generate:stories
+pnpm --filter @sdui/a2ui-svelte-basic run check:stories
+pnpm --filter @sdui/a2ui-svelte-basic run storybook
+pnpm --filter @sdui/a2ui-svelte-basic run build:storybook
+```
+
+`storybook` serves the development UI on port 6006. `build:storybook` writes the ignored `storybook-static` directory. Storybook dependencies, configuration, stories, and output are development-only and are excluded from the npm archive.
+
 ## Custom catalogs and runtime JSON
 
 Application-owned catalogs follow the same pattern with `@sdui/a2ui-svelte/authoring`, `@sdui/a2ui-svelte/catalog-json`, and `@sdui/a2ui-svelte/runtime-catalog`. A custom catalog can declare its own Zod 4 schemas, functions, and Svelte views. Mixed surfaces select implementations by catalog and implementation identity, so duplicate component names do not collide.

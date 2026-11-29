@@ -5,4 +5,5 @@
 **/*.tsbuildinfo
 /.tmp/
 **/.svelte-kit/
+**/storybook-static/
 /packages/a2ui-svelte-basic/styles.css

@@ -7,5 +7,14 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.svelte", "test/**/*.test-d.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "test/**/*.svelte",
+    "test/**/*.test-d.ts",
+    "stories/**/*.ts",
+    "stories/**/*.svelte",
+    ".storybook/**/*.ts",
+    "vite.config.ts"
+  ]
 }

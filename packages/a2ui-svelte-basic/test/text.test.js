@@ -69,7 +69,10 @@ test("Text never renders agent HTML, links, images, or event attributes", async 
 });
 
 test("Text keeps an exact plus visible without changing Markdown lists", async (t) => {
-  const app = await mountView(t, TextView, { text: "+" });
+  const app = await mountView(t, ViewHarness, {
+    view: TextView,
+    props: { text: "+" },
+  });
   const text = document.querySelector("[data-a2ui-text]");
   assert.ok(text);
   assert.equal(text.textContent, "+");

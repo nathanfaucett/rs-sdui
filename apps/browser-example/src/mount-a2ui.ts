@@ -1,4 +1,4 @@
-import { Context, type A2uiSurface, type LitComponentApi } from "@a2ui/lit";
+import { type A2uiSurface, Context, type LitComponentApi } from "@a2ui/lit";
 import { renderMarkdown } from "@a2ui/markdown-it";
 // Registers <a2ui-surface>; type-only imports do not.
 import "@a2ui/lit";

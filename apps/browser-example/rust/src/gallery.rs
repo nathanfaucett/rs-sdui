@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::basic::v1::{
     self, AudioPlayer, Button, ButtonVariant, Card, CheckBox, ChoicePicker,
     ChoicePickerDisplayStyle, ChoicePickerVariant, Column, DateTimeInput, Divider, Icon, Image,
-    ImageFit, ImageVariant, List, ListDirection, Modal, Row, Slider, Tabs, Text, TextField,
+    ImageFit, ImageVariant, List, ListDirection, Modal, Row, Slider, Tabs, TabsTab, Text, TextField,
     TextFieldVariant, TextVariant, Video,
 };
 use crate::state::{Gallery, TodoApp};
@@ -51,11 +51,13 @@ pub fn view(_gallery: &Gallery) -> Element {
         ))
         .direction(ListDirection::Horizontal)
         .into(),
-        // The generator accepts tab entries as JSON. Element owns and assigns the referenced IDs.
-        Tabs::new(json!([
-            {"title": "Gallery", "child": "root_0"},
-            {"title": "Messages", "child": "root_1"},
-        ]))
+        Tabs::new([
+            TabsTab::new("Gallery", Text::new("Basic Catalog Gallery")),
+            TabsTab::new(
+                "Messages",
+                Text::new("Every control uses standard A2UI messages").variant(TextVariant::Caption),
+            ),
+        ])
         .into(),
         Element::from(Modal::new(
             Button::new(

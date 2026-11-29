@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use a2ui::{ActionEvent, ActionMessage, ProtocolVersion};
 use futures::executor::block_on;
@@ -121,10 +121,23 @@ fn gallery_snapshot_covers_the_complete_basic_contract() {
         .iter()
         .find(|component| component["component"] == "Tabs")
         .expect("gallery must contain Tabs");
-    assert_eq!(tabs["tabs"][0]["child"], "root_0");
-    assert_eq!(tabs["tabs"][1]["child"], "root_1");
-    for id in ["root_0", "root_1"] {
-        assert!(components.iter().any(|component| component["id"] == id));
+    let by_id = components
+        .iter()
+        .filter_map(|component| Some((component["id"].as_str()?, component)))
+        .collect::<BTreeMap<_, _>>();
+    let tabs_id = tabs["id"].as_str().expect("Tabs must have a generated ID");
+    let entries = tabs["tabs"].as_array().expect("Tabs must contain entries");
+    assert_eq!(entries.len(), 2);
+    for (entry, title, text) in [
+        (&entries[0], "Gallery", "Basic Catalog Gallery"),
+        (&entries[1], "Messages", "Every control uses standard A2UI messages"),
+    ] {
+        assert_eq!(entry["title"], title);
+        let child_id = entry["child"].as_str().expect("tab must reference its child");
+        assert!(child_id.starts_with(&format!("{tabs_id}_")));
+        let child = by_id.get(child_id).expect("tab child reference must resolve");
+        assert_eq!(child["component"], "Text");
+        assert_eq!(child["text"], text);
     }
 }
 

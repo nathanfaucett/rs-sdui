@@ -38,11 +38,11 @@ function changeSelection(value: string | null) {
       aria-label={accessibility?.label ?? "Tabs"}
       aria-description={accessibility?.description}
     >
-      {#each tabs as tab, index (tab.child)}
+      {#each tabs as tab, index (tab.child.instanceId)}
         <TabsTab value={String(index)}>{tab.title}</TabsTab>
       {/each}
     </TabsList>
-    {#each tabs as tab, index (tab.child)}
+    {#each tabs as tab, index (tab.child.instanceId)}
       <TabsPanel value={String(index)} class="min-w-0">
         <A2uiNode node={viewNode(tab.child)} />
       </TabsPanel>

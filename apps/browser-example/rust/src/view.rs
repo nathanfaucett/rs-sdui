@@ -2,6 +2,7 @@ use a2ui::{CheckRule, Event};
 use sdui::{Element, EventExt};
 use serde_json::{Value, json};
 
+use crate::gallery;
 use crate::basic::v1::{
     self, Button, ButtonVariant, Card, Column, Row, RowAlign, Text, TextField, TextVariant,
 };
@@ -11,7 +12,7 @@ impl TodoApp {
     #[must_use]
     pub fn view(&self) -> Element {
         if let Some(gallery) = &self.gallery {
-            return crate::gallery::view(gallery);
+            return gallery::view(gallery);
         }
 
         let remaining = self.remaining();

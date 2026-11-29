@@ -32,7 +32,10 @@ function mountBasicSurface(t, components, dataModel = {}) {
 function replaceRoot(processor, component) {
   processor.processMessages({
     version: "1.0",
-    updateComponents: { surfaceId: "main", components: [{ id: "root", ...component }] },
+    updateComponents: {
+      surfaceId: "main",
+      components: [{ id: "root", ...component }],
+    },
   });
   flushSync();
 }
@@ -60,7 +63,11 @@ test("Row renders static children and every distribution, alignment, and weight"
       component: "Row",
       children: ["first", "second"],
       weight: 0,
-      "@accessibility": { label: "Actions", description: "Two actions", live: "polite" },
+      "@accessibility": {
+        label: "Actions",
+        description: "Two actions",
+        live: "polite",
+      },
     },
     { id: "first", component: "Text", text: "First", weight: 0 },
     { id: "second", component: "Text", text: "Second", weight: 2 },
@@ -89,11 +96,19 @@ test("Row renders static children and every distribution, alignment, and weight"
   );
 
   for (const [justify, className] of Object.entries(justifyClasses)) {
-    replaceRoot(processor, { component: "Row", children: ["first", "second"], justify });
+    replaceRoot(processor, {
+      component: "Row",
+      children: ["first", "second"],
+      justify,
+    });
     assert.match(document.querySelector("[data-a2ui-row]").className, new RegExp(className));
   }
   for (const [align, className] of Object.entries(alignClasses)) {
-    replaceRoot(processor, { component: "Row", children: ["first", "second"], align });
+    replaceRoot(processor, {
+      component: "Row",
+      children: ["first", "second"],
+      align,
+    });
     assert.match(document.querySelector("[data-a2ui-row]").className, new RegExp(className));
   }
 });
@@ -117,7 +132,11 @@ test("Column renders every distribution and alignment plus shared hidden state",
   assert.equal(column.getAttribute("role"), "group");
 
   for (const [justify, className] of Object.entries(justifyClasses)) {
-    replaceRoot(processor, { component: "Column", children: ["first"], justify });
+    replaceRoot(processor, {
+      component: "Column",
+      children: ["first"],
+      justify,
+    });
     assert.match(document.querySelector("[data-a2ui-column]").className, new RegExp(className));
   }
   for (const [align, className] of Object.entries(alignClasses)) {
@@ -133,7 +152,7 @@ test("Column renders every distribution and alignment plus shared hidden state",
   const hidden = document.querySelector("[data-a2ui-column]");
   assert.equal(hidden.hidden, true);
   assert.equal(hidden.hasAttribute("inert"), true);
-  assert.equal(hidden.getAttribute("aria-hidden"), "true");
+  assert.equal(hidden.hasAttribute("aria-hidden"), false);
   assert.equal(hidden.getAttribute("aria-live"), "assertive");
 });
 
@@ -224,7 +243,11 @@ test("List expands template children with relative paths and live empty arrays",
 
   processor.processMessages({
     version: "1.0",
-    updateDataModel: { surfaceId: "main", path: "/items", value: [{ label: "Only" }] },
+    updateDataModel: {
+      surfaceId: "main",
+      path: "/items",
+      value: [{ label: "Only" }],
+    },
   });
   flushSync();
   assert.deepEqual(labels(), ["Only"]);
@@ -240,7 +263,11 @@ test("List expands template children with relative paths and live empty arrays",
 
   processor.processMessages({
     version: "1.0",
-    updateDataModel: { surfaceId: "main", path: "/items", value: [{ label: "New" }] },
+    updateDataModel: {
+      surfaceId: "main",
+      path: "/items",
+      value: [{ label: "New" }],
+    },
   });
   flushSync();
   assert.deepEqual(labels(), ["New"]);

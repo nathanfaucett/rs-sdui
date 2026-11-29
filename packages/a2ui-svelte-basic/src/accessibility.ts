@@ -14,8 +14,8 @@ export function commonAttributes(accessibility: ResolvedAccessibility | undefine
   const hidden = accessibility?.hidden;
   return {
     hidden: hidden === true,
+    // Inert also removes the subtree from assistive technology without an aria-hidden focus race.
     inert: hidden === true ? true : undefined,
-    "aria-hidden": typeof hidden === "boolean" ? hidden : undefined,
     "aria-live": accessibility?.live,
   };
 }

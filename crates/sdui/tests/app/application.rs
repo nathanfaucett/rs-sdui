@@ -1,13 +1,15 @@
 use std::iter::once;
 
-use a2ui::{ActionEvent, ActionMessage, AgentToRendererMessage, Event, ProtocolVersion};
+use a2ui::{
+    ActionEvent, ActionMessage, AgentToRendererMessage, DataBinding, Event, ProtocolVersion,
+};
 use futures::{
     executor::block_on,
     io::{AsyncReadExt, Cursor},
 };
 use sdui::A2uiData;
 use sdui::{Application, ApplicationError};
-use sdui::{Effect, Element, EventExt};
+use sdui::{Effect, Element, EventExt, Template};
 use serde::Serialize;
 use serde_json::{Map, json};
 
@@ -83,6 +85,72 @@ fn complete_tree_serializes_as_standard_a2ui_json() {
             }
         }])
     );
+}
+
+#[derive(A2uiData, Clone, Debug, Default, Serialize)]
+struct ListState {
+    items: Vec<ListItem>,
+}
+
+#[derive(A2uiData, Clone, Debug, Serialize)]
+struct ListItem {
+    id: u64,
+    label: String,
+}
+
+#[test]
+fn template_children_emit_standard_references_and_keep_handlers() {
+    block_on(async {
+        let initial = ListState {
+            items: vec![ListItem {
+                id: 7,
+                label: "First".to_owned(),
+            }],
+        };
+        let mut app = Application::new("main", CATALOG_ID, initial, |_| {
+            column(Template::new(
+                ListState::paths().items(),
+                button(
+                    text(DataBinding::new("label")),
+                    Event::new("clear")
+                        .context("id", DataBinding::new("id"))
+                        .on(|state: &ListState, _| ListState {
+                            items: state.items.clone(),
+                        }),
+                ),
+            ))
+        });
+
+        let start = serde_json::to_value(app.start().unwrap()).unwrap();
+        assert_eq!(
+            start[0]["createSurface"]["components"],
+            json!([
+                {
+                    "id": "root",
+                    "component": "Column",
+                    "children": {"componentId": "root_0", "path": "/items"}
+                },
+                {
+                    "id": "root_0",
+                    "component": "Button",
+                    "child": "root_0_0",
+                    "action": {
+                        "event": {
+                            "name": "clear",
+                            "context": {"id": {"@path": "id"}}
+                        }
+                    }
+                },
+                {
+                    "id": "root_0_0",
+                    "component": "Text",
+                    "text": {"@path": "label"}
+                }
+            ])
+        );
+
+        app.handle(action("root_0", "clear", "main")).await.unwrap();
+    });
 }
 
 #[test]

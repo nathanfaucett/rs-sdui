@@ -6,7 +6,7 @@
 
 use serde_json::{Map, Value};
 
-use a2ui::{Action, ChildList, ChildTemplate, Component, CreateSurface};
+use a2ui::{Action, ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
 
 use crate::{EventHandler, ViewAction};
 
@@ -43,7 +43,23 @@ pub trait IntoChildren {
 #[derive(Debug)]
 pub enum Children {
     Elements(Vec<Element>),
-    List(ChildList),
+    Template(Template),
+}
+
+/// A data-bound A2UI child list and its disconnected component template.
+#[derive(Debug)]
+pub struct Template {
+    path: String,
+    element: Element,
+}
+
+impl Template {
+    pub fn new(path: impl Into<DataBinding>, element: impl Into<Element>) -> Self {
+        Self {
+            path: path.into().path,
+            element: element.into(),
+        }
+    }
 }
 
 impl Element {
@@ -174,15 +190,9 @@ impl IntoChildren for Children {
     }
 }
 
-impl IntoChildren for ChildList {
+impl IntoChildren for Template {
     fn into_children(self) -> Children {
-        Children::List(self)
-    }
-}
-
-impl IntoChildren for ChildTemplate {
-    fn into_children(self) -> Children {
-        Children::List(ChildList::Template(self))
+        Children::Template(self)
     }
 }
 
@@ -261,8 +271,17 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
                 }
                 component = component.property(property, Value::from(ChildList::Static(ids)));
             }
-            Relation::Children(property, Children::List(children)) => {
-                component = component.property(property, Value::from(children));
+            Relation::Children(property, Children::Template(template)) => {
+                let index = descendants.len();
+                let child_path = format!("{path}_{index}");
+                component = component.property(
+                    property,
+                    Value::from(ChildList::Template(ChildTemplate::new(
+                        template.path,
+                        child_path.clone(),
+                    ))),
+                );
+                descendants.push((template.element, child_path));
             }
             Relation::ChildReferences(property, reference, children) => {
                 let mut entries = Vec::with_capacity(children.len());

@@ -24,6 +24,7 @@ impl TodoApp {
         });
         next.next_id = next_id;
         next.draft.clear();
+        next.refresh_summary();
         Ok(next)
     }
 
@@ -59,6 +60,7 @@ impl TodoApp {
             .find(|todo| todo.id == id)
             .ok_or_else(|| format!("todo {id} no longer exists"))?;
         todo.completed = !todo.completed;
+        next.refresh_summary();
         Ok(next)
     }
 
@@ -74,13 +76,15 @@ impl TodoApp {
         }
         let mut next = self.clone();
         next.todos.retain(|todo| todo.id != id);
+        next.refresh_summary();
         Ok(next)
     }
 
     #[must_use]
     pub fn show_gallery(&self) -> Self {
         Self {
-            gallery: Some(Gallery::default()),
+            gallery: Gallery::default(),
+            gallery_visible: true,
             ..self.clone()
         }
     }
@@ -88,26 +92,23 @@ impl TodoApp {
     #[must_use]
     pub fn show_todo(&self) -> Self {
         Self {
-            gallery: None,
+            gallery_visible: false,
             ..self.clone()
         }
     }
 
     #[must_use]
     pub fn reset_gallery(&self) -> Self {
-        let mut next = self.clone();
-        if next.gallery.is_some() {
-            next.gallery = Some(Gallery::default());
+        Self {
+            gallery: Gallery::default(),
+            ..self.clone()
         }
-        next
     }
 
     #[must_use]
     pub fn gallery_modal_opened(&self) -> Self {
         let mut next = self.clone();
-        if let Some(gallery) = &mut next.gallery {
-            gallery.modal_openings = gallery.modal_openings.saturating_add(1);
-        }
+        next.gallery.modal_openings = next.gallery.modal_openings.saturating_add(1);
         next
     }
 
@@ -123,6 +124,7 @@ impl TodoApp {
     pub fn clear_completed(&self) -> Self {
         let mut next = self.clone();
         next.todos.retain(|todo| !todo.completed);
+        next.refresh_summary();
         next
     }
 }

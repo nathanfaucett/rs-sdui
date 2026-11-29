@@ -12,18 +12,17 @@ One todo application with configurable Rust application instances, the Svelte 5 
 
 ## Ownership
 
-| Owner | Responsibility |
-| --- | --- |
-| `TodoApp` | Todo state, optional gallery state, pure actions, views, and standard A2UI messages |
-| `@sdui/web` | Processor connection, outbound validation, transports, and worker synchronization |
-| Browser example | Surface mounting, disposal, session controls, and recovery |
+| Owner                | Responsibility                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `TodoApp`            | Todo and Gallery state, pure actions, views, and standard A2UI messages               |
+| `@sdui/web`          | Processor connection, outbound validation, transports, and worker synchronization     |
+| Browser example      | Surface mounting, disposal, session controls, and recovery                            |
 | Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities |
-| Application | Message processors, catalog registration, transport selection, and persistence |
+| Application          | Message processors, catalog registration, transport selection, and persistence        |
 
 ## Instances and transport
 
 The page starts with two instances. **Add instance** creates another independent renderer and connection. Each instance selects:
-
 
 - **WASM SharedWorker**: Rust executes in the browser.
 - **Rust WebSocket**: Rust executes in the native example server.
@@ -49,7 +48,9 @@ Server sessions remain in memory until the server stops. SharedWorker state last
 
 ## Todo and gallery behavior
 
-The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
+The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. The initial `createSurface` contains the complete Todo and Gallery trees, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control conditional rendering. Actions emit only `updateDataModel`; they never replace component definitions.
+
+Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
 
 **Open Basic gallery** runs a standard event on the same `TodoApp`. It does not start a second application. The gallery contains all 18 Basic components, all 14 Basic functions, typed bindings, `@checks`, event actions, and an `openUrl` function-call action. It includes static List children, Tabs, a Modal, filterable choices, and date/time, number, text, and boolean inputs. **Reset gallery**, **Open gallery notes**, and **Return to Todo** use ordinary application actions.
 

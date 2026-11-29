@@ -1,27 +1,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use a2ui::{ActionEvent, ActionMessage, ProtocolVersion};
+use a2ui::{ActionEvent, ActionMessage, AgentToRendererMessage, ProtocolVersion};
 use futures::executor::block_on;
 use sdui::Application;
 use sdui_browser_example::{SURFACE_ID, TodoApp, application, basic::v1};
 use serde_json::{Map, Value, json};
 
 #[test]
-#[allow(clippy::too_many_lines, reason = "the test verifies the complete Basic contract")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "the test verifies the complete Basic contract"
+)]
 fn gallery_snapshot_covers_the_complete_basic_contract() {
     let mut app = application();
     let initial = app.start().expect("initial Todo view must be valid");
-    let todo = serde_json::to_value(&initial[0]).expect("Todo snapshot must serialize");
-    assert!(todo.pointer("/createSurface/dataModel/gallery").is_none());
-
-    dispatch(&mut app, &todo, "show_gallery");
-    let gallery = snapshot(&app);
+    let gallery = serde_json::to_value(&initial[0]).expect("initial surface must serialize");
+    assert!(
+        gallery
+            .pointer("/createSurface/dataModel/gallery")
+            .is_some()
+    );
     assert_eq!(gallery["version"], "1.0");
     assert_eq!(gallery["createSurface"]["surfaceId"], SURFACE_ID);
-    assert_eq!(
-        gallery["createSurface"]["catalogId"],
-        v1::CATALOG_ID
-    );
+    assert_eq!(gallery["createSurface"]["catalogId"], v1::CATALOG_ID);
 
     let components = gallery["createSurface"]["components"]
         .as_array()
@@ -79,6 +80,7 @@ fn gallery_snapshot_covers_the_complete_basic_contract() {
     let mut bindings = BTreeSet::new();
     collect_values_for_key(&gallery, "@path", &mut bindings);
     collect_format_string_paths(&gallery, &mut bindings);
+    bindings.retain(|path| path.starts_with("/gallery/"));
     assert_eq!(
         bindings,
         BTreeSet::from([
@@ -130,12 +132,20 @@ fn gallery_snapshot_covers_the_complete_basic_contract() {
     assert_eq!(entries.len(), 2);
     for (entry, title, text) in [
         (&entries[0], "Gallery", "Basic Catalog Gallery"),
-        (&entries[1], "Messages", "Every control uses standard A2UI messages"),
+        (
+            &entries[1],
+            "Messages",
+            "Every control uses standard A2UI messages",
+        ),
     ] {
         assert_eq!(entry["title"], title);
-        let child_id = entry["child"].as_str().expect("tab must reference its child");
+        let child_id = entry["child"]
+            .as_str()
+            .expect("tab must reference its child");
         assert!(child_id.starts_with(&format!("{tabs_id}_")));
-        let child = by_id.get(child_id).expect("tab child reference must resolve");
+        let child = by_id
+            .get(child_id)
+            .expect("tab child reference must resolve");
         assert_eq!(child["component"], "Text");
         assert_eq!(child["text"], text);
     }
@@ -147,6 +157,10 @@ fn gallery_actions_round_trip_and_return_to_the_same_todo_application() {
     let initial = app.start().expect("initial Todo view must be valid");
     let todo = serde_json::to_value(&initial[0]).expect("Todo snapshot must serialize");
     dispatch(&mut app, &todo, "show_gallery");
+    assert_eq!(
+        snapshot(&app).pointer("/createSurface/dataModel/galleryVisible"),
+        Some(&Value::Bool(true))
+    );
 
     let gallery = snapshot(&app);
     dispatch(&mut app, &gallery, "gallery_modal");
@@ -169,20 +183,40 @@ fn gallery_actions_round_trip_and_return_to_the_same_todo_application() {
     let reset = snapshot(&app);
     dispatch(&mut app, &reset, "show_todo");
     let returned = snapshot(&app);
-    assert!(returned.pointer("/createSurface/dataModel/gallery").is_none());
+    assert!(
+        returned
+            .pointer("/createSurface/dataModel/gallery")
+            .is_some_and(Value::is_object)
+    );
+    assert_eq!(
+        returned.pointer("/createSurface/dataModel/galleryVisible"),
+        Some(&Value::Bool(false))
+    );
     assert!(find_event(&returned, "show_gallery").is_some());
 }
 
 fn dispatch(app: &mut Application<TodoApp>, surface: &Value, name: &str) {
-    let source_component_id = find_event(surface, name)
-        .unwrap_or_else(|| panic!("snapshot must contain event {name}"));
-    block_on(app.handle(action(source_component_id, name, json!({}))))
+    let source_component_id =
+        find_event(surface, name).unwrap_or_else(|| panic!("snapshot must contain event {name}"));
+    let updates = block_on(app.handle(action(source_component_id, name, json!({}))))
         .unwrap_or_else(|error| panic!("{name} must succeed: {error}"));
+    assert!(
+        updates
+            .iter()
+            .all(|message| { !matches!(message, AgentToRendererMessage::UpdateComponents(_)) })
+    );
+    assert_eq!(
+        surface["createSurface"]["components"],
+        snapshot(app)["createSurface"]["components"]
+    );
 }
 
 fn snapshot(app: &Application<TodoApp>) -> Value {
-    serde_json::to_value(app.snapshot().expect("started application must have a snapshot"))
-        .expect("application snapshot must serialize")
+    serde_json::to_value(
+        app.snapshot()
+            .expect("started application must have a snapshot"),
+    )
+    .expect("application snapshot must serialize")
 }
 
 fn find_event<'a>(surface: &'a Value, name: &str) -> Option<&'a str> {
@@ -190,7 +224,10 @@ fn find_event<'a>(surface: &'a Value, name: &str) -> Option<&'a str> {
         .as_array()?
         .iter()
         .find(|component| {
-            component.pointer("/action/event/name").and_then(Value::as_str) == Some(name)
+            component
+                .pointer("/action/event/name")
+                .and_then(Value::as_str)
+                == Some(name)
         })
         .and_then(|component| component["id"].as_str())
 }
@@ -220,7 +257,10 @@ fn collect_format_string_paths(value: &Value, paths: &mut BTreeSet<String>) {
     match value {
         Value::Object(object) => {
             if object.get("@call").and_then(Value::as_str) == Some("formatString")
-                && let Some(template) = object.get("args").and_then(|args| args.get("value")).and_then(Value::as_str)
+                && let Some(template) = object
+                    .get("args")
+                    .and_then(|args| args.get("value"))
+                    .and_then(Value::as_str)
             {
                 for segment in template.split("${/").skip(1) {
                     if let Some((path, _)) = segment.split_once('}') {

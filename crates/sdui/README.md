@@ -10,6 +10,18 @@ The view is a pure description. The runtime generates all component IDs, flatten
 
 Component functions can return a concrete generated type, `impl Into<Element>`, or `Element` when branches need type erasure. Tuples hold heterogeneous children. Arrays and `Vec` hold homogeneous children. `Children` can also collect an iterator of generated or erased views. No component macro is required.
 
+Use `Template` for a data-bound child list. It accepts a typed collection path and one template element. SDUI generates the disconnected template ID, emits the standard `{componentId, path}` child list, and retains template event handlers. Use relative `DataBinding::new` paths inside the template:
+
+```rust
+use a2ui::DataBinding;
+use sdui::Template;
+
+let todo_list = List::new(Template::new(
+    State::paths().todos(),
+    Text::new(DataBinding::new("title")),
+));
+```
+
 ## Events and effects
 
 `Event::context` keeps standard A2UI expressions and data bindings in the JSON. The official renderer evaluates them before sending the action. `.on(...)` attaches a pure Rust transition from the current state and action to the next state. Neither the callback nor any custom action metadata is serialized.

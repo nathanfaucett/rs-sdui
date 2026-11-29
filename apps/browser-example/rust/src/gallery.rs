@@ -5,14 +5,17 @@ use serde_json::json;
 use crate::basic::v1::{
     self, AudioPlayer, Button, ButtonVariant, Card, CheckBox, ChoicePicker,
     ChoicePickerDisplayStyle, ChoicePickerVariant, Column, DateTimeInput, Divider, Icon, Image,
-    ImageFit, ImageVariant, List, ListDirection, Modal, Row, Slider, Tabs, TabsTab, Text, TextField,
-    TextFieldVariant, TextVariant, Video,
+    ImageFit, ImageVariant, List, ListDirection, Modal, Row, Slider, Tabs, TabsTab, Text,
+    TextField, TextFieldVariant, TextVariant, Video,
 };
-use crate::state::{Gallery, TodoApp};
+use crate::state::TodoApp;
 
-#[allow(clippy::too_many_lines, reason = "the fixture lists the complete Basic contract")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "the fixture lists the complete Basic contract"
+)]
 #[must_use]
-pub fn view(_gallery: &Gallery) -> Element {
+pub fn view() -> Element {
     let paths = TodoApp::paths().gallery();
     let children = vec![
         Text::new("Basic Catalog Gallery").into(),
@@ -40,8 +43,7 @@ pub fn view(_gallery: &Gallery) -> Element {
                 Icon::new("check"),
             )),
             Video::new("https://example.com/movie.mp4").poster_url("/gallery.svg"),
-            AudioPlayer::new("https://example.com/audio.mp3")
-                .description("Gallery audio controls"),
+            AudioPlayer::new("https://example.com/audio.mp3").description("Gallery audio controls"),
         )))
         .into(),
         Divider::new().into(),
@@ -55,15 +57,15 @@ pub fn view(_gallery: &Gallery) -> Element {
             TabsTab::new("Gallery", Text::new("Basic Catalog Gallery")),
             TabsTab::new(
                 "Messages",
-                Text::new("Every control uses standard A2UI messages").variant(TextVariant::Caption),
+                Text::new("Every control uses standard A2UI messages")
+                    .variant(TextVariant::Caption),
             ),
         ])
         .into(),
         Element::from(Modal::new(
             Button::new(
                 Text::new("Open gallery notes"),
-                Event::new("gallery_modal")
-                    .on(|state: &TodoApp, _| state.gallery_modal_opened()),
+                Event::new("gallery_modal").on(|state: &TodoApp, _| state.gallery_modal_opened()),
             ),
             Column::new((
                 Text::new("Modal content remains in the same A2UI surface."),
@@ -106,8 +108,10 @@ pub fn view(_gallery: &Gallery) -> Element {
             .label("Gallery amount")
             .min(0.0)
             .steps(10)
-            .checks([CheckRule::new(v1::functions::numeric(paths.amount()).min(0.0).max(100.0))
-                .message("Use an amount from 0 to 100")])
+            .checks([
+                CheckRule::new(v1::functions::numeric(paths.amount()).min(0.0).max(100.0))
+                    .message("Use an amount from 0 to 100"),
+            ])
             .into(),
         DateTimeInput::new(paths.timestamp())
             .label("Gallery timestamp")
@@ -126,9 +130,7 @@ pub fn view(_gallery: &Gallery) -> Element {
                 "yyyy-MM-dd HH:mm",
                 paths.timestamp(),
             )),
-            Text::new(
-                v1::functions::pluralize("gallery items", paths.count()).one("gallery item"),
-            ),
+            Text::new(v1::functions::pluralize("gallery items", paths.count()).one("gallery item")),
             Button::new(
                 Text::new("Reset gallery"),
                 Event::new("reset_gallery").on(|state: &TodoApp, _| state.reset_gallery()),
@@ -137,9 +139,9 @@ pub fn view(_gallery: &Gallery) -> Element {
                 DynamicBoolean::from(v1::functions::required(paths.text())),
                 DynamicBoolean::from(v1::functions::or(json!([
                     DynamicBoolean::from(paths.accepted()),
-                    DynamicBoolean::from(v1::functions::not(v1::functions::required(
-                        paths.text(),
-                    ))),
+                    DynamicBoolean::from(v1::functions::not(
+                        v1::functions::required(paths.text(),)
+                    )),
                 ]))),
             ])))
             .message("Enter an email and enable gallery reset")]),

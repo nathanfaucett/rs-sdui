@@ -1,23 +1,45 @@
 use sdui::A2uiData;
 use serde::Serialize;
 
-#[derive(A2uiData, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Filter {
-    #[default]
-    All,
-    Active,
-    Completed,
+#[derive(A2uiData, Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Filter {
+    pub all: bool,
+    pub active: bool,
+    pub completed: bool,
 }
 
 impl Filter {
     #[must_use]
-    pub const fn includes(self, todo: &Todo) -> bool {
-        match self {
-            Self::All => true,
-            Self::Active => !todo.completed,
-            Self::Completed => todo.completed,
+    pub const fn all() -> Self {
+        Self {
+            all: true,
+            active: false,
+            completed: false,
         }
+    }
+
+    #[must_use]
+    pub const fn active() -> Self {
+        Self {
+            all: false,
+            active: true,
+            completed: false,
+        }
+    }
+
+    #[must_use]
+    pub const fn completed() -> Self {
+        Self {
+            all: false,
+            active: false,
+            completed: true,
+        }
+    }
+}
+
+impl Default for Filter {
+    fn default() -> Self {
+        Self::all()
     }
 }
 
@@ -26,6 +48,30 @@ pub struct Todo {
     pub id: u64,
     pub title: String,
     pub completed: bool,
+}
+
+#[derive(A2uiData, Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub remaining: usize,
+    pub completed: usize,
+    pub has_todos: bool,
+    pub has_active: bool,
+    pub has_completed: bool,
+}
+
+impl Summary {
+    fn from_todos(todos: &[Todo]) -> Self {
+        let remaining = todos.iter().filter(|todo| !todo.completed).count();
+        let completed = todos.len() - remaining;
+        Self {
+            remaining,
+            completed,
+            has_todos: !todos.is_empty(),
+            has_active: remaining > 0,
+            has_completed: completed > 0,
+        }
+    }
 }
 
 #[derive(A2uiData, Clone, Debug, PartialEq, Eq, Serialize)]
@@ -63,8 +109,9 @@ pub struct TodoApp {
     pub todos: Vec<Todo>,
     pub filter: Filter,
     pub next_id: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gallery: Option<Gallery>,
+    pub summary: Summary,
+    pub gallery: Gallery,
+    pub gallery_visible: bool,
 }
 
 impl Default for TodoApp {
@@ -72,16 +119,17 @@ impl Default for TodoApp {
         Self {
             draft: String::new(),
             todos: Vec::new(),
-            filter: Filter::All,
+            filter: Filter::default(),
             next_id: 1,
-            gallery: None,
+            summary: Summary::default(),
+            gallery: Gallery::default(),
+            gallery_visible: false,
         }
     }
 }
 
 impl TodoApp {
-    #[must_use]
-    pub fn remaining(&self) -> usize {
-        self.todos.iter().filter(|todo| !todo.completed).count()
+    pub(crate) fn refresh_summary(&mut self) {
+        self.summary = Summary::from_todos(&self.todos);
     }
 }

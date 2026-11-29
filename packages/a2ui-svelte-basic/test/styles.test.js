@@ -86,6 +86,26 @@ function selectorFor(utility) {
   return `.${window.CSS.escape(utility)}${suffix}`;
 }
 
+test("Basic packages the default shadcn neutral theme and UI SDK aliases", async () => {
+  const source = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+  const requiredSnippets = [
+    "@custom-variant dark",
+    "--radius: 0.625rem",
+    "--background: oklch(1 0 0)",
+    "--primary: oklch(0.205 0 0)",
+    "--primary-foreground: oklch(0.985 0 0)",
+    "--background: oklch(0.145 0 0)",
+    "--primary: oklch(0.922 0 0)",
+    "--border: oklch(1 0 0 / 10%)",
+    "--ui-background: var(--background)",
+    "--ui-primary: var(--primary)",
+    "--ui-radius: var(--radius)",
+    "--color-card: var(--card)",
+    "--radius-card: var(--radius)",
+  ];
+  for (const snippet of requiredSnippets) assert.ok(source.includes(snippet), snippet);
+});
+
 test("every Basic utility is static and present in compiled package CSS", async () => {
   const sourceNames = [
     "layout.ts",

@@ -22,19 +22,15 @@ The browser root entry does not require Zod 4.
 
 ## Cascade layer and theme
 
-Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Tailwind. The package uses the UI SDK `--ui-*` shadcn tokens directly:
+Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Tailwind. The package includes the default shadcn neutral theme, semantic Tailwind tokens, light/dark colors, and the standard radius scale. It also maps those tokens to the UI SDK component variables:
 
 ```css
 @layer ui-sdk;
 @import "@sdui/a2ui-svelte-basic/styles.css";
 @import "tailwindcss";
-
-:root {
-  --ui-radius: var(--radius-xl);
-}
 ```
 
-Applications can override `--ui-background`, `--ui-foreground`, `--ui-primary`, `--ui-radius`, and other UI SDK tokens for their own theme. Consumers do not need to scan `node_modules` for Tailwind classes. The package owns compiled utilities; the application owns the cascade declaration and theme values.
+No application theme CSS is required. Add the `dark` class to the document root to use the default dark theme. Applications can override the semantic shadcn variables when needed. Consumers do not need to scan `node_modules` for Tailwind classes.
 
 ## Runtime and ownership
 

@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@a2ui/web_core": "0.16.1",
+    "@lucide/svelte": "1.81.0",
     "@sdui/a2ui-svelte": "workspace:*",
     "@sdui/a2ui-svelte-basic": "workspace:*",
     "@sdui/web": "workspace:*",

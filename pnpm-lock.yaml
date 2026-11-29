@@ -178,6 +178,9 @@ importers:
       '@a2ui/web_core':
         specifier: 0.16.1
         version: 0.16.1
+      '@lucide/svelte':
+        specifier: 1.81.0
+        version: 1.81.0(svelte@5.59.2)
       '@sdui/a2ui-svelte':
         specifier: workspace:*
         version: link:../../packages/a2ui-svelte

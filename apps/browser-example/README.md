@@ -63,19 +63,15 @@ Install the locked workspace from the repository root:
 pnpm install
 ```
 
-`src/App.svelte` and `src/BrowserInstance.svelte` use `@sdui/a2ui-svelte-basic/controls` for their own controls as well as the A2UI surfaces. They do not import UI SDK components directly. `src/style.css` declares the UI SDK cascade layer before Tailwind, imports the compiled Basic utilities, and sets the shared UI SDK radius token:
+`src/App.svelte` and `src/BrowserInstance.svelte` use `@sdui/a2ui-svelte-basic/controls` for their own controls as well as the A2UI surfaces. They do not import UI SDK components directly. Instance actions use accessible text labels with `@lucide/svelte` icons. `src/style.css` imports the compiled Basic utilities and their default shadcn neutral theme:
 
 ```css
 @layer ui-sdk;
 @import "@sdui/a2ui-svelte-basic/styles.css";
 @import "tailwindcss";
-
-:root {
-  --ui-radius: var(--radius-xl);
-}
 ```
 
-Consumers do not need to scan `node_modules` for component classes. See `packages/a2ui-svelte-basic/README.md` for package installation and ownership details.
+The document root uses the `dark` class to select the dark tokens from the same Basic theme. No demo-specific theme variables are needed. Consumers do not need to scan `node_modules` for component classes. See `packages/a2ui-svelte-basic/README.md` for package installation and ownership details.
 
 ## Catalog generation and custom catalogs
 

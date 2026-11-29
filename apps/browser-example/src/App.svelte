@@ -1,4 +1,5 @@
 <script lang="ts">
+import { Plus } from "@lucide/svelte";
 import { BasicButton } from "@sdui/a2ui-svelte-basic/controls";
 import BrowserInstance from "./BrowserInstance.svelte";
 
@@ -31,6 +32,7 @@ function removeInstance(id: number) {
         </p>
       </div>
       <BasicButton type="button" data-variant="solid" class="shrink-0" onclick={addInstance}>
+        <Plus size={16} aria-hidden="true" />
         Add instance
       </BasicButton>
     </header>

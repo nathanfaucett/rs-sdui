@@ -1,4 +1,5 @@
 <script lang="ts">
+import { Trash2, Wifi, WifiOff } from "@lucide/svelte";
 import {
   BasicButton,
   ChoicePickerView,
@@ -126,7 +127,10 @@ onMount(() => {
           <span data-status>{online ? "Connected" : "Offline"}</span>
         </p>
       </div>
-      <BasicButton type="button" data-remove onclick={onRemove}>Remove</BasicButton>
+      <BasicButton type="button" data-remove onclick={onRemove}>
+        <Trash2 size={14} aria-hidden="true" />
+        Remove
+      </BasicButton>
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -162,7 +166,13 @@ onMount(() => {
         class="sm:self-end"
         onclick={online ? disconnect : connect}
       >
-        {online ? "Go offline" : "Go online"}
+        {#if online}
+          <WifiOff size={16} aria-hidden="true" />
+          Go offline
+        {:else}
+          <Wifi size={16} aria-hidden="true" />
+          Go online
+        {/if}
       </BasicButton>
     </div>
   </div>

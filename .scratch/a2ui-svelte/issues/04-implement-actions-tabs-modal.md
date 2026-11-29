@@ -6,11 +6,15 @@
 
 **Status:** ready-for-agent
 
-- [ ] `Button` implements all variants, arbitrary catalog children, checks, disabled state, and direct action invocation.
-- [ ] Button action promises are handled without losing user activation or creating duplicate dispatches.
-- [ ] `Tabs` supports dynamic titles and children, keyboard navigation, selection clamping, and local selected-index state.
-- [ ] `Modal` uses its trigger and content children, supports focus management and closing, and preserves the correct node state.
-- [ ] A changed `node.id` remounts local state; ordinary property updates preserve it.
-- [ ] Shared accessibility attributes override inferred names and descriptions correctly.
-- [ ] Component tests cover mouse and keyboard operation, checks, dynamic children, shrinking tabs, and cleanup.
-- [ ] Emitted definitions for these components deep-equal the official Basic JSON sections.
+- [x] `Button` implements all variants, arbitrary catalog children, checks, disabled state, and direct action invocation.
+- [x] Button action promises are handled without losing user activation or creating duplicate dispatches.
+- [x] `Tabs` supports dynamic titles and children, keyboard navigation, selection clamping, and local selected-index state.
+- [x] `Modal` uses its trigger and content children, supports focus management and closing, and preserves the correct node state.
+- [x] A changed `node.id` remounts local state; ordinary property updates preserve it.
+- [x] Shared accessibility attributes override inferred names and descriptions correctly.
+- [x] Component tests cover mouse and keyboard operation, checks, dynamic children, shrinking tabs, and cleanup.
+- [x] Emitted definitions for these components deep-equal the official Basic JSON sections.
+
+## Comments
+
+- Completed and validated on `feature/a2ui-svelte`; integrated by merge commit `ac54e9f`.

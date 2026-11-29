@@ -6,13 +6,17 @@
 
 **Status:** ready-for-agent
 
-- [ ] `TextField` implements short, long, number, and obscured variants with the correct UI SDK parts.
-- [ ] `CheckBox` reads and writes booleans without truthiness bugs.
-- [ ] `ChoicePicker` implements exclusive and multiple selection, checkbox and chip displays, and case-insensitive filtering.
-- [ ] Exclusive choices use zero- or one-item arrays on the wire; multiple choices preserve string arrays.
-- [ ] `Slider` implements min, max, steps, decimal values, and numeric writes.
-- [ ] `DateTimeInput` implements every date/time enable combination, bounds, and ISO 8601 conversion.
-- [ ] Controls remain controlled by resolved props and read-only literals do not receive fake setters.
-- [ ] Input setters update local data without sending actions; related bound views update immediately.
-- [ ] Validation errors, `aria-invalid`, labels, descriptions, focus, and keyboard behavior pass tests.
-- [ ] Emitted definitions for these components deep-equal the official Basic JSON sections.
+- [x] `TextField` implements short, long, number, and obscured variants with the correct UI SDK parts.
+- [x] `CheckBox` reads and writes booleans without truthiness bugs.
+- [x] `ChoicePicker` implements exclusive and multiple selection, checkbox and chip displays, and case-insensitive filtering.
+- [x] Exclusive choices use zero- or one-item arrays on the wire; multiple choices preserve string arrays.
+- [x] `Slider` implements min, max, steps, decimal values, and numeric writes.
+- [x] `DateTimeInput` implements every date/time enable combination, bounds, and ISO 8601 conversion.
+- [x] Controls remain controlled by resolved props and read-only literals do not receive fake setters.
+- [x] Input setters update local data without sending actions; related bound views update immediately.
+- [x] Validation errors, `aria-invalid`, labels, descriptions, focus, and keyboard behavior pass tests.
+- [x] Emitted definitions for these components deep-equal the official Basic JSON sections.
+
+## Comments
+
+- Completed and validated on `feature/a2ui-svelte`; integrated by merge commit `ac54e9f`.

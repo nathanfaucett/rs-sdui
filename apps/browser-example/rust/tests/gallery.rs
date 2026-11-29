@@ -7,6 +7,7 @@ use sdui_browser_example::{SURFACE_ID, TodoApp, application, basic::v1};
 use serde_json::{Map, Value, json};
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "the test verifies the complete Basic contract")]
 fn gallery_snapshot_covers_the_complete_basic_contract() {
     let mut app = application();
     let initial = app.start().expect("initial Todo view must be valid");

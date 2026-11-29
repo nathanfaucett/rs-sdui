@@ -4,7 +4,7 @@
     reason = "fluent authoring methods return new values"
 )]
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use a2ui::{Action, ChildList, ChildTemplate, Component, CreateSurface};
 
@@ -31,6 +31,7 @@ pub struct ElementParts {
 enum Relation {
     Child(String, Element),
     Children(String, Children),
+    ChildReferences(String, String, Vec<(Map<String, Value>, Element)>),
 }
 
 /// Converts one view, a fragment, or an A2UI child-list reference into children.
@@ -91,6 +92,21 @@ impl Element {
         self.relations.push(Relation::Children(
             property.into(),
             children.into_children(),
+        ));
+        self
+    }
+
+    /// Adds nested elements whose generated IDs are written into child-reference objects.
+    pub fn child_references(
+        mut self,
+        property: impl Into<String>,
+        reference: impl Into<String>,
+        children: impl IntoIterator<Item = (Map<String, Value>, Element)>,
+    ) -> Self {
+        self.relations.push(Relation::ChildReferences(
+            property.into(),
+            reference.into(),
+            children.into_iter().collect(),
         ));
         self
     }
@@ -247,6 +263,17 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
             }
             Relation::Children(property, Children::List(children)) => {
                 component = component.property(property, Value::from(children));
+            }
+            Relation::ChildReferences(property, reference, children) => {
+                let mut entries = Vec::with_capacity(children.len());
+                for (mut entry, child) in children {
+                    let index = descendants.len();
+                    let child_path = format!("{path}_{index}");
+                    entry.insert(reference.clone(), Value::String(child_path.clone()));
+                    entries.push(Value::Object(entry));
+                    descendants.push((child, child_path));
+                }
+                component = component.property(property, Value::Array(entries));
             }
         }
     }

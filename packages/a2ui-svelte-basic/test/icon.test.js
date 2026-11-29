@@ -21,8 +21,33 @@ test("every declared icon name has a static SVG implementation", async () => {
   }
 });
 
+test("off icon names render distinct Lucide SVG glyphs", async () => {
+  async function svgContents(name) {
+    const host = target();
+    const app = mount(IconView, { target: host, props: { name } });
+    const svg = host.querySelector("svg");
+    assert.ok(svg, name);
+    const contents = svg.innerHTML;
+    await unmount(app);
+    host.remove();
+    return contents;
+  }
+
+  for (const [on, off] of [
+    ["favorite", "favoriteOff"],
+    ["star", "starOff"],
+  ]) {
+    assert.notEqual(
+      await svgContents(on),
+      await svgContents(off),
+      `${on} and ${off} must differ`,
+    );
+  }
+});
+
 test("custom icon paths stay in a d attribute and never become markup", async (t) => {
-  const maliciousPath = 'M0 0h24"/><script>globalThis.iconCompromised = true</script><path d="';
+  const maliciousPath =
+    'M0 0h24"/><script>globalThis.iconCompromised = true</script><path d="';
   await mountView(t, IconView, {
     name: { svgPath: maliciousPath },
     accessibility: { description: "Custom shape" },

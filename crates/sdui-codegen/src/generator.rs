@@ -8,7 +8,7 @@ use std::{
 
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 #[derive(Clone, Debug)]
 pub struct Catalog {
@@ -182,6 +182,7 @@ enum PropertyKind {
     DynamicValue,
     ChildList,
     Child,
+    ChildReferences(Ident, String),
     Action,
     FunctionCall,
     DataBinding,
@@ -220,7 +221,11 @@ fn render_component(
         if matches!(property_name.as_str(), "component" | "id") {
             continue;
         }
-        properties.push(render_property(&builder, property_name, property_schema)?);
+        properties.push(render_component_property(
+            &builder,
+            property_name,
+            property_schema,
+        )?);
     }
 
     let required = flat
@@ -258,6 +263,13 @@ fn render_component(
             PropertyKind::ChildList => quote! {
                 let element = element.children(#wire_name, #rust_name);
             },
+            PropertyKind::ChildReferences(_, reference) => quote! {
+                let element = element.child_references(
+                    #wire_name,
+                    #reference,
+                    #rust_name.into_iter().map(|entry| entry.0),
+                );
+            },
             PropertyKind::Action => quote! {
                 let element = element.action(#wire_name, #rust_name);
             },
@@ -287,6 +299,17 @@ fn render_component(
                 #docs
                 pub fn #rust_name(mut self, #rust_name: #input) -> Self {
                     self.0 = self.0.children(#wire_name, #rust_name);
+                    self
+                }
+            },
+            PropertyKind::ChildReferences(_, reference) => quote! {
+                #docs
+                pub fn #rust_name(mut self, #rust_name: #input) -> Self {
+                    self.0 = self.0.child_references(
+                        #wire_name,
+                        #reference,
+                        #rust_name.into_iter().map(|entry| entry.0),
+                    );
                     self
                 }
             },
@@ -367,6 +390,120 @@ fn render_component(
 
         #default_impl
     })
+}
+
+fn render_component_property(
+    builder: &Ident,
+    name: &str,
+    schema: &Value,
+) -> Result<Property, Box<dyn Error>> {
+    if let Some(property) = render_child_references(builder, name, schema)? {
+        return Ok(property);
+    }
+    render_property(builder, name, schema)
+}
+
+fn render_child_references(
+    builder: &Ident,
+    name: &str,
+    schema: &Value,
+) -> Result<Option<Property>, Box<dyn Error>> {
+    let Some((item_properties, required, child_property)) = child_reference_items(schema) else {
+        return Ok(None);
+    };
+    let item_name = name.strip_suffix('s').unwrap_or(name);
+    let item_builder = type_ident(&format!("{builder}{}", pascal_case(item_name)))?;
+    let mut parameters = Vec::new();
+    let mut setters = Vec::new();
+    let mut definitions = Vec::new();
+    let mut child_value = None;
+
+    for required_name in required {
+        let property_schema = item_properties
+            .get(required_name)
+            .ok_or_else(|| format!("missing child-reference property {required_name}"))?;
+        let Property {
+            wire_name,
+            rust_name,
+            kind,
+            definition,
+            ..
+        } = render_property(&item_builder, required_name, property_schema)?;
+        parameters.push({
+            let input = input_type(&kind);
+            quote!(#rust_name: #input)
+        });
+        definitions.push(definition);
+        if matches!(&kind, PropertyKind::Child) {
+            child_value = Some(rust_name);
+            continue;
+        }
+        if matches!(&kind, PropertyKind::ChildList | PropertyKind::Action) {
+            return Ok(None);
+        }
+        let value = input_value(&kind, &rust_name);
+        setters.push(quote! {
+            properties.insert(#wire_name.to_owned(), #value);
+        });
+    }
+    let child_value = child_value.ok_or("child-reference property is required")?;
+    let docs = doc_attributes(schema.get("description").and_then(Value::as_str));
+    let definition = quote! {
+        #(#definitions)*
+        #[derive(Debug)]
+        #[must_use]
+        pub struct #item_builder((::serde_json::Map<String, ::serde_json::Value>, ::sdui::Element));
+
+        impl #item_builder {
+            pub fn new(
+                #(#parameters),*
+            ) -> Self {
+                let mut properties = ::serde_json::Map::new();
+                #(#setters)*
+                Self((properties, Into::<::sdui::Element>::into(#child_value)))
+            }
+        }
+    };
+
+    Ok(Some(Property {
+        wire_name: name.to_owned(),
+        rust_name: value_ident(name)?,
+        kind: PropertyKind::ChildReferences(item_builder, child_property.to_owned()),
+        definition,
+        docs,
+    }))
+}
+
+fn child_reference_items(schema: &Value) -> Option<(&Map<String, Value>, Vec<&str>, &str)> {
+    if schema.get("type").and_then(Value::as_str) != Some("array") {
+        return None;
+    }
+    let items = schema.get("items")?;
+    if items.get("type").and_then(Value::as_str) != Some("object") {
+        return None;
+    }
+    let properties = items.get("properties")?.as_object()?;
+    let required = items
+        .get("required")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    if properties.is_empty()
+        || properties
+            .keys()
+            .any(|name| !required.contains(&name.as_str()))
+    {
+        return None;
+    }
+    let mut children = properties
+        .iter()
+        .filter(|(_, schema)| matches!(reference_name(schema), Some("Child" | "ComponentId")));
+    let (child_property, _) = children.next()?;
+    if children.next().is_some() {
+        return None;
+    }
+    Some((properties, required, child_property.as_str()))
 }
 
 fn render_property(
@@ -653,6 +790,7 @@ fn input_type(kind: &PropertyKind) -> TokenStream {
         PropertyKind::DynamicValue => quote!(impl Into<::a2ui::DynamicValue>),
         PropertyKind::ChildList => quote!(impl ::sdui::IntoChildren),
         PropertyKind::Child => quote!(impl Into<::sdui::Element>),
+        PropertyKind::ChildReferences(item, _) => quote!(impl IntoIterator<Item = #item>),
         PropertyKind::Action => quote!(impl Into<::sdui::ViewAction>),
         PropertyKind::FunctionCall => quote!(impl Into<::a2ui::FunctionCall>),
         PropertyKind::DataBinding => quote!(impl Into<::a2ui::DataBinding>),
@@ -685,6 +823,7 @@ fn input_value(kind: &PropertyKind, name: &Ident) -> TokenStream {
         PropertyKind::ChildList => {
             quote!(::serde_json::Value::from(Into::<::a2ui::ChildList>::into(#name)))
         }
+        PropertyKind::ChildReferences(_, _) => quote!(#name),
         PropertyKind::Child => {
             quote!(::serde_json::Value::String(Into::<String>::into(#name)))
         }
@@ -822,6 +961,7 @@ mod tests {
 
         assert!(generated.contains("pub struct Text"));
         assert!(generated.contains("pub struct DateTimeInput"));
+        assert!(generated.contains("pub struct TabsTab"));
         assert!(generated.contains("pub fn format_currency"));
         assert!(generated.contains("pub fn open_url"));
     }

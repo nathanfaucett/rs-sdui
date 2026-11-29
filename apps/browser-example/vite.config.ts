@@ -26,6 +26,10 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              name: "ui-sdk",
+              test: /node_modules[\\/]@ui-sdk[\\/]/,
+            },
+            {
               name: "a2ui-renderer",
               test: /node_modules[\\/]@a2ui[\\/]lit[\\/]/,
             },

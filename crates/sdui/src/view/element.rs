@@ -101,7 +101,7 @@ impl Element {
         mut self,
         property: impl Into<String>,
         reference: impl Into<String>,
-        children: impl IntoIterator<Item = (Map<String, Value>, Element)>,
+        children: impl IntoIterator<Item = (Map<String, Value>, Self)>,
     ) -> Self {
         self.relations.push(Relation::ChildReferences(
             property.into(),

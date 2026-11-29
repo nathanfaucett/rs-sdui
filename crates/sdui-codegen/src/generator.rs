@@ -823,7 +823,6 @@ fn input_value(kind: &PropertyKind, name: &Ident) -> TokenStream {
         PropertyKind::ChildList => {
             quote!(::serde_json::Value::from(Into::<::a2ui::ChildList>::into(#name)))
         }
-        PropertyKind::ChildReferences(_, _) => quote!(#name),
         PropertyKind::Child => {
             quote!(::serde_json::Value::String(Into::<String>::into(#name)))
         }
@@ -843,7 +842,7 @@ fn input_value(kind: &PropertyKind, name: &Ident) -> TokenStream {
         PropertyKind::Integer | PropertyKind::Boolean | PropertyKind::Enum(_) => {
             quote!(::serde_json::Value::from(#name))
         }
-        PropertyKind::Json => quote!(#name),
+        PropertyKind::ChildReferences(_, _) | PropertyKind::Json => quote!(#name),
     }
 }
 

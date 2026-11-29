@@ -24,7 +24,7 @@ function removeInstance(id: number) {
           <span class="size-2 rounded-full bg-(--ui-primary)" aria-hidden="true"></span>
           Rust + A2UI
         </div>
-        <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">One application. Any transport.</h1>
+        <h1 class="text-3xl font-semibold tracking-tight sm:text-4xl">A2UI Todo List</h1>
         <p class="mt-3 text-sm leading-6 text-(--ui-muted-foreground) sm:text-base">
           Run the same Rust todo application in a WASM SharedWorker or on the Rust WebSocket server.
           Instances with the same backend and session ID share state; a different ID creates an

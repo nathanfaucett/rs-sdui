@@ -49,7 +49,7 @@ Server sessions remain in memory until the server stops. SharedWorker state last
 
 ## Todo and gallery behavior
 
-The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. The subtitle uses `formatString`; the documentation button uses `openUrl`. Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
+The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
 
 **Open Basic gallery** runs a standard event on the same `TodoApp`. It does not start a second application. The gallery contains all 18 Basic components, all 14 Basic functions, typed bindings, `@checks`, event actions, and an `openUrl` function-call action. It includes static List children, Tabs, a Modal, filterable choices, and date/time, number, text, and boolean inputs. **Reset gallery**, **Open gallery notes**, and **Return to Todo** use ordinary application actions.
 

@@ -4,15 +4,11 @@ use sdui_browser_example::{Filter, SURFACE_ID, TodoApp, application};
 use serde_json::{Map, Value, json};
 
 #[test]
-fn initial_json_uses_catalog_functions_checks_and_typed_paths() {
+fn initial_json_uses_checks_and_typed_paths() {
     let mut app = application();
     let messages = app.start().expect("initial view must be valid");
     let initial = serde_json::to_string(&messages).expect("initial messages must serialize");
 
-    assert!(initial.contains(r#""@call":"formatString""#));
-    assert!(initial.contains(r#"Filter: ${/filter}""#));
-    assert!(initial.contains(r#""@call":"openUrl""#));
-    assert!(initial.contains(r#""url":"https://a2ui.org/""#));
     assert_eq!(initial.matches(r#""@checks""#).count(), 2);
     assert!(initial.contains(r#""@call":"or""#));
     assert!(initial.contains(r#""@call":"not""#));
@@ -30,7 +26,7 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
 
         let updates = app
             .handle(action(
-                "root_3_1",
+                "root_0_1",
                 "add_todo",
                 json!({"title": "  Learn A2UI  "}),
             ))
@@ -45,19 +41,19 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
         )));
 
         app.handle(action(
-            "root_3_1",
+            "root_0_1",
             "add_todo",
             json!({"title": "Build a todo list"}),
         ))
         .await
         .expect("second add must succeed");
-        app.handle(action("root_4_0_0_2_1", "toggle", json!({"id": 1})))
+        app.handle(action("root_1_0_0_2_1", "toggle", json!({"id": 1})))
             .await
             .expect("toggle must succeed");
         assert!(app.state().todos[0].completed);
 
         app.handle(action(
-            "root_4_1_0_2_0",
+            "root_1_1_0_2_0",
             "save",
             json!({"id": 2, "title": "Ship the todo list"}),
         ))
@@ -65,13 +61,13 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
         .expect("rename must succeed");
         assert_eq!(app.state().todos[1].title, "Ship the todo list");
 
-        app.handle(action("root_4_0_0_2_2", "delete", json!({"id": 1})))
+        app.handle(action("root_1_0_0_2_2", "delete", json!({"id": 1})))
             .await
             .expect("delete must succeed");
         assert_eq!(app.state().todos.len(), 1);
         assert_eq!(app.state().todos[0].id, 2);
         assert_eq!(app.state().next_id, 3);
-        app.handle(action("root_4_0_0_2_1", "toggle", json!({"id": 1})))
+        app.handle(action("root_1_0_0_2_1", "toggle", json!({"id": 1})))
             .await
             .expect_err("a stale row action must not affect the remaining row");
         assert!(!app.state().todos[0].completed);
@@ -84,41 +80,41 @@ fn filters_and_clear_completed_preserve_active_tasks() {
         let mut app = application();
         app.start().expect("initial view must be valid");
         app.handle(action(
-            "root_3_1",
+            "root_0_1",
             "add_todo",
             json!({"title": "Active task"}),
         ))
         .await
         .expect("add must succeed");
         app.handle(action(
-            "root_3_1",
+            "root_0_1",
             "add_todo",
             json!({"title": "Completed task"}),
         ))
         .await
         .expect("add must succeed");
-        app.handle(action("root_4_1_0_2_1", "toggle", json!({"id": 2})))
+        app.handle(action("root_1_1_0_2_1", "toggle", json!({"id": 2})))
             .await
             .expect("toggle must succeed");
 
-        app.handle(action("root_6_2", "show_completed", json!({})))
+        app.handle(action("root_3_2", "show_completed", json!({})))
             .await
             .expect("filter must succeed");
         assert_eq!(app.state().filter, Filter::Completed);
-        app.handle(action("root_7", "clear_completed", json!({})))
+        app.handle(action("root_4", "clear_completed", json!({})))
             .await
             .expect("clear must succeed");
         assert_eq!(app.state().todos.len(), 1);
         assert_eq!(app.state().todos[0].title, "Active task");
         assert!(!app.state().todos[0].completed);
 
-        app.handle(action("root_6_0", "show_all", json!({})))
+        app.handle(action("root_3_0", "show_all", json!({})))
             .await
             .expect("all filter must succeed");
-        app.handle(action("root_4_0_0_2_1", "toggle", json!({"id": 1})))
+        app.handle(action("root_1_0_0_2_1", "toggle", json!({"id": 1})))
             .await
             .expect("toggle must succeed");
-        app.handle(action("root_6_1", "show_active", json!({})))
+        app.handle(action("root_3_1", "show_active", json!({})))
             .await
             .expect("active filter must succeed");
         assert_eq!(app.state().filter, Filter::Active);
@@ -130,17 +126,17 @@ fn empty_titles_roll_back_the_transition() {
     block_on(async {
         let mut app = application();
         app.start().expect("initial view must be valid");
-        app.handle(action("root_3_1", "add_todo", json!({"title": "  "})))
+        app.handle(action("root_0_1", "add_todo", json!({"title": "  "})))
             .await
             .expect_err("empty new titles must fail");
         assert_eq!(app.state(), &TodoApp::default());
 
-        app.handle(action("root_3_1", "add_todo", json!({"title": "Valid"})))
+        app.handle(action("root_0_1", "add_todo", json!({"title": "Valid"})))
             .await
             .expect("add must succeed");
         let previous = app.state().clone();
         app.handle(action(
-            "root_4_0_0_2_0",
+            "root_1_0_0_2_0",
             "save",
             json!({"id": 1, "title": ""}),
         ))

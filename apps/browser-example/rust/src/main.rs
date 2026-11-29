@@ -8,19 +8,19 @@ fn main() {
         let mut app = application();
         let mut messages = app.start().expect("initial view must be valid");
         for (source_component_id, name, context) in [
-            ("root_3_1", "add_todo", json!({"title": "Learn A2UI"})),
+            ("root_0_1", "add_todo", json!({"title": "Learn A2UI"})),
             (
-                "root_3_1",
+                "root_0_1",
                 "add_todo",
                 json!({"title": "Build a todo list"}),
             ),
-            ("root_4_0_0_2_1", "toggle", json!({"id": 1})),
+            ("root_1_0_0_2_1", "toggle", json!({"id": 1})),
             (
-                "root_4_1_0_2_0",
+                "root_1_1_0_2_0",
                 "save",
                 json!({"id": 2, "title": "Ship the todo list"}),
             ),
-            ("root_6_1", "show_active", json!({})),
+            ("root_3_1", "show_active", json!({})),
         ] {
             messages.extend(
                 app.handle(action(source_component_id, name, context))

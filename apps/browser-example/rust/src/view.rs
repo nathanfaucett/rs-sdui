@@ -24,16 +24,6 @@ impl TodoApp {
         let completed = self.todos.len() - remaining;
 
         Column::new((
-            Text::new("A2UI Todo List"),
-            Text::new(v1::functions::format_string(
-                "Declarative Rust state. Standard A2UI updates. Filter: ${/filter}",
-            ))
-            .variant(TextVariant::Caption),
-            Button::new(
-                Text::new("A2UI documentation"),
-                v1::functions::open_url("https://a2ui.org/"),
-            )
-            .variant(ButtonVariant::Borderless),
             composer(),
             self.todo_list(),
             Text::new(summary).variant(TextVariant::Caption),

@@ -1,6 +1,6 @@
 import type { LitComponentApi } from "@a2ui/lit";
-import type { Transport } from "@sdui/web";
 import type { ViewComponent } from "@sdui/a2ui-svelte";
+import type { Transport } from "@sdui/web";
 import type { MountedA2ui } from "./mount-types.js";
 
 export type RendererName = "svelte" | "lit";

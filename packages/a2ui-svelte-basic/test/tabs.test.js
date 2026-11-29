@@ -42,6 +42,44 @@ test("Tabs emits its official Basic schema and validates nested tab entries", ()
   );
 });
 
+test("Tabs renders late children in the initially selected panel", async (t) => {
+  const { processor } = await mountTicket04Surface(t, {
+    components: [Tabs, Text],
+    dataModel: { firstTitle: "First" },
+    messages: [rootTabs([first, second])],
+  });
+
+  assert.equal(selectedTab().textContent, "First");
+  const panel = document.querySelector("[role=tabpanel]");
+  assert.ok(panel);
+  assert.equal(panel.textContent.trim(), "");
+
+  processor.processMessages({
+    version: "1.0",
+    updateComponents: {
+      surfaceId: "main",
+      components: [{ id: "first", component: "Text", text: "First late body" }],
+    },
+  });
+  flushSync();
+  await settle();
+  assert.equal(selectedTab().textContent, "First");
+  assert.equal(panel.isConnected, true);
+  assert.equal(panel.textContent.trim(), "First late body");
+
+  processor.processMessages({
+    version: "1.0",
+    updateComponents: {
+      surfaceId: "main",
+      components: [{ id: "second", component: "Text", text: "Second late body" }],
+    },
+  });
+  flushSync();
+  await settle();
+  assert.equal(selectedTab().textContent, "First");
+  assert.equal(panel.textContent.trim(), "First late body");
+});
+
 test("Tabs handles dynamic content, keyboard selection, and clamping", async (t) => {
   const { catalog, cleanup, processor, surface } = await mountTicket04Surface(t, {
     components: [Tabs, Text],

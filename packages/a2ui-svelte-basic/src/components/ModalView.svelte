@@ -16,9 +16,9 @@ import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  viewNode,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { viewNode } from "../component-node.js";
+import { weightClasses } from "../layout.js";
 import type { modalSchema } from "./modal.js";
 
 type Props = ResolveViewProperties<z.output<typeof modalSchema>> & SharedViewProps;

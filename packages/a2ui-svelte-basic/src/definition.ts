@@ -19,7 +19,7 @@ import { Tabs } from "./components/tabs.js";
 import { Text } from "./components/text.js";
 import { TextField } from "./components/text-field.js";
 import { Video } from "./components/video.js";
-import { Weight } from "./schemas.js";
+import { Weight } from "./weight.js";
 
 export { CATALOG_ID };
 

@@ -2,8 +2,9 @@
 import { sanitizeMediaUrl } from "@a2ui/web_core";
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import type { z } from "zod";
-import type { videoSchema } from "../schemas.js";
-import { commonAttributes, type SharedViewProps, weightClasses } from "../view-shared.js";
+import type { videoSchema } from "./video.js";
+import { commonAttributes, type SharedViewProps } from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof videoSchema>> & SharedViewProps;
 let { url, posterUrl, weight, accessibility }: Props = $props();

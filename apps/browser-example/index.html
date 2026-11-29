@@ -1,8 +1,5 @@
 <!doctype html>
-<html
-    lang="en"
-    class="a2ui-dark bg-slate-950 [--a2ui-color-background:var(--color-slate-950)]! [--a2ui-color-on-background:var(--color-slate-100)]! [--a2ui-color-surface:var(--color-slate-800)]! [--a2ui-color-on-surface:var(--color-slate-100)]! [--a2ui-color-primary:var(--color-indigo-600)]! [--a2ui-color-primary-hover:var(--color-indigo-500)]! [--a2ui-color-on-primary:var(--color-white)]! [--a2ui-color-secondary:var(--color-slate-700)]! [--a2ui-color-secondary-hover:var(--color-slate-600)]! [--a2ui-color-on-secondary:var(--color-slate-100)]! [--a2ui-color-border:var(--color-slate-700)]! [--a2ui-color-input:var(--color-slate-900)]! [--a2ui-color-on-input:var(--color-slate-100)]! [--a2ui-text-caption-color:var(--color-slate-400)]! [--a2ui-border-radius:var(--radius-xl)]! [--a2ui-button-border-radius:var(--radius-lg)]! [--a2ui-card-box-shadow:var(--shadow-lg)]!"
->
+<html lang="en">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -90,20 +87,7 @@
                             </button>
                         </div>
                         <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <label
-                                class="grid gap-1.5 text-xs font-medium text-slate-400"
-                            >
-                                Renderer
-                                <select
-                                    data-renderer
-                                    class="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 outline-none transition-colors focus:border-indigo-500"
-                                >
-                                    <option value="svelte">
-                                        Svelte Basic
-                                    </option>
-                                    <option value="lit">Lit Basic</option>
-                                </select>
-                            </label>
+
                             <label
                                 class="grid gap-1.5 text-xs font-medium text-slate-400"
                             >
@@ -143,10 +127,10 @@
                             </button>
                         </div>
                     </div>
-                    <!-- Offset the button past the field label; error text must not move it. -->
+
                     <div
                         data-target
-                        class="p-5 sm:p-6 [&_a2ui-basic-row>a2ui-basic-textfield+a2ui-basic-button>.a2ui-button]:mt-[22px]!"
+                        class="p-5 sm:p-6"
                     ></div>
                 </section>
             </template>

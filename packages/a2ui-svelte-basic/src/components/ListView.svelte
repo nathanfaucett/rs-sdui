@@ -2,14 +2,10 @@
 import { A2uiNode } from "@sdui/a2ui-svelte";
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import type { z } from "zod";
-import type { listSchema } from "../schemas.js";
-import {
-  alignClasses,
-  commonAttributes,
-  type SharedViewProps,
-  viewNode,
-  weightClasses,
-} from "../view-shared.js";
+import type { listSchema } from "./list.js";
+import { commonAttributes, type SharedViewProps } from "../accessibility.js";
+import { viewNode } from "../component-node.js";
+import { alignClasses, weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof listSchema>> & SharedViewProps;
 let { children, direction = "vertical", align = "stretch", weight, accessibility }: Props = $props();

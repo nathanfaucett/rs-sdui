@@ -17,8 +17,8 @@ import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 import type { choicePickerSchema } from "./choice-picker.js";
 
 type ValidationProps = Pick<

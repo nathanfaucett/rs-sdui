@@ -20,8 +20,8 @@ import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 import type { sliderSchema } from "./slider.js";
 
 type ValidationProps = Pick<

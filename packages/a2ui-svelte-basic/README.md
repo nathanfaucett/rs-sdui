@@ -60,16 +60,17 @@ For a full reconnect, preserve stale UI while offline, then dispose the old rend
 
 Use `@sdui/a2ui-svelte-basic/authoring` for the canonical Zod 4 component definitions. The generation-only catalog template uses official `basicCatalog.toJson()` metadata and function declarations. These imports stay outside the browser root entry.
 
-`catalog.json` is generated from the Zod 4 component definitions and official Basic document template, checked into Git, and included in the package. Do not edit it manually. It deep-equals the official Basic fixture, including component and function order, descriptions, references, mixins, definitions, and function metadata.
+`catalog.json` is generated from the Zod 4 component definitions and official Basic document template, checked into Git, and included in the package. Do not edit it manually. It structurally matches the official Basic document, including descriptions, references, mixins, definitions, and function metadata. Object-key order does not affect this comparison.
 
 ```sh
 pnpm --filter @sdui/a2ui-svelte-basic run generate:catalog
 pnpm --filter @sdui/a2ui-svelte-basic run check:catalog
+pnpm --filter @sdui/a2ui-svelte-basic run check:catalog:official
 pnpm --filter @sdui/a2ui-svelte-basic run build
 pnpm --filter @sdui/a2ui-svelte-basic run prepack
 ```
 
-`generate:catalog` writes the document. `check:catalog` regenerates in memory and fails on a difference. `build` generates, compiles declarations and Svelte sources, compiles styles, and checks the catalog. `prepack` also verifies package contents and entry-point boundaries.
+`generate:catalog` writes the document. `check:catalog` regenerates in memory and fails on a difference. `check:catalog:official` requires network access and compares the generated document with the official URL using structural JSON equality. It is not part of the offline build. `build` generates, compiles declarations and Svelte sources, compiles styles, and checks the catalog. `prepack` also verifies package contents and entry-point boundaries.
 
 Rust `sdui-codegen` consumes the checked-in file directly. Cargo does not invoke pnpm. `apps/browser-example/rust/BASIC-NOTICE` retains the official upstream commit and Apache License 2.0 attribution.
 
@@ -81,6 +82,6 @@ Keep Zod 4 definitions in Node-only authoring modules. Browser code imports the 
 
 ## Package contents
 
-The npm archive contains `catalog.json`, compiled `styles.css`, declarations, Svelte sources, component subpath exports, and this README. Tests, fixtures, and Node-only scripts are excluded. `prepack` builds the package and verifies these contents and entry-point boundaries.
+The npm archive contains `catalog.json`, compiled `styles.css`, declarations, Svelte sources, component subpath exports, and this README. The compiled CSS is generated from `src/styles.css` by `build` and `prepack`; it is not checked into Git. Consumers import it through the same `@sdui/a2ui-svelte-basic/styles.css` package export. Tests, fixtures, and Node-only scripts are excluded. `prepack` builds the package and verifies these contents and entry-point boundaries.
 
 The views use the official SDK resolver and `sanitizeMediaUrl`. Body Markdown is parsed without raw HTML, links, or images and sanitized before rendering. Custom icon data is assigned only to an SVG path `d` attribute. All component variants use static Tailwind class maps.

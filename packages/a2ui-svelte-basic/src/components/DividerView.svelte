@@ -2,8 +2,9 @@
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import { Separator } from "@ui-sdk/svelte/separator";
 import type { z } from "zod";
-import type { dividerSchema } from "../schemas.js";
-import { commonAttributes, type SharedViewProps, weightClasses } from "../view-shared.js";
+import type { dividerSchema } from "./divider.js";
+import { commonAttributes, type SharedViewProps } from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof dividerSchema>> & SharedViewProps;
 let { axis = "horizontal", weight, accessibility }: Props = $props();

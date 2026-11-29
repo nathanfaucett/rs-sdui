@@ -5,7 +5,7 @@ import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";
 import { z } from "zod";
-import { Weight } from "../../dist/schemas.js";
+import { Weight } from "../../dist/weight.js";
 import { document, target } from "../dom.js";
 import { settle } from "../view-helpers.js";
 

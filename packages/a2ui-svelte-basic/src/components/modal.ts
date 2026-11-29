@@ -1,6 +1,6 @@
 import { Child, type ComponentDefinition, defineComponent } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
-import { Weight } from "../schemas.js";
+import { Weight } from "../weight.js";
 import ModalView from "./ModalView.svelte";
 
 export const modalSchema = z.object({

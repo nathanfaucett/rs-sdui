@@ -2,13 +2,13 @@
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import type { z } from "zod";
 import { renderSimpleMarkdown } from "../markdown.js";
-import type { textSchema } from "../schemas.js";
+import type { textSchema } from "./text.js";
 import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof textSchema>> & SharedViewProps;
 let { text, variant = "body", weight, accessibility }: Props = $props();

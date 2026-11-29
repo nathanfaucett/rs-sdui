@@ -5,12 +5,9 @@ import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import { Button } from "@ui-sdk/svelte/button";
 import type { z } from "zod";
 import type { buttonSchema } from "./button.js";
-import {
-  commonAttributes,
-  type SharedViewProps,
-  viewNode,
-  weightClasses,
-} from "../view-shared.js";
+import { commonAttributes, type SharedViewProps } from "../accessibility.js";
+import { viewNode } from "../component-node.js";
+import { weightClasses } from "../layout.js";
 
 type ValidationProps = Pick<
   ResolveA2uiProps<Record<string, never>>,

@@ -3,12 +3,9 @@ import { A2uiNode } from "@sdui/a2ui-svelte";
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
 import type { z } from "zod";
-import {
-  commonAttributes,
-  type SharedViewProps,
-  viewNode,
-  weightClasses,
-} from "../view-shared.js";
+import { commonAttributes, type SharedViewProps } from "../accessibility.js";
+import { viewNode } from "../component-node.js";
+import { weightClasses } from "../layout.js";
 import type { tabsSchema } from "./tabs.js";
 
 type Props = ResolveViewProperties<z.output<typeof tabsSchema>> & SharedViewProps;

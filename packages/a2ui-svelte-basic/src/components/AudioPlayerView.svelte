@@ -2,13 +2,13 @@
 import { sanitizeMediaUrl } from "@a2ui/web_core";
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import type { z } from "zod";
-import type { audioPlayerSchema } from "../schemas.js";
+import type { audioPlayerSchema } from "./audio-player.js";
 import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof audioPlayerSchema>> & SharedViewProps;
 let { url, description, weight, accessibility }: Props = $props();

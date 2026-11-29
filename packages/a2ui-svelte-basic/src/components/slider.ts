@@ -8,7 +8,7 @@ import {
   defineComponent,
 } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
-import { Weight } from "../schemas.js";
+import { Weight } from "../weight.js";
 import SliderView from "./SliderView.svelte";
 
 export const sliderSchema = annotateSchema(

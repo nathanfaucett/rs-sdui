@@ -7,7 +7,7 @@ import {
   defineComponent,
 } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
-import { Weight } from "../schemas.js";
+import { Weight } from "../weight.js";
 import DateTimeInputView from "./DateTimeInputView.svelte";
 
 const iso8601Bound = {

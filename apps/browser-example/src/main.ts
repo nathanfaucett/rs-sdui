@@ -4,7 +4,7 @@ import {
   type Transport,
   webSocketConnection,
 } from "@sdui/web";
-import { loadRenderer, type RendererName } from "./mount-renderer";
+import { mountSvelteA2ui } from "./mount-a2ui-svelte.js";
 import "./style.css";
 
 const instances = document.getElementById("instances");
@@ -47,7 +47,7 @@ function addInstance(): void {
   if (!(content instanceof DocumentFragment)) throw new Error("invalid instance template");
   const section = content.querySelector("section");
   const title = content.querySelector("[data-title]");
-  const renderer = content.querySelector("[data-renderer]");
+
   const backend = content.querySelector("[data-backend]");
   const session = content.querySelector("[data-session]");
   const connectivity = content.querySelector("[data-connectivity]");
@@ -58,7 +58,6 @@ function addInstance(): void {
   if (
     !section ||
     !title ||
-    !(renderer instanceof HTMLSelectElement) ||
     !(backend instanceof HTMLSelectElement) ||
     !(session instanceof HTMLInputElement) ||
     !(connectivity instanceof HTMLButtonElement) ||
@@ -75,9 +74,9 @@ function addInstance(): void {
   let connection: Connection | undefined;
   let disposeRenderer: (() => void) | undefined;
   let connectedBackend: string | undefined;
-  let connectedRenderer: RendererName | undefined;
+
   let connectedSession: string | undefined;
-  let rendererVersion = 0;
+
   let online = false;
 
   const setOnline = (value: boolean) => {
@@ -88,7 +87,6 @@ function addInstance(): void {
     connectivity.textContent = online ? "Go offline" : "Go online";
   };
   const disconnect = () => {
-    rendererVersion += 1;
     connection?.close();
     connection = undefined;
     setOnline(false);
@@ -106,50 +104,30 @@ function addInstance(): void {
     disposeRenderer?.();
     disposeRenderer = undefined;
     target.replaceChildren();
-    const version = rendererVersion;
     const selectedBackend = backend.value;
-    const selectedRenderer: RendererName = renderer.value === "lit" ? "lit" : "svelte";
-
-    void loadRenderer(selectedRenderer).then(
-      (mount) => {
-        if (version !== rendererVersion) return;
-
-        const transport =
-          selectedBackend === "websocket" ? websocketTransport(id) : workerTransport(id);
-        const mounted = mount(target, "main", transport);
-        connection = mounted.connection;
-        disposeRenderer = mounted.dispose;
-        connectedBackend = selectedBackend;
-        connectedRenderer = selectedRenderer;
-        connectedSession = id;
-        setOnline(true);
-        void mounted.done.then(
-          () => {
-            if (connection === mounted.connection) disconnect();
-          },
-          (error: unknown) => {
-            console.error("A2UI connection failed", error);
-            if (connection === mounted.connection) disconnect();
-          }
-        );
+    const transport =
+      selectedBackend === "websocket" ? websocketTransport(id) : workerTransport(id);
+    const mounted = mountSvelteA2ui(target, "main", transport);
+    connection = mounted.connection;
+    disposeRenderer = mounted.dispose;
+    connectedBackend = selectedBackend;
+    connectedSession = id;
+    setOnline(true);
+    void mounted.done.then(
+      () => {
+        if (connection === mounted.connection) disconnect();
       },
       (error: unknown) => {
-        if (version !== rendererVersion) return;
-        console.error("A2UI renderer loading failed", error);
-        disconnect();
+        console.error("A2UI connection failed", error);
+        if (connection === mounted.connection) disconnect();
       }
     );
   };
 
-  renderer.addEventListener("change", connect);
   backend.addEventListener("change", connect);
   session.addEventListener("input", () => session.setCustomValidity(""));
   session.addEventListener("blur", () => {
-    if (
-      session.value.trim() !== connectedSession ||
-      backend.value !== connectedBackend ||
-      renderer.value !== connectedRenderer
-    ) {
+    if (session.value.trim() !== connectedSession || backend.value !== connectedBackend) {
       connect();
     }
   });

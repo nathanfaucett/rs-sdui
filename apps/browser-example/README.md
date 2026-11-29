@@ -1,11 +1,9 @@
 # Browser example
 
-One todo application with configurable Rust application instances, selectable Svelte 5 and official Lit renderers, and a complete Basic Catalog gallery.
+One todo application with configurable Rust application instances, the Svelte 5 Basic renderer, and a complete Basic Catalog gallery.
 
 - `rust/`: the declarative application, native JSON stream, WebSocket session server, and WASM adapter.
 - `src/mount-a2ui-svelte.ts`: the Svelte Basic mount and processor lifecycle.
-- `src/mount-a2ui.ts`: the official Lit mount and processor lifecycle.
-- `src/mount-renderer.ts`: side-effect-free, dynamic renderer loading.
 - `scripts/serve.ts`: starts the WebSocket server and Vite together.
 - `../../packages/web`: renderer-independent processor connections and transports.
 - `../../packages/a2ui-svelte-basic/catalog.json`: the only Basic schema input to Rust code generation.
@@ -16,24 +14,24 @@ One todo application with configurable Rust application instances, selectable Sv
 | --- | --- |
 | `TodoApp` | Todo state, optional gallery state, pure actions, views, and standard A2UI messages |
 | `@sdui/web` | Processor connection, outbound validation, transports, and worker synchronization |
-| Browser example | Renderer selection, surface mounting, disposal, session controls, and recovery |
+| Browser example | Surface mounting, disposal, session controls, and recovery |
 | Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities |
 | Application | Message processors, catalog registration, transport selection, and persistence |
 
-## Instances and renderers
+## Instances and transport
 
 The page starts with two instances. **Add instance** creates another independent renderer and connection. Each instance selects:
 
-- **Renderer**: Svelte Basic or official Lit Basic. Svelte is the default.
+
 - **WASM SharedWorker**: Rust executes in the browser.
 - **Rust WebSocket**: Rust executes in the native example server.
 - **Session ID**: defaults to `browser-example`.
 
 Instances with the same backend and session ID share one application runtime and ordered updates. A different session ID creates independent state. Worker and WebSocket runtimes are separate even when their session IDs match. The default session therefore synchronizes the two initial worker instances immediately.
 
-Renderer and backend changes apply immediately. Session ID changes apply on blur when the ID is valid. These changes dispose the old renderer and create a fresh processor. **Remove** closes the connection and disposes the renderer.
+Backend changes apply immediately. Session ID changes apply on blur when the ID is valid. These changes dispose the old renderer and create a fresh processor. **Remove** closes the connection and disposes the renderer.
 
-The dynamic renderer loader has no DOM or transport side effects. The Svelte path does not load official Lit Basic views. Transport, worker names, WebSocket URLs, session routing, and Rust startup are identical for both renderers.
+The example mounts Svelte Basic directly. Transport, worker names, WebSocket URLs, session routing, and Rust startup are identical for every instance.
 
 ## Message flow and recovery
 
@@ -45,7 +43,7 @@ The dynamic renderer loader has no DOM or transport side effects. The Svelte pat
 
 Server sessions remain in memory until the server stops. SharedWorker state lasts for the worker lifetime. Durable persistence remains application-owned.
 
-`@sdui/web` has no rendering dependency. Its `connectMessageProcessor` helper owns outbound validation and the transport message loop. `src/main.ts` owns WebSocket creation; `webSocketConnection` adapts one supplied socket. The two mount adapters own only renderer and processor lifecycles.
+`@sdui/web` has no rendering dependency. Its `connectMessageProcessor` helper owns outbound validation and the transport message loop. `src/main.ts` owns WebSocket creation; `webSocketConnection` adapts one supplied socket. The Svelte mount adapter owns only renderer and processor lifecycles.
 
 ## Todo and gallery behavior
 
@@ -140,8 +138,8 @@ For release validation, also run `pnpm pack` for both Svelte packages and inspec
 Use `pnpm run preview` and Playwriter for production checks:
 
 - Confirm `dist/assets/` contains application-worker JavaScript and browser WASM assets.
-- Confirm the Svelte output excludes Zod 4, authoring code, and official Lit Basic views.
-- Exercise two surfaces, synchronized and independent actions, and Svelte/Lit selection.
+- Confirm the dependencies and output contain no Lit renderer, Zod 4, or catalog authoring code.
+- Exercise two surfaces and synchronized and independent actions.
 - Exercise every gallery control, checks, Tabs and Modal keyboard flows, and reconnection.
 - Use role and label selectors for inputs; input values are not page text.
 - Stop all preview processes after validation.

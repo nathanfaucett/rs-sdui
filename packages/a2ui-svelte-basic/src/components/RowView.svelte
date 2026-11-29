@@ -2,16 +2,14 @@
 import { A2uiNode } from "@sdui/a2ui-svelte";
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
 import type { z } from "zod";
-import type { rowSchema } from "../schemas.js";
+import type { rowSchema } from "./row.js";
 import {
-  alignClasses,
   commonAttributes,
   hasAttributeValue,
-  justifyClasses,
   type SharedViewProps,
-  viewNode,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { viewNode } from "../component-node.js";
+import { alignClasses, justifyClasses, weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof rowSchema>> & SharedViewProps;
 let { children, justify = "start", align = "stretch", weight, accessibility }: Props = $props();

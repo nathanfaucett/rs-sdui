@@ -5,6 +5,6 @@ allowBuilds:
   '@parcel/watcher': true
   wasm-pack: true
 minimumReleaseAgeExclude:
-  - "@a2ui/lit@0.16.0"
+
   - "@a2ui/web_core@0.16.1"
   - '@lucide/svelte@1.81.0'

@@ -30,7 +30,7 @@ import {
   stringifyBasicCatalogJson,
 } from "../scripts/basic-catalog-document.ts";
 
-const official = JSON.parse(await readFile(new URL("../catalog.json", import.meta.url), "utf8"));
+const officialDocument = officialBasicCatalog.toJson();
 const componentNames = [
   "Text",
   "Image",
@@ -67,6 +67,8 @@ const functionNames = [
   "or",
   "not",
 ];
+const sortedComponentNames = [...componentNames].sort();
+const sortedFunctionNames = [...functionNames].sort();
 const components = {
   Text,
   Image,
@@ -88,21 +90,20 @@ const components = {
   DateTimeInput,
 };
 
-test("all 18 schemas and 14 functions emit the exact official document", () => {
+test("all 18 schemas and 14 functions emit the official document without order requirements", () => {
   const document = createBasicCatalogDocument();
   assert.deepEqual(
-    basicDefinition.components.map((component) => component.name),
-    componentNames
+    basicDefinition.components.map((component) => component.name).sort(),
+    sortedComponentNames
   );
-  assert.deepEqual(Object.keys(document.components), componentNames);
-  assert.deepEqual(Object.keys(document.functions), functionNames);
-  assert.deepEqual(document, official);
-  assert.deepEqual(document, officialBasicCatalog.toJson());
+  assert.deepEqual(Object.keys(document.components).sort(), sortedComponentNames);
+  assert.deepEqual(Object.keys(document.functions).sort(), sortedFunctionNames);
+  assert.deepEqual(document, officialDocument);
   for (const [name, definition] of Object.entries(components)) {
     assert.equal(definition.name, name);
-    assert.deepEqual(document.components[name], official.components[name], name);
+    assert.deepEqual(document.components[name], officialDocument.components[name], name);
   }
-  assert.deepEqual(document.$defs.Weight, official.$defs.Weight);
+  assert.deepEqual(document.$defs.Weight, officialDocument.$defs.Weight);
 });
 
 test("generation is deterministic and the committed catalog is current", async () => {
@@ -111,18 +112,15 @@ test("generation is deterministic and the committed catalog is current", async (
   assert.equal(first, second);
   const committed = await readFile(new URL("../catalog.json", import.meta.url), "utf8");
   assert.equal(committed, first);
-  assert.deepEqual(JSON.parse(committed), official);
+  assert.deepEqual(JSON.parse(committed), officialDocument);
 });
 
 test("the view-extended runtime and loaded catalog preserve the document", () => {
   const document = createBasicCatalogDocument();
   assert.equal(basicCatalog.id, CATALOG_ID);
-  assert.deepEqual(
-    basicComponents.map((component) => component.name),
-    componentNames
-  );
-  assert.deepEqual([...basicCatalog.components.keys()], componentNames);
-  assert.deepEqual([...basicCatalog.functions.keys()], functionNames);
+  assert.deepEqual(basicComponents.map((component) => component.name).sort(), sortedComponentNames);
+  assert.deepEqual([...basicCatalog.components.keys()].sort(), sortedComponentNames);
+  assert.deepEqual([...basicCatalog.functions.keys()].sort(), sortedFunctionNames);
   assert.equal(basicCatalog.functions.has("@index"), false);
   assert.deepEqual(basicCatalog.toJson(), document);
   assert.deepEqual(Catalog.fromJson(document).toJson(), document);

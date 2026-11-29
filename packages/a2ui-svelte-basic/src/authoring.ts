@@ -37,4 +37,4 @@ export {
 } from "./components/text-field.js";
 export { Video, VideoView, videoSchema } from "./components/video.js";
 export { basicDefinition, CATALOG_ID } from "./definition.js";
-export { Weight } from "./schemas.js";
+export { Weight } from "./weight.js";

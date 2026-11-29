@@ -1,6 +1,7 @@
 import type { ComponentNode } from "@a2ui/web_core";
 import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
 import type { ComponentProps } from "svelte";
+import type { SharedViewProps } from "../dist/accessibility.js";
 import type {
   AudioPlayer,
   AudioPlayerView,
@@ -23,7 +24,6 @@ import type {
   Video,
   VideoView,
 } from "../dist/authoring.js";
-import type { SharedViewProps } from "../dist/view-shared.js";
 
 type Equal<Left, Right> =
   (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right ? 1 : 2

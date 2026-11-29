@@ -88,7 +88,7 @@ function selectorFor(utility) {
 
 test("every Basic utility is static and present in compiled package CSS", async () => {
   const sourceNames = [
-    "view-shared.ts",
+    "layout.ts",
     "components/TextView.svelte",
     "components/ImageView.svelte",
     "components/IconView.svelte",

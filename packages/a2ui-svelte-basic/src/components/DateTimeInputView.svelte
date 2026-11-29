@@ -14,8 +14,8 @@ import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 import type { dateTimeInputSchema } from "./date-time-input.js";
 
 type ValidationProps = Pick<

@@ -5,3 +5,4 @@
 **/*.tsbuildinfo
 /.tmp/
 **/.svelte-kit/
+/packages/a2ui-svelte-basic/styles.css

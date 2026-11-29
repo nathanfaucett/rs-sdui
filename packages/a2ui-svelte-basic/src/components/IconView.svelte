@@ -61,13 +61,13 @@ import {
   X,
 } from "@lucide/svelte";
 import type { z } from "zod";
-import type { iconSchema } from "../schemas.js";
+import type { iconSchema } from "./icon.js";
 import {
   commonAttributes,
   hasAttributeValue,
   type SharedViewProps,
-  weightClasses,
-} from "../view-shared.js";
+} from "../accessibility.js";
+import { weightClasses } from "../layout.js";
 
 type Props = ResolveViewProperties<z.output<typeof iconSchema>> & SharedViewProps;
 let { name, weight, accessibility }: Props = $props();

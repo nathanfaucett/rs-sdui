@@ -29,10 +29,7 @@ export default defineConfig({
               name: "ui-sdk",
               test: /node_modules[\\/]@ui-sdk[\\/]/,
             },
-            {
-              name: "a2ui-renderer",
-              test: /node_modules[\\/]@a2ui[\\/]lit[\\/]/,
-            },
+
             {
               name: "a2ui-core",
               test: /node_modules[\\/]@a2ui[\\/]web_core[\\/]/,

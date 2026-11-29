@@ -22,7 +22,7 @@ The browser root entry does not require Zod 4.
 
 ## Cascade layer and theme
 
-Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Tailwind and provide the shadcn theme variables used by the package:
+Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Tailwind. The package uses the UI SDK `--ui-*` shadcn tokens directly:
 
 ```css
 @layer ui-sdk;
@@ -30,21 +30,21 @@ Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Ta
 @import "tailwindcss";
 
 :root {
-  --card: var(--color-slate-900);
-  --card-foreground: var(--color-slate-100);
-  --border: var(--color-slate-700);
-  --muted-foreground: var(--color-slate-400);
-  --radius: var(--radius-xl);
+  --ui-radius: var(--radius-xl);
 }
 ```
 
-Applications can replace the variable values for their own theme. Consumers do not need to scan `node_modules` for Tailwind classes. The package owns compiled utilities; the application owns the cascade declaration and theme values.
+Applications can override `--ui-background`, `--ui-foreground`, `--ui-primary`, `--ui-radius`, and other UI SDK tokens for their own theme. Consumers do not need to scan `node_modules` for Tailwind classes. The package owns compiled utilities; the application owns the cascade declaration and theme values.
 
 ## Runtime and ownership
 
 The root entry exports `basicCatalog`, `basicComponents`, and `CATALOG_ID`. It loads the generated JSON through official `Catalog.fromJson()`, attaches the Svelte views and official function executables, and preserves the document through `toJson()`. The root browser entry excludes Zod 4, catalog authoring code, Node-only generators, and official Lit view implementations.
 
 Register `basicCatalog` with the application-owned `MessageProcessor` before connecting transport. Use component subpaths such as `@sdui/a2ui-svelte-basic/text` to derive a smaller or extended catalog without importing every view.
+
+## Reusable controls
+
+`@sdui/a2ui-svelte-basic/controls` exports `BasicButton`, `TextFieldView`, and `ChoicePickerView` for application-owned Svelte shells. `BasicButton` and `ButtonView` share the same UI SDK button primitive. The controls entry contains no Zod 4 or catalog authoring code.
 
 | Owner | Responsibility |
 | --- | --- |

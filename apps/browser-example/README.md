@@ -3,6 +3,8 @@
 One todo application with configurable Rust application instances, the Svelte 5 Basic renderer, and a complete Basic Catalog gallery.
 
 - `rust/`: the declarative application, native JSON stream, WebSocket session server, and WASM adapter.
+- `src/App.svelte`: the application shell and instance list.
+- `src/BrowserInstance.svelte`: Basic controls, backend selection, and one session lifecycle.
 - `src/mount-a2ui-svelte.ts`: the Svelte Basic mount and processor lifecycle.
 - `scripts/serve.ts`: starts the WebSocket server and Vite together.
 - `../../packages/web`: renderer-independent processor connections and transports.
@@ -43,7 +45,7 @@ The example mounts Svelte Basic directly. Transport, worker names, WebSocket URL
 
 Server sessions remain in memory until the server stops. SharedWorker state lasts for the worker lifetime. Durable persistence remains application-owned.
 
-`@sdui/web` has no rendering dependency. Its `connectMessageProcessor` helper owns outbound validation and the transport message loop. `src/main.ts` owns WebSocket creation; `webSocketConnection` adapts one supplied socket. The Svelte mount adapter owns only renderer and processor lifecycles.
+`@sdui/web` has no rendering dependency. Its `connectMessageProcessor` helper owns outbound validation and the transport message loop. `src/BrowserInstance.svelte` owns WebSocket creation; `webSocketConnection` adapts one supplied socket. The Svelte mount adapter owns only renderer and processor lifecycles.
 
 ## Todo and gallery behavior
 
@@ -61,7 +63,7 @@ Install the locked workspace from the repository root:
 pnpm install
 ```
 
-`src/style.css` declares the UI SDK cascade layer before Tailwind, imports the compiled Basic utilities, and supplies the shadcn theme variables:
+`src/App.svelte` and `src/BrowserInstance.svelte` use `@sdui/a2ui-svelte-basic/controls` for their own controls as well as the A2UI surfaces. They do not import UI SDK components directly. `src/style.css` declares the UI SDK cascade layer before Tailwind, imports the compiled Basic utilities, and sets the shared UI SDK radius token:
 
 ```css
 @layer ui-sdk;
@@ -69,11 +71,7 @@ pnpm install
 @import "tailwindcss";
 
 :root {
-  --card: var(--color-slate-900);
-  --card-foreground: var(--color-slate-100);
-  --border: var(--color-slate-700);
-  --muted-foreground: var(--color-slate-400);
-  --radius: var(--radius-xl);
+  --ui-radius: var(--radius-xl);
 }
 ```
 

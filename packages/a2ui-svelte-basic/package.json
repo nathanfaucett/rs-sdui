@@ -8,6 +8,11 @@
       "svelte": "./dist/index.js",
       "import": "./dist/index.js"
     },
+    "./controls": {
+      "types": "./dist/controls.d.ts",
+      "svelte": "./dist/controls.js",
+      "import": "./dist/controls.js"
+    },
     "./authoring": {
       "types": "./dist/authoring.d.ts",
       "import": "./dist/authoring.js"

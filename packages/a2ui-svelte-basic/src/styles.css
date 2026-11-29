@@ -6,11 +6,11 @@
 @source "./**/*.{ts,svelte}";
 
 @theme inline {
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-border: var(--border);
-  --color-muted-foreground: var(--muted-foreground);
-  --radius-card: var(--radius);
+  --color-card: var(--ui-background);
+  --color-card-foreground: var(--ui-foreground);
+  --color-border: var(--ui-border);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --radius-card: var(--ui-radius);
 }
 
 @layer ui-sdk {

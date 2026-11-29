@@ -3,9 +3,5 @@
 @import "tailwindcss";
 
 :root {
-  --card: var(--color-slate-900);
-  --card-foreground: var(--color-slate-100);
-  --border: var(--color-slate-700);
-  --muted-foreground: var(--color-slate-400);
-  --radius: var(--radius-xl);
+  --ui-radius: var(--radius-xl);
 }

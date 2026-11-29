@@ -83,7 +83,7 @@ const requiredUtilities = [
 function selectorFor(utility) {
   const variants = utility.split(":").slice(0, -1);
   const suffix = variants.map((variant) => `:${variant}`).join("");
-  return `.${window.CSS.escape(utility)}${suffix}{`;
+  return `.${window.CSS.escape(utility)}${suffix}`;
 }
 
 test("every Basic utility is static and present in compiled package CSS", async () => {
@@ -101,6 +101,7 @@ test("every Basic utility is static and present in compiled package CSS", async 
     "components/TabsView.svelte",
     "components/ModalView.svelte",
     "components/DividerView.svelte",
+    "components/BasicButton.svelte",
     "components/ButtonView.svelte",
     "components/TextFieldView.svelte",
     "components/CheckBoxView.svelte",
@@ -118,6 +119,10 @@ test("every Basic utility is static and present in compiled package CSS", async 
       `${utility} is not static`
     );
     const selector = selectorFor(utility);
-    assert.ok(compiled.includes(selector), `${utility} is missing from styles.css`);
+    const selectorForms = [`${selector}{`, `${selector},`, `,${selector}{`, `,${selector},`];
+    assert.ok(
+      selectorForms.some((form) => compiled.includes(form)),
+      `${utility} is missing from styles.css`
+    );
   }
 });

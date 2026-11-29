@@ -32,6 +32,8 @@ const required = [
   "dist/index.d.ts",
   "dist/authoring.js",
   "dist/authoring.d.ts",
+  "dist/controls.js",
+  "dist/controls.d.ts",
 ];
 for (const [name, view] of components) {
   assert.ok(manifest.exports[`./${name}`], `Missing component export: ${name}`);

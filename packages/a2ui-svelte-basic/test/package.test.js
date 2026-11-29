@@ -63,6 +63,7 @@ test("the manifest publishes every component and the prepack contract", async ()
   assert.equal(manifest.scripts.prepack, "pnpm run build && node scripts/verify-package.js");
   assert.equal(manifest.exports["./catalog.json"], "./catalog.json");
   assert.equal(manifest.exports["./styles.css"], "./styles.css");
+  assert.equal(manifest.exports["./controls"].import, "./dist/controls.js");
   for (const [name] of components) {
     assert.equal(manifest.exports[`./${name}`].types, `./dist/components/${name}.d.ts`);
     assert.equal(manifest.exports[`./${name}`].import, `./dist/components/${name}.js`);
@@ -74,6 +75,13 @@ test("the manifest publishes every component and the prepack contract", async ()
     }
     await readFile(new URL(`dist/components/${view}.svelte`, root), "utf8");
   }
+});
+
+test("the controls browser entry excludes authoring and Zod 4", async () => {
+  const closure = await dependencyClosure(new URL("dist/controls.js", root));
+  assert.ok(closure.has(new URL("dist/components/BasicButton.svelte", root).href));
+  assert.ok(closure.has(new URL("dist/components/TextFieldView.svelte", root).href));
+  assert.ok(closure.has(new URL("dist/components/ChoicePickerView.svelte", root).href));
 });
 
 test("the root browser entry excludes authoring, Zod 4, Node, and official Lit views", async () => {

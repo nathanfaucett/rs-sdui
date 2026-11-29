@@ -2,7 +2,7 @@
 import type { ResolveA2uiProps } from "@a2ui/web_core";
 import { A2uiNode } from "@sdui/a2ui-svelte";
 import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
-import { Button } from "@ui-sdk/svelte/button";
+import BasicButton from "./BasicButton.svelte";
 import type { z } from "zod";
 import type { buttonSchema } from "./button.js";
 import { commonAttributes, type SharedViewProps } from "../accessibility.js";
@@ -27,14 +27,14 @@ let {
 
 const uid = $props.id();
 const errorId = `${uid}-errors`;
-const baseClasses = "rounded-(--ui-radius)";
+
 const variantClasses = {
   default: "",
   primary: "",
   borderless:
     "border-0 bg-transparent p-0 text-(--ui-primary) underline shadow-none hover:bg-transparent",
 } as const;
-let classes = $derived([baseClasses, variantClasses[variant]].join(" "));
+let classes = $derived(variantClasses[variant]);
 let hasErrors = $derived(isValid === false && validationErrors.length > 0);
 </script>
 
@@ -44,7 +44,7 @@ let hasErrors = $derived(isValid === false && validationErrors.length > 0);
   style:--a2ui-weight={weight}
   {...commonAttributes(accessibility)}
 >
-  <Button
+  <BasicButton
     type="button"
     class={classes}
     data-a2ui-variant={variant}
@@ -58,7 +58,7 @@ let hasErrors = $derived(isValid === false && validationErrors.length > 0);
     onclick={() => action()}
   >
     <A2uiNode node={viewNode(child)} />
-  </Button>
+  </BasicButton>
   {#if hasErrors}
     <ul
       id={errorId}

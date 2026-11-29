@@ -1,0 +1,77 @@
+<script lang="ts">
+import type { ResolveA2uiProps } from "@a2ui/web_core";
+import { A2uiNode } from "@sdui/a2ui-svelte";
+import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
+import { Button } from "@ui-sdk/svelte/button";
+import type { z } from "zod";
+import type { buttonSchema } from "./button.js";
+import {
+  commonAttributes,
+  type SharedViewProps,
+  viewNode,
+  weightClasses,
+} from "../view-shared.js";
+
+type ValidationProps = Pick<
+  ResolveA2uiProps<Record<string, never>>,
+  "isValid" | "validationErrors" | "validationResults"
+>;
+type Props = ResolveViewProperties<z.output<typeof buttonSchema>> & SharedViewProps & ValidationProps;
+
+let {
+  child,
+  variant = "default",
+  action,
+  weight,
+  accessibility,
+  isValid,
+  validationErrors = [],
+}: Props = $props();
+
+const uid = $props.id();
+const errorId = `${uid}-errors`;
+const baseClasses = "rounded-(--ui-radius)";
+const variantClasses = {
+  default: "",
+  primary: "",
+  borderless:
+    "border-0 bg-transparent p-0 text-(--ui-primary) underline shadow-none hover:bg-transparent",
+} as const;
+let classes = $derived([baseClasses, variantClasses[variant]].join(" "));
+let hasErrors = $derived(isValid === false && validationErrors.length > 0);
+</script>
+
+<div
+  data-a2ui-button
+  class={["min-w-0", weight !== undefined && weightClasses]}
+  style:--a2ui-weight={weight}
+  {...commonAttributes(accessibility)}
+>
+  <Button
+    type="button"
+    class={classes}
+    data-a2ui-variant={variant}
+    data-variant={variant === "primary" ? "solid" : undefined}
+    disabled={isValid === false}
+    aria-label={accessibility?.label}
+    aria-description={accessibility?.description}
+    aria-invalid={isValid === false ? "true" : undefined}
+    aria-errormessage={hasErrors ? errorId : undefined}
+    aria-describedby={hasErrors ? errorId : undefined}
+    onclick={() => action()}
+  >
+    <A2uiNode node={viewNode(child)} />
+  </Button>
+  {#if hasErrors}
+    <ul
+      id={errorId}
+      data-a2ui-button-errors
+      role="alert"
+      class="text-sm text-(--ui-destructive)"
+    >
+      {#each validationErrors as error}
+        <li>{error}</li>
+      {/each}
+    </ul>
+  {/if}
+</div>

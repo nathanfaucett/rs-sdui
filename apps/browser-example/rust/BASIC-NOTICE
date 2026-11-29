@@ -1,5 +1,7 @@
-catalog.json is copied verbatim from the official A2UI project at commit
+The Basic Catalog definitions and instruction text in
+packages/a2ui-svelte-basic/catalog.json originate from the official A2UI project at commit
 5ff1b05f02d39f969b52a942e78e864ef3ac01fa:
 https://github.com/a2ui-project/a2ui/blob/5ff1b05f02d39f969b52a942e78e864ef3ac01fa/catalogs/basic/v1/catalog.json
 
-The upstream project is licensed under Apache License 2.0.
+The package catalog is generated from canonical Zod 4 definitions and checked against that
+official document. The upstream project is licensed under Apache License 2.0.

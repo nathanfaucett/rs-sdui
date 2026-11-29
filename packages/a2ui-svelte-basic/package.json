@@ -1,0 +1,155 @@
+{
+  "name": "@sdui/a2ui-svelte-basic",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
+      "import": "./dist/index.js"
+    },
+    "./authoring": {
+      "types": "./dist/authoring.d.ts",
+      "import": "./dist/authoring.js"
+    },
+    "./text": {
+      "types": "./dist/components/text.d.ts",
+      "svelte": "./dist/components/text.js",
+      "import": "./dist/components/text.js"
+    },
+    "./image": {
+      "types": "./dist/components/image.d.ts",
+      "svelte": "./dist/components/image.js",
+      "import": "./dist/components/image.js"
+    },
+    "./icon": {
+      "types": "./dist/components/icon.d.ts",
+      "svelte": "./dist/components/icon.js",
+      "import": "./dist/components/icon.js"
+    },
+    "./video": {
+      "types": "./dist/components/video.d.ts",
+      "svelte": "./dist/components/video.js",
+      "import": "./dist/components/video.js"
+    },
+    "./audio-player": {
+      "types": "./dist/components/audio-player.d.ts",
+      "svelte": "./dist/components/audio-player.js",
+      "import": "./dist/components/audio-player.js"
+    },
+    "./row": {
+      "types": "./dist/components/row.d.ts",
+      "svelte": "./dist/components/row.js",
+      "import": "./dist/components/row.js"
+    },
+    "./column": {
+      "types": "./dist/components/column.d.ts",
+      "svelte": "./dist/components/column.js",
+      "import": "./dist/components/column.js"
+    },
+    "./list": {
+      "types": "./dist/components/list.d.ts",
+      "svelte": "./dist/components/list.js",
+      "import": "./dist/components/list.js"
+    },
+    "./card": {
+      "types": "./dist/components/card.d.ts",
+      "svelte": "./dist/components/card.js",
+      "import": "./dist/components/card.js"
+    },
+    "./divider": {
+      "types": "./dist/components/divider.d.ts",
+      "svelte": "./dist/components/divider.js",
+      "import": "./dist/components/divider.js"
+    },
+    "./button": {
+      "types": "./dist/components/button.d.ts",
+      "svelte": "./dist/components/button.js",
+      "import": "./dist/components/button.js"
+    },
+    "./tabs": {
+      "types": "./dist/components/tabs.d.ts",
+      "svelte": "./dist/components/tabs.js",
+      "import": "./dist/components/tabs.js"
+    },
+    "./modal": {
+      "types": "./dist/components/modal.d.ts",
+      "svelte": "./dist/components/modal.js",
+      "import": "./dist/components/modal.js"
+    },
+    "./text-field": {
+      "types": "./dist/components/text-field.d.ts",
+      "svelte": "./dist/components/text-field.js",
+      "import": "./dist/components/text-field.js"
+    },
+    "./check-box": {
+      "types": "./dist/components/check-box.d.ts",
+      "svelte": "./dist/components/check-box.js",
+      "import": "./dist/components/check-box.js"
+    },
+    "./choice-picker": {
+      "types": "./dist/components/choice-picker.d.ts",
+      "svelte": "./dist/components/choice-picker.js",
+      "import": "./dist/components/choice-picker.js"
+    },
+    "./slider": {
+      "types": "./dist/components/slider.d.ts",
+      "svelte": "./dist/components/slider.js",
+      "import": "./dist/components/slider.js"
+    },
+    "./date-time-input": {
+      "types": "./dist/components/date-time-input.d.ts",
+      "svelte": "./dist/components/date-time-input.js",
+      "import": "./dist/components/date-time-input.js"
+    },
+    "./catalog.json": "./catalog.json",
+    "./styles.css": "./styles.css"
+  },
+  "files": [
+    "dist",
+    "catalog.json",
+    "styles.css",
+    "README.md"
+  ],
+  "scripts": {
+    "generate:catalog": "node --import ./scripts/register-svelte-server.js scripts/generate-catalog.js",
+    "check:catalog": "node --import ./scripts/register-svelte-server.js scripts/generate-catalog.js --check",
+    "build:styles": "tailwindcss -i src/styles.css -o styles.css --minify",
+    "build": "pnpm run generate:catalog && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run build:styles && pnpm run check:catalog",
+    "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
+    "test": "pnpm run build && node --experimental-test-module-mocks --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js",
+    "prepack": "pnpm run build && node scripts/verify-package.js"
+  },
+  "dependencies": {
+    "@lucide/svelte": "1.81.0",
+    "@sdui/a2ui-svelte": "workspace:*",
+    "@ui-sdk/core": "0.1.0-beta.17",
+    "@ui-sdk/svelte": "0.1.0-beta.17",
+    "dompurify": "3.5.0",
+    "markdown-it": "15.0.3"
+  },
+  "peerDependencies": {
+    "@a2ui/web_core": "0.16.1",
+    "svelte": ">=5.33.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@a2ui/web_core": "0.16.1",
+    "@sveltejs/package": "^2.5.8",
+    "@tailwindcss/cli": "4.3.5",
+    "@types/node": "^26.6.6",
+    "axe-core": "^4.10.3",
+    "jsdom": "30.1.3",
+    "svelte": "5.59.2",
+    "svelte-check": "4.7.8",
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
+  },
+  "license": "MIT OR Apache-2.0",
+  "sideEffects": false
+}

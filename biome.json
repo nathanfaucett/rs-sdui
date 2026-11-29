@@ -74,6 +74,11 @@
       "bracketSpacing": true
     }
   },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
   "json": {
     "formatter": {
       "indentStyle": "space",
@@ -90,7 +95,10 @@
       "!**/coverage",
       "!**/target",
       "!**/common_types.json",
-      "!**/catalog.json"
+      "!**/catalog.json",
+      "!packages/a2ui-svelte-basic/styles.css",
+      "!**/.svelte-kit",
+      "!**/*.svelte"
     ]
   }
 }

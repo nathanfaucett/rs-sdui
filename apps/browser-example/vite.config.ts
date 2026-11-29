@@ -1,3 +1,4 @@
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
@@ -15,7 +16,7 @@ const websocketProxy = { target: `ws://${websocketAddress}`, ws: true };
 export default defineConfig({
   root: ".",
   publicDir: "public",
-  plugins: [tailwindcss()],
+  plugins: [svelte(), tailwindcss()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
@@ -24,6 +25,10 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: "ui-sdk",
+              test: /node_modules[\\/]@ui-sdk[\\/]/,
+            },
             {
               name: "a2ui-renderer",
               test: /node_modules[\\/]@a2ui[\\/]lit[\\/]/,

@@ -1,6 +1,6 @@
 [package]
 name = "sdui-browser-example"
-description = "Vite and official A2UI Lit renderer example"
+description = "Vite browser example with Svelte and official Lit renderers"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

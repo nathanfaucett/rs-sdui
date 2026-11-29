@@ -4,7 +4,7 @@ Server-driven UI (SDUI) tools built on the [official A2UI v1.0 specification](ht
 
 Write owned Rust state, explicit transitions, and fluent catalog views. Run the same application on a server, in WASM, or on another Rust target. The output is always standard A2UI JSON. Transport and rendering stay outside the library.
 
-This workspace is not a full A2UI Core SDK, Agent SDK, or renderer. Official A2UI SDKs perform renderer-side expression evaluation, local input state, function execution, and rendering. The workspace provides offline function-schema validation and bidirectional function RPC, but no inference compiler, catalog negotiation, async executor, or native rendering.
+The Rust crates are not a full A2UI Core SDK, Agent SDK, or renderer. Official A2UI SDKs perform renderer-side expression evaluation, local input state, function execution, and rendering. The Svelte packages connect those SDKs to catalog rendering. The workspace provides offline function-schema validation and bidirectional function RPC, but no inference compiler, catalog negotiation, async executor, or native rendering.
 
 ## Rust crates
 
@@ -25,6 +25,8 @@ Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does
 | Package     | Purpose                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------- |
 | `@sdui/web` | Renderer-independent processor connections, async transports, and SharedWorker synchronization. |
+| `@sdui/a2ui-svelte` | Svelte 5 surfaces, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. Applications retain processors and transports. |
+| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles. |
 
 Reusable TypeScript, WASM, and npm packages live under `packages/`. See the [`@sdui/web` guide](packages/web/README.md) for transport, worker, and reconnection APIs.
 
@@ -32,7 +34,7 @@ Reusable TypeScript, WASM, and npm packages live under `packages/`. See the [`@s
 
 | Application             | Purpose                                                                             |
 | ----------------------- | ----------------------------------------------------------------------------------- |
-| `@sdui/browser-example` | A complete Rust/WASM todo application with two side-by-side official Lit renderers. |
+| `@sdui/browser-example` | One Rust/WASM todo application with selectable Svelte and Lit renderers and a complete Basic gallery. |
 
 Deployable and demo applications live under `apps/`.
 
@@ -144,7 +146,7 @@ pnpm install
 pnpm run dev
 ```
 
-The todo example provides selectable WASM SharedWorker and native Rust WebSocket backends, standard A2UI messages, and official Lit renderers. See the [browser example guide](apps/browser-example/README.md) for sessions, reconnection, local processes, and validation.
+The todo example provides selectable WASM SharedWorker and native Rust WebSocket backends, standard A2UI messages, selectable Svelte and official Lit renderers, and a complete Basic gallery. See the [browser example guide](apps/browser-example/README.md) for sessions, reconnection, local processes, and validation.
 
 ## Validation
 

@@ -57,6 +57,12 @@ impl<T: A2uiData> CollectionPath<T> {
     }
 }
 
+impl<T> From<CollectionPath<T>> for DataBinding {
+    fn from(path: CollectionPath<T>) -> Self {
+        Self::new(path.path.into_string())
+    }
+}
+
 impl<T: A2uiData> A2uiData for Vec<T> {
     type Path = CollectionPath<T>;
 

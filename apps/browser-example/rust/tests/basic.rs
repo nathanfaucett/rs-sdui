@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use a2ui::{CheckRule, DataModel, DynamicString, Event, FunctionCall};
 use sdui::A2uiData;
 use sdui::{Element, EventExt, SurfaceExt};
-use sdui_browser_example::basic::v1::{self, Button, ButtonVariant, Column, Text};
+use sdui_browser_example::basic::v1::{self, Button, ButtonVariant, Column, Tabs, TabsTab, Text};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 #[derive(A2uiData, Serialize)]
 struct Trip {
@@ -76,6 +78,88 @@ fn generated_components_render_nested_standard_a2ui_messages() {
                 }
             }
         })
+    );
+}
+
+#[test]
+fn generated_tabs_reference_nested_children_without_positional_id_assumptions() {
+    let message = v1::surface("tabs")
+        .root(Column::new((
+            Text::new("Before tabs"),
+            Tabs::new([
+                TabsTab::new("First", Text::new("First tab content")),
+                TabsTab::new(
+                    "Second",
+                    Column::new((Text::new("Nested first"), Text::new("Nested second"))),
+                ),
+            ]),
+            Text::new("After tabs"),
+        )))
+        .into_message();
+
+    let message = serde_json::to_value(message).expect("message must serialize");
+    let components = message["createSurface"]["components"]
+        .as_array()
+        .expect("surface must contain components");
+    let by_id = components
+        .iter()
+        .filter_map(|component| Some((component["id"].as_str()?, component)))
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(
+        by_id.len(),
+        components.len(),
+        "component IDs must be unique"
+    );
+
+    let root = &components[0];
+    let root_children = root["children"]
+        .as_array()
+        .expect("root must contain siblings and Tabs");
+    assert_eq!(root_children.len(), 3);
+    assert_eq!(
+        by_id[root_children[0].as_str().unwrap()]["text"],
+        "Before tabs"
+    );
+    assert_eq!(
+        by_id[root_children[2].as_str().unwrap()]["text"],
+        "After tabs"
+    );
+    let tabs_id = root_children[1]
+        .as_str()
+        .expect("the second root child must be Tabs");
+    let tabs = by_id[tabs_id];
+    assert_eq!(tabs["component"], "Tabs");
+    let entries = tabs["tabs"]
+        .as_array()
+        .expect("Tabs must contain tab entries");
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["title"], "First");
+    assert_eq!(entries[1]["title"], "Second");
+
+    let first_id = entries[0]["child"]
+        .as_str()
+        .expect("first tab must reference a child");
+    let second_id = entries[1]["child"]
+        .as_str()
+        .expect("second tab must reference a child");
+    assert_ne!(first_id, second_id);
+    assert!(first_id.starts_with(&format!("{tabs_id}_")));
+    assert!(second_id.starts_with(&format!("{tabs_id}_")));
+    assert_eq!(by_id[first_id]["text"], "First tab content");
+
+    let nested = by_id[second_id];
+    assert_eq!(nested["component"], "Column");
+    let nested_children = nested["children"]
+        .as_array()
+        .expect("nested tab must have children");
+    assert_eq!(nested_children.len(), 2);
+    assert_eq!(
+        by_id[nested_children[0].as_str().unwrap()]["text"],
+        "Nested first"
+    );
+    assert_eq!(
+        by_id[nested_children[1].as_str().unwrap()]["text"],
+        "Nested second"
     );
 }
 
@@ -186,5 +270,29 @@ fn generated_validation_functions_work_as_check_rule_conditions() {
             },
             "message": "Price is required"
         })
+    );
+}
+
+#[test]
+fn browser_build_uses_the_package_catalog_and_retains_attribution() {
+    let build = include_str!("../build.rs");
+    assert!(build.contains("packages/a2ui-svelte-basic/catalog.json"));
+    assert!(!build.contains("pnpm"));
+
+    let notice = include_str!("../BASIC-NOTICE");
+    assert!(notice.contains("5ff1b05f02d39f969b52a942e78e864ef3ac01fa"));
+    assert!(notice.contains("Apache License 2.0"));
+
+    let catalog: Value = serde_json::from_str(include_str!(
+        "../../../../packages/a2ui-svelte-basic/catalog.json"
+    ))
+    .expect("package catalog must be valid JSON");
+    assert_eq!(
+        catalog["components"].as_object().map(serde_json::Map::len),
+        Some(18)
+    );
+    assert_eq!(
+        catalog["functions"].as_object().map(serde_json::Map::len),
+        Some(14)
     );
 }

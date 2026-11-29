@@ -7,21 +7,16 @@ fn main() {
     block_on(async {
         let mut app = application();
         let mut messages = app.start().expect("initial view must be valid");
-        for (source_component_id, name, context) in [
-            ("root_0_1", "add_todo", json!({"title": "Learn A2UI"})),
-            (
-                "root_0_1",
-                "add_todo",
-                json!({"title": "Build a todo list"}),
-            ),
-            ("root_1_0_0_2_1", "toggle", json!({"id": 1})),
-            (
-                "root_1_1_0_2_0",
-                "save",
-                json!({"id": 2, "title": "Ship the todo list"}),
-            ),
-            ("root_3_1", "show_active", json!({})),
+        let surface = serde_json::to_value(&messages[0]).expect("initial surface must serialize");
+        for (name, context) in [
+            ("add_todo", json!({"title": "Learn A2UI"})),
+            ("add_todo", json!({"title": "Build a todo list"})),
+            ("toggle", json!({"id": 1})),
+            ("save", json!({"id": 2, "title": "Ship the todo list"})),
+            ("show_active", json!({})),
         ] {
+            let source_component_id = find_event(&surface, name)
+                .unwrap_or_else(|| panic!("snapshot must contain event {name}"));
             messages.extend(
                 app.handle(action(source_component_id, name, context))
                     .await
@@ -31,6 +26,19 @@ fn main() {
         let json = serde_json::to_string(&messages).expect("A2UI messages must serialize");
         println!("{json}");
     });
+}
+
+fn find_event<'a>(surface: &'a Value, name: &str) -> Option<&'a str> {
+    surface["createSurface"]["components"]
+        .as_array()?
+        .iter()
+        .find(|component| {
+            component
+                .pointer("/action/event/name")
+                .and_then(Value::as_str)
+                == Some(name)
+        })
+        .and_then(|component| component["id"].as_str())
 }
 
 fn action(source_component_id: &str, name: &str, context: Value) -> ActionMessage {

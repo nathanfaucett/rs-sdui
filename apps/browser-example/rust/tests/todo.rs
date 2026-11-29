@@ -21,15 +21,6 @@ fn initial_json_contains_the_complete_data_driven_view() {
     assert!(initial.contains(r#""hidden""#));
     assert!(initial.contains("${/summary/remaining} ${pluralize("));
 
-    assert!(
-        surface
-            .pointer("/createSurface/dataModel/gallery")
-            .is_some_and(Value::is_object)
-    );
-    assert_eq!(
-        surface.pointer("/createSurface/dataModel/galleryVisible"),
-        Some(&Value::Bool(false))
-    );
     let components = surface["createSurface"]["components"]
         .as_array()
         .expect("surface must contain components");
@@ -37,29 +28,6 @@ fn initial_json_contains_the_complete_data_driven_view() {
         component.pointer("/children/path").and_then(Value::as_str) == Some("/todos")
             && component.pointer("/children/componentId").is_some()
     }));
-    for event in ["show_gallery", "show_todo"] {
-        assert!(find_event(&surface, event).is_some());
-    }
-
-    let root_children = components[0]["children"]
-        .as_array()
-        .expect("root must contain Todo and Gallery");
-    let todo = components
-        .iter()
-        .find(|component| component["id"] == root_children[0])
-        .expect("Todo root must exist");
-    let gallery = components
-        .iter()
-        .find(|component| component["id"] == root_children[1])
-        .expect("Gallery root must exist");
-    assert_eq!(
-        todo.pointer("/@accessibility/hidden/@path"),
-        Some(&Value::String("/galleryVisible".to_owned()))
-    );
-    assert_eq!(
-        gallery.pointer("/@accessibility/hidden/@call"),
-        Some(&Value::String("not".to_owned()))
-    );
 }
 
 #[test]

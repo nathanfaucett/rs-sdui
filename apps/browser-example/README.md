@@ -1,6 +1,6 @@
 # Browser example
 
-One todo application with configurable Rust application instances, the Svelte 5 Basic renderer, and a complete Basic Catalog gallery.
+One todo application with configurable Rust application instances and the Svelte 5 Basic renderer.
 
 - `rust/`: the declarative application, native JSON stream, WebSocket session server, and WASM adapter.
 - `src/App.svelte`: the application shell and instance list.
@@ -14,7 +14,7 @@ One todo application with configurable Rust application instances, the Svelte 5 
 
 | Owner                | Responsibility                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------- |
-| `TodoApp`            | Todo and Gallery state, pure actions, views, and standard A2UI messages               |
+| `TodoApp`            | Todo state, pure actions, views, and standard A2UI messages                           |
 | `@sdui/web`          | Processor connection, outbound validation, transports, and worker synchronization     |
 | Browser example      | Surface mounting, disposal, session controls, and recovery                            |
 | Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities |
@@ -46,15 +46,11 @@ Server sessions remain in memory until the server stops. SharedWorker state last
 
 `@sdui/web` has no rendering dependency. Its `connectMessageProcessor` helper owns outbound validation and the transport message loop. `src/BrowserInstance.svelte` owns WebSocket creation; `webSocketConnection` adapts one supplied socket. The Svelte mount adapter owns only renderer and processor lifecycles.
 
-## Todo and gallery behavior
+## Todo behavior
 
-The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. The initial `createSurface` contains the complete Todo and Gallery trees, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control conditional rendering. Actions emit only `updateDataModel`; they never replace component definitions.
+The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. The initial `createSurface` contains the complete Todo tree, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control conditional rendering. Actions emit only `updateDataModel`; they never replace component definitions.
 
 Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
-
-**Open Basic gallery** runs a standard event on the same `TodoApp`. It does not start a second application. The gallery contains all 18 Basic components, all 14 Basic functions, typed bindings, `@checks`, event actions, and an `openUrl` function-call action. It includes static List children, Tabs, a Modal, filterable choices, and date/time, number, text, and boolean inputs. **Reset gallery**, **Open gallery notes**, and **Return to Todo** use ordinary application actions.
-
-Input setters change renderer-local data only. The video and audio controls use non-playing `example.com` fixture URLs; validation must inspect their controls rather than depend on external media playback. The image and poster use the local `gallery.svg` asset.
 
 ## Installation and styles
 
@@ -134,7 +130,7 @@ Use `pnpm run preview` and Playwriter for production checks:
 
 - Confirm `dist/assets/` contains application-worker JavaScript and browser WASM assets.
 - Confirm the dependencies and output contain no Lit renderer, Zod 4, or catalog authoring code.
-- Exercise two surfaces and synchronized and independent actions.
-- Exercise every gallery control, checks, Tabs and Modal keyboard flows, and reconnection.
+- Exercise two surfaces, synchronized and independent actions, and reconnection.
+- Exercise todo controls and validation.
 - Use role and label selectors for inputs; input values are not page text.
 - Stop all preview processes after validation.

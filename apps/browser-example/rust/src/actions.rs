@@ -2,7 +2,7 @@ use a2ui::ActionEvent;
 use sdui::{ActionResult, BoxError};
 use serde_json::Value;
 
-use crate::state::{Filter, Gallery, Todo, TodoApp};
+use crate::state::{Filter, Todo, TodoApp};
 
 impl TodoApp {
     /// Adds a trimmed title and advances the next ID.
@@ -78,38 +78,6 @@ impl TodoApp {
         next.todos.retain(|todo| todo.id != id);
         next.refresh_summary();
         Ok(next)
-    }
-
-    #[must_use]
-    pub fn show_gallery(&self) -> Self {
-        Self {
-            gallery: Gallery::default(),
-            gallery_visible: true,
-            ..self.clone()
-        }
-    }
-
-    #[must_use]
-    pub fn show_todo(&self) -> Self {
-        Self {
-            gallery_visible: false,
-            ..self.clone()
-        }
-    }
-
-    #[must_use]
-    pub fn reset_gallery(&self) -> Self {
-        Self {
-            gallery: Gallery::default(),
-            ..self.clone()
-        }
-    }
-
-    #[must_use]
-    pub fn gallery_modal_opened(&self) -> Self {
-        let mut next = self.clone();
-        next.gallery.modal_openings = next.gallery.modal_openings.saturating_add(1);
-        next
     }
 
     #[must_use]

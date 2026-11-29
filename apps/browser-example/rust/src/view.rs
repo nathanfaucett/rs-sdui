@@ -5,18 +5,12 @@ use serde_json::json;
 use crate::basic::v1::{
     self, Button, ButtonVariant, Card, Column, List, Row, RowAlign, Text, TextField, TextVariant,
 };
-use crate::gallery;
 use crate::state::{Filter, TodoApp};
 
 impl TodoApp {
     #[must_use]
     pub fn view(_state: &Self) -> Element {
-        let gallery_visible = Self::paths().gallery_visible();
-        Column::new((
-            hidden(todo(), gallery_visible.clone()),
-            hidden(gallery::view(), negate(gallery_visible)),
-        ))
-        .into()
+        todo().into()
     }
 }
 
@@ -49,11 +43,6 @@ fn todo() -> Column {
                 "Clear completed (${/summary/completed})",
             )),
             Event::new("clear_completed").on(|state: &TodoApp, _| state.clear_completed()),
-        )
-        .variant(ButtonVariant::Borderless),
-        Button::new(
-            Text::new("Open Basic gallery"),
-            Event::new("show_gallery").on(|state: &TodoApp, _| state.show_gallery()),
         )
         .variant(ButtonVariant::Borderless),
     ))

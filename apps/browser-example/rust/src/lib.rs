@@ -1,6 +1,5 @@
 mod actions;
 mod app;
-mod gallery;
 pub mod basic;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod server;

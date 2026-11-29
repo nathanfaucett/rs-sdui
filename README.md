@@ -32,9 +32,9 @@ Reusable TypeScript, WASM, and npm packages live under `packages/`. See the [`@s
 
 ## Applications
 
-| Application             | Purpose                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `@sdui/browser-example` | One Rust/WASM todo application with the Svelte Basic renderer and a complete Basic gallery. |
+| Application             | Purpose                                                        |
+| ----------------------- | -------------------------------------------------------------- |
+| `@sdui/browser-example` | One Rust/WASM todo application with the Svelte Basic renderer. |
 
 Deployable and demo applications live under `apps/`.
 
@@ -146,7 +146,7 @@ pnpm install
 pnpm run dev
 ```
 
-The todo example provides selectable WASM SharedWorker and native Rust WebSocket backends, standard A2UI messages, the Svelte Basic renderer, and a complete Basic gallery. See the [browser example guide](apps/browser-example/README.md) for sessions, reconnection, local processes, and validation.
+The todo example provides selectable WASM SharedWorker and native Rust WebSocket backends, standard A2UI messages, and the Svelte Basic renderer. See the [browser example guide](apps/browser-example/README.md) for sessions, reconnection, local processes, and validation.
 
 ## Validation
 

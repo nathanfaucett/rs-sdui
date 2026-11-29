@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import TextView from "../dist/components/TextView.svelte";
 import { document } from "./dom.js";
 import ViewHarness from "./fixtures/ViewHarness.svelte";
-import { mountView } from "./view-helpers.js";
+import { mountView, settle } from "./view-helpers.js";
 
 test("Text renders safe body Markdown and plain captions with inherited color", async (t) => {
   const app = await mountView(t, ViewHarness, {
@@ -66,4 +66,20 @@ test("Text never renders agent HTML, links, images, or event attributes", async 
   assert.equal(globalThis.textCompromised, undefined);
   assert.equal(text.querySelector("strong").textContent, "safe");
   assert.match(text.textContent, /link/);
+});
+
+test("Text keeps an exact plus visible without changing Markdown lists", async (t) => {
+  const app = await mountView(t, TextView, { text: "+" });
+  const text = document.querySelector("[data-a2ui-text]");
+  assert.ok(text);
+  assert.equal(text.textContent, "+");
+  assert.equal(text.querySelector("ul"), null);
+
+  app.update({ text: "+ first\n+ second" });
+  flushSync();
+  await settle();
+  assert.deepEqual(
+    [...text.querySelectorAll("li")].map((item) => item.textContent),
+    ["first", "second"]
+  );
 });

@@ -121,7 +121,7 @@ impl TaskStoreFactory for FailingUpdateStoreFactory {
 
 fn processor() -> RendererMessageProcessor {
     let catalogs = CatalogSet::new([Catalog::from_json(include_str!(
-        "../../../apps/browser-example/rust/catalog.json"
+        "../../../packages/a2ui-svelte-basic/catalog.json"
     ))
     .unwrap()])
     .unwrap();

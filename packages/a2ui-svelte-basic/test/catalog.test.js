@@ -30,12 +30,7 @@ import {
   stringifyBasicCatalogJson,
 } from "../scripts/basic-catalog-document.ts";
 
-const official = JSON.parse(
-  await readFile(
-    new URL("../../../apps/browser-example/rust/catalog.json", import.meta.url),
-    "utf8"
-  )
-);
+const official = JSON.parse(await readFile(new URL("../catalog.json", import.meta.url), "utf8"));
 const componentNames = [
   "Text",
   "Image",

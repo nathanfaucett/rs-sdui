@@ -6,19 +6,55 @@ The package includes all 18 components in official order: `Text`, `Image`, `Icon
 
 All 14 declared Basic functions use the official SDK implementations: `required`, `regex`, `length`, `numeric`, `email`, `formatString`, `formatNumber`, `formatCurrency`, `formatDate`, `pluralize`, `openUrl`, `and`, `or`, and `not`. The `@index` system function remains SDK-owned and is not added to the catalog document.
 
-## Runtime
+## Installation
 
-The root entry exports `basicCatalog`, `basicComponents`, and `CATALOG_ID`. It loads the generated JSON through the official `Catalog.fromJson()` API, attaches the Svelte views and official function executables, and preserves the document through `toJson()`. The root browser entry excludes Zod 4, catalog authoring code, Node-only generators, and official Lit view implementations.
-
-Register `basicCatalog` with the application-owned `MessageProcessor`. Use component subpaths such as `@sdui/a2ui-svelte-basic/text` to derive a smaller or extended catalog without importing every view.
-
-Import the compiled utilities once in the application:
-
-```ts
-import "@sdui/a2ui-svelte-basic/styles.css";
+```sh
+pnpm add @sdui/a2ui-svelte-basic @sdui/a2ui-svelte @a2ui/web_core svelte
 ```
 
-Consumers do not need to scan `node_modules` for Tailwind classes. Provide the shadcn theme variables used by the compiled utilities and declare the `ui-sdk` cascade layer before other application Tailwind imports.
+Install Zod 4 only when authoring or generating catalogs:
+
+```sh
+pnpm add -D zod@4.6.7
+```
+
+The browser root entry does not require Zod 4.
+
+## Cascade layer and theme
+
+Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Tailwind and provide the shadcn theme variables used by the package:
+
+```css
+@layer ui-sdk;
+@import "@sdui/a2ui-svelte-basic/styles.css";
+@import "tailwindcss";
+
+:root {
+  --card: var(--color-slate-900);
+  --card-foreground: var(--color-slate-100);
+  --border: var(--color-slate-700);
+  --muted-foreground: var(--color-slate-400);
+  --radius: var(--radius-xl);
+}
+```
+
+Applications can replace the variable values for their own theme. Consumers do not need to scan `node_modules` for Tailwind classes. The package owns compiled utilities; the application owns the cascade declaration and theme values.
+
+## Runtime and ownership
+
+The root entry exports `basicCatalog`, `basicComponents`, and `CATALOG_ID`. It loads the generated JSON through official `Catalog.fromJson()`, attaches the Svelte views and official function executables, and preserves the document through `toJson()`. The root browser entry excludes Zod 4, catalog authoring code, Node-only generators, and official Lit view implementations.
+
+Register `basicCatalog` with the application-owned `MessageProcessor` before connecting transport. Use component subpaths such as `@sdui/a2ui-svelte-basic/text` to derive a smaller or extended catalog without importing every view.
+
+| Owner | Responsibility |
+| --- | --- |
+| Basic package | Zod 4 Basic definitions, 18 Svelte views, generated `catalog.json`, compiled styles, and official function registration |
+| `@sdui/a2ui-svelte` | Generic authoring, emission, runtime loading, surface rendering, and resolver lifecycle |
+| `@a2ui/web_core` | Official protocol processing, bindings, checks, and Basic function behavior |
+| Application | Theme values, processor and catalog registration, transport, persistence, and reconnects |
+| Rust application | Standard A2UI messages and typed builders generated from the checked-in catalog |
+
+For a full reconnect, preserve stale UI while offline, then dispose the old renderer and processor. Create a fresh processor and renderer before applying `Application::snapshot()`. Register `basicCatalog` again on that processor. Never apply a full snapshot to the old processor and never blindly replay outbound actions.
 
 ## Authoring and generation
 
@@ -29,11 +65,19 @@ Use `@sdui/a2ui-svelte-basic/authoring` for the canonical Zod 4 component defini
 ```sh
 pnpm --filter @sdui/a2ui-svelte-basic run generate:catalog
 pnpm --filter @sdui/a2ui-svelte-basic run check:catalog
+pnpm --filter @sdui/a2ui-svelte-basic run build
+pnpm --filter @sdui/a2ui-svelte-basic run prepack
 ```
 
-Rust `sdui-codegen` can consume this checked-in file directly. Cargo does not need to invoke pnpm.
+`generate:catalog` writes the document. `check:catalog` regenerates in memory and fails on a difference. `build` generates, compiles declarations and Svelte sources, compiles styles, and checks the catalog. `prepack` also verifies package contents and entry-point boundaries.
+
+Rust `sdui-codegen` consumes the checked-in file directly. Cargo does not invoke pnpm. `apps/browser-example/rust/BASIC-NOTICE` retains the official upstream commit and Apache License 2.0 attribution.
+
+## Custom catalogs and runtime JSON
 
 Application-owned catalogs follow the same pattern with `@sdui/a2ui-svelte/authoring`, `@sdui/a2ui-svelte/catalog-json`, and `@sdui/a2ui-svelte/runtime-catalog`. A custom catalog can declare its own Zod 4 schemas, functions, and Svelte views. Mixed surfaces select implementations by catalog and implementation identity, so duplicate component names do not collide.
+
+Keep Zod 4 definitions in Node-only authoring modules. Browser code imports the generated JSON and a runtime-only object containing views and executable functions. `createRuntimeCatalog()` performs the official `Catalog.fromJson()` load and preserves the source document. See `@sdui/a2ui-svelte/README.md` for a complete custom example.
 
 ## Package contents
 

@@ -37,7 +37,8 @@ function getPurifier(): DOMPurify {
 }
 
 export async function renderSimpleMarkdown(value: string): Promise<string> {
-  const rendered = parser.render(value);
+  // markdown-it parses an exact plus as an empty list; a one-character label is literal text.
+  const rendered = value === "+" ? value : parser.render(value);
   return getPurifier().sanitize(rendered, {
     ALLOWED_TAGS: allowedTags,
     ALLOWED_ATTR: [],

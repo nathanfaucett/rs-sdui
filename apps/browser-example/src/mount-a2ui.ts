@@ -1,8 +1,10 @@
-import type { A2uiSurface, LitComponentApi } from "@a2ui/lit";
+import { Context, type A2uiSurface, type LitComponentApi } from "@a2ui/lit";
+import { renderMarkdown } from "@a2ui/markdown-it";
 // Registers <a2ui-surface>; type-only imports do not.
 import "@a2ui/lit";
 import { MessageProcessor } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { ContextProvider } from "@lit/context";
 import { connectMessageProcessor, type Transport } from "@sdui/web";
 import type { MountedA2ui } from "./mount-types.js";
 
@@ -29,6 +31,7 @@ export function mountA2ui(
       if (disposed || surface.id !== surfaceId) return;
 
       const element = document.createElement("a2ui-surface") as A2uiSurface;
+      new ContextProvider(element, { context: Context.markdown, initialValue: renderMarkdown });
       element.surface = surface;
       target.replaceChildren(element);
     });

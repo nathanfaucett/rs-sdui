@@ -19,7 +19,9 @@
   },
   "dependencies": {
     "@a2ui/lit": "0.16.0",
+    "@a2ui/markdown-it": "0.2.4",
     "@a2ui/web_core": "0.16.1",
+    "@lit/context": "1.1.6",
     "@sdui/a2ui-svelte": "workspace:*",
     "@sdui/a2ui-svelte-basic": "workspace:*",
     "@sdui/web": "workspace:*",

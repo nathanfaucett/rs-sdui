@@ -1,21 +1,27 @@
 use std::{cell::RefCell, fmt::Display, rc::Rc};
 
-use crate::Application;
+use crate::{Application, MountedApplication};
 use a2ui::{ActionMessage, RendererToAgentMessage};
 use serde::Serialize;
 use wasm_bindgen::JsValue;
 
+#[derive(Debug)]
+enum LocalApplication<S> {
+    Unmounted(Application<S>),
+    Mounted(MountedApplication<S>),
+}
+
 /// Owns one local application behind the borrow rules required by browser calls.
 #[derive(Debug)]
 pub struct WasmApplication<S> {
-    application: Rc<RefCell<Application<S>>>,
+    application: Rc<RefCell<Option<LocalApplication<S>>>>,
 }
 
 impl<S> WasmApplication<S> {
     #[must_use]
     pub fn new(application: Application<S>) -> Self {
         Self {
-            application: Rc::new(RefCell::new(application)),
+            application: Rc::new(RefCell::new(Some(LocalApplication::Unmounted(application)))),
         }
     }
 }
@@ -29,34 +35,40 @@ impl<S> Clone for WasmApplication<S> {
 }
 
 impl<S: Serialize + 'static> WasmApplication<S> {
-    /// Starts the application and serializes its initial standard A2UI messages.
+    /// Mounts the application and serializes its initial standard A2UI messages.
     ///
     /// # Errors
     ///
-    /// Returns an error for concurrent borrows, invalid startup, or JSON serialization.
-    pub fn initial_messages(&self) -> Result<String, JsValue> {
-        let messages = self
-            .application
-            .try_borrow_mut()
-            .map_err(js_error)?
-            .start()
-            .map_err(js_error)?;
-        serde_json::to_string(&messages).map_err(js_error)
+    /// Returns an error for concurrent borrows, invalid mount, or JSON serialization.
+    pub fn initial_messages(&self, surface_id: &str) -> Result<String, JsValue> {
+        let mut slot = self.application.try_borrow_mut().map_err(js_error)?;
+        let application = slot
+            .take()
+            .ok_or_else(|| js_error("the local application is unavailable"))?;
+        match application {
+            LocalApplication::Unmounted(application) => {
+                let (mounted, messages) = application.mount(surface_id).map_err(js_error)?;
+                *slot = Some(LocalApplication::Mounted(mounted));
+                serde_json::to_string(&messages).map_err(js_error)
+            }
+            mounted @ LocalApplication::Mounted(_) => {
+                *slot = Some(mounted);
+                Err(js_error("the local application is already mounted"))
+            }
+        }
     }
 
     /// Serializes a complete surface snapshot for a newly connected renderer.
     ///
     /// # Errors
     ///
-    /// Returns an error for concurrent borrows, a stopped application, or JSON serialization.
+    /// Returns an error for concurrent borrows, an unmounted application, or JSON serialization.
     pub fn snapshot_messages(&self) -> Result<String, JsValue> {
-        let message = self
-            .application
-            .try_borrow()
-            .map_err(js_error)?
-            .snapshot()
-            .map_err(js_error)?;
-        serde_json::to_string(&[message]).map_err(js_error)
+        let slot = self.application.try_borrow().map_err(js_error)?;
+        let Some(LocalApplication::Mounted(application)) = slot.as_ref() else {
+            return Err(js_error("the local application is not mounted"));
+        };
+        serde_json::to_string(&[application.snapshot()]).map_err(js_error)
     }
 
     /// Decodes one standard action and serializes its standard A2UI updates.
@@ -72,12 +84,11 @@ impl<S: Serialize + 'static> WasmApplication<S> {
     pub async fn handle_action(&self, input: &str) -> Result<String, JsValue> {
         let action = decode_action(input).map_err(js_error)?;
         let application = Rc::clone(&self.application);
-        let messages = application
-            .try_borrow_mut()
-            .map_err(js_error)?
-            .handle(action)
-            .await
-            .map_err(js_error)?;
+        let mut slot = application.try_borrow_mut().map_err(js_error)?;
+        let Some(LocalApplication::Mounted(application)) = slot.as_mut() else {
+            return Err(js_error("the local application is not mounted"));
+        };
+        let messages = application.handle(action).await.map_err(js_error)?;
         serde_json::to_string(&messages).map_err(js_error)
     }
 }

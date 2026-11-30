@@ -1,14 +1,23 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
 use a2ui::{ActionEvent, ActionMessage, AgentToRendererMessage, ProtocolVersion};
 use futures::executor::block_on;
-use sdui_browser_example::{Filter, SURFACE_ID, TodoApp, application};
+use sdui_browser_example::{Filter, TodoApp, application, basic::v1};
 use serde_json::{Map, Value, json};
+
+const TEST_SURFACE_ID: &str = "todo.test";
 
 #[test]
 fn initial_json_contains_the_complete_data_driven_view() {
-    let mut app = application();
-    let messages = app.start().expect("initial view must be valid");
+    let (_app, messages) = application()
+        .mount(TEST_SURFACE_ID)
+        .expect("initial view must be valid");
     let initial = serde_json::to_string(&messages).expect("initial messages must serialize");
     let surface = serde_json::to_value(&messages[0]).expect("initial surface must serialize");
+    assert_eq!(surface["createSurface"]["surfaceId"], TEST_SURFACE_ID);
 
     assert!(initial.matches(r#""@checks""#).count() >= 2);
     assert!(initial.contains(r#""@call":"or""#));
@@ -32,8 +41,7 @@ fn initial_json_contains_the_complete_data_driven_view() {
 
 #[test]
 fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
-    let mut app = application();
-    app.start().expect("initial view must be valid");
+    let mut app = mount();
 
     let updates = dispatch(&mut app, "add_todo", json!({"title": "  Learn A2UI  "}));
     assert_eq!(app.state().todos[0].title, "Learn A2UI");
@@ -42,6 +50,13 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
         message,
         AgentToRendererMessage::UpdateDataModel(message)
             if message.update_data_model.path.is_none()
+    )));
+    assert!(updates.iter().any(|message| matches!(
+        message,
+        AgentToRendererMessage::UpdateDataModel(message)
+            if message.update_data_model.path.as_deref() == Some("/todos")
+                && message.update_data_model.value
+                    == json!([{"id": 1, "title": "Learn A2UI", "completed": false}])
     )));
 
     dispatch(&mut app, "add_todo", json!({"title": "Build a todo list"}));
@@ -65,8 +80,7 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
 
 #[test]
 fn filters_and_clear_completed_preserve_active_tasks() {
-    let mut app = application();
-    app.start().expect("initial view must be valid");
+    let mut app = mount();
     dispatch(&mut app, "add_todo", json!({"title": "Active task"}));
     dispatch(&mut app, "add_todo", json!({"title": "Completed task"}));
     dispatch(&mut app, "toggle", json!({"id": 2}));
@@ -86,8 +100,7 @@ fn filters_and_clear_completed_preserve_active_tasks() {
 
 #[test]
 fn empty_titles_roll_back_the_transition() {
-    let mut app = application();
-    app.start().expect("initial view must be valid");
+    let mut app = mount();
     dispatch_error(&mut app, "add_todo", json!({"title": "  "}));
     assert_eq!(app.state(), &TodoApp::default());
 
@@ -97,8 +110,35 @@ fn empty_titles_roll_back_the_transition() {
     assert_eq!(app.state(), &previous);
 }
 
+#[test]
+fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
+    let evaluations = Arc::new(AtomicUsize::new(0));
+    let template_evaluations = Arc::clone(&evaluations);
+    let (mut app, _) = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move || {
+        template_evaluations.fetch_add(1, Ordering::SeqCst);
+        TodoApp::view()
+    })
+    .mount(TEST_SURFACE_ID)
+    .unwrap();
+
+    dispatch(&mut app, "add_todo", json!({"title": "Static template"}));
+    dispatch_error(&mut app, "save", json!({"id": 1, "title": ""}));
+    let snapshot = snapshot(&app);
+    assert_eq!(app.state().todos[0].title, "Static template");
+    assert!(snapshot["createSurface"]["components"].is_array());
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        serde_json::to_value(app.close()).unwrap(),
+        json!([{
+            "version": "1.0",
+            "deleteSurface": {"surfaceId": TEST_SURFACE_ID}
+        }])
+    );
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
+}
+
 fn dispatch(
-    app: &mut sdui::Application<TodoApp>,
+    app: &mut sdui::MountedApplication<TodoApp>,
     name: &str,
     context: Value,
 ) -> Vec<AgentToRendererMessage> {
@@ -120,7 +160,7 @@ fn dispatch(
     updates
 }
 
-fn dispatch_error(app: &mut sdui::Application<TodoApp>, name: &str, context: Value) {
+fn dispatch_error(app: &mut sdui::MountedApplication<TodoApp>, name: &str, context: Value) {
     let before = snapshot(app);
     let source_component_id = find_event(&before, name)
         .unwrap_or_else(|| panic!("snapshot must contain event {name}"))
@@ -133,12 +173,15 @@ fn dispatch_error(app: &mut sdui::Application<TodoApp>, name: &str, context: Val
     );
 }
 
-fn snapshot(app: &sdui::Application<TodoApp>) -> Value {
-    serde_json::to_value(
-        app.snapshot()
-            .expect("started application must have a snapshot"),
-    )
-    .expect("application snapshot must serialize")
+fn snapshot(app: &sdui::MountedApplication<TodoApp>) -> Value {
+    serde_json::to_value(app.snapshot()).expect("application snapshot must serialize")
+}
+
+fn mount() -> sdui::MountedApplication<TodoApp> {
+    let (app, _) = application()
+        .mount(TEST_SURFACE_ID)
+        .expect("initial view must be valid");
+    app
 }
 
 fn find_event<'a>(surface: &'a Value, name: &str) -> Option<&'a str> {
@@ -160,7 +203,7 @@ fn action(source_component_id: &str, name: &str, context: Value) -> ActionMessag
         action: ActionEvent {
             name: name.to_owned(),
             user_message: None,
-            surface_id: SURFACE_ID.to_owned(),
+            surface_id: TEST_SURFACE_ID.to_owned(),
             source_component_id: source_component_id.to_owned(),
             timestamp: "2026-11-22T00:00:00Z".to_owned(),
             context: match context {

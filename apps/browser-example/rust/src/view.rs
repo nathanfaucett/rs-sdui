@@ -9,7 +9,7 @@ use crate::state::{Filter, TodoApp};
 
 impl TodoApp {
     #[must_use]
-    pub fn view(_state: &Self) -> Element {
+    pub fn view() -> Element {
         todo().into()
     }
 }

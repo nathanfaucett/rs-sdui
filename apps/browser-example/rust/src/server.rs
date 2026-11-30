@@ -3,7 +3,7 @@ use std::{collections::HashMap, io, net::SocketAddr, sync::Arc};
 use a2ui::{AgentToRendererMessage, RendererToAgentMessage};
 use form_urlencoded::parse as parse_query;
 use futures::{SinkExt, StreamExt, stream::SplitSink};
-use sdui::Application;
+use sdui::MountedApplication;
 use tokio::{
     net::{TcpListener, TcpStream},
     sync::{Mutex, broadcast},
@@ -18,17 +18,16 @@ use tokio_tungstenite::{
     },
 };
 
-use crate::{TodoApp, application};
+use crate::{SURFACE_ID, TodoApp, application};
 
 struct Session {
-    application: Application<TodoApp>,
+    application: MountedApplication<TodoApp>,
     updates: broadcast::Sender<AgentToRendererMessage>,
 }
 
 impl Session {
     fn new() -> io::Result<Self> {
-        let mut application = application();
-        application.start().map_err(io::Error::other)?;
+        let (application, _) = application().mount(SURFACE_ID).map_err(io::Error::other)?;
         let (updates, _) = broadcast::channel(256);
         Ok(Self {
             application,
@@ -119,7 +118,7 @@ async fn handle_socket(
     let (snapshot, mut updates) = {
         let session = session.lock().await;
         let updates = session.updates.subscribe();
-        let snapshot = session.application.snapshot().map_err(io::Error::other)?;
+        let snapshot = session.application.snapshot();
         drop(session);
         (snapshot, updates)
     };

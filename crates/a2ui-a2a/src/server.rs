@@ -1106,10 +1106,8 @@ async fn execute_runtime<S: Serialize + Send + Sync + 'static>(
     if let Err(error) = store.save(&key, &runtime).await {
         runtime.initial_messages = previous_initial;
         runtime.outbox = previous_outbox;
-        if !output.is_empty()
-            && let Ok(snapshot) = runtime.application.snapshot()
-        {
-            runtime.initial_messages = Some(vec![snapshot]);
+        if !output.is_empty() {
+            runtime.initial_messages = Some(vec![runtime.application.snapshot()]);
         }
         drop(runtime);
         return ExecutionResult::error(&ctx, &error);

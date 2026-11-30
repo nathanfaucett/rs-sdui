@@ -1,3 +1,5 @@
+import "../stories/generated/catalog-order.ts";
+
 /** @type {import("@storybook/svelte-vite").StorybookConfig} */
 const config = {
   stories: ["../stories/**/*.stories.ts"],

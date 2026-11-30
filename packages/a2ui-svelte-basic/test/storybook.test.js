@@ -1,29 +1,19 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { generateBasicStories } from "../scripts/generate-stories.ts";
+import * as storyGenerator from "../scripts/generate-stories.ts";
 import { iconNames } from "../src/components/icon.ts";
+import { basicDefinition } from "../src/definition.ts";
 
-const componentNames = [
-  "Text",
-  "Image",
-  "Icon",
-  "Video",
-  "AudioPlayer",
-  "Row",
-  "Column",
-  "List",
-  "Card",
-  "Tabs",
-  "Modal",
-  "Divider",
-  "Button",
-  "TextField",
-  "CheckBox",
-  "ChoicePicker",
-  "Slider",
-  "DateTimeInput",
-];
+const { basicStoryFixtures, generateBasicStories } = storyGenerator;
+const componentNames = basicDefinition.components.map((component) => component.name);
+
+test("generation rejects a missing component fixture", () => {
+  assert.throws(
+    () => generateBasicStories({}),
+    /Missing Storybook fixture for Basic component Text/
+  );
+});
 
 test("generation covers every Basic component in catalog order", () => {
   assert.deepEqual(
@@ -174,6 +164,8 @@ test("TextField stories bind their value to the data model", () => {
   assert.match(textField.source, /value: \{\s*"@path": "\/name"/);
   assert.match(textField.source, /variant: "shortText"/);
   assert.match(textField.source, /dataModel[^\n]*= \{\s*name: "Ada"/);
+  assert.match(textField.source, /number: \{\s*dataModel: \{\s*name: "42"/);
+  assert.match(textField.source, /\.\.\.harnessForArgs\(args, storyHarness\)/);
 
   assert.match(textField.source, /label: \{\s*control: "object",\s*description:/);
   assert.match(textField.source, /value: \{\s*control: "object",\s*description:/);
@@ -183,6 +175,15 @@ test("TextField stories bind their value to the data model", () => {
   for (const variant of ["LongText", "Number", "ShortText", "Obscured"]) {
     assert.match(textField.source, new RegExp(`export const Variant${variant}: Story =`));
   }
+});
+
+test("Weight Controls retain their catalog annotation", () => {
+  const textField = generateBasicStories().find((story) => story.componentName === "TextField");
+  assert.ok(textField);
+  assert.match(
+    textField.source,
+    /weight: \{\s*control: "number",\s*description: "The relative weight of this component within a Row or Column\. This is similar to the CSS 'flex-grow' property\. Note: this may ONLY be set when the component is a direct descendant of a Row or Column\."/
+  );
 });
 
 test("semantic recipes provide children, nested content, and writable input models", () => {
@@ -209,6 +210,79 @@ test("semantic recipes provide children, nested content, and writable input mode
     assert.ok(story, componentName);
     for (const fragment of fragments) assert.ok(story.source.includes(fragment), componentName);
   }
+});
+
+test("layout fixtures establish dimensions with built-in layouts and A2UI recipes", () => {
+  const stories = generateBasicStories();
+  const row = stories.find((story) => story.componentName === "Row");
+  const column = stories.find((story) => story.componentName === "Column");
+  const divider = stories.find((story) => story.componentName === "Divider");
+  assert.ok(row && column && divider);
+  for (const story of [row, column, divider]) {
+    assert.match(
+      story.source,
+      /parameters: \{ controls: \{ expanded: true \}, layout: "fullscreen" \}/
+    );
+  }
+  assert.match(column.source, /weight: 1/);
+  assert.match(column.source, /componentId: "column"/);
+  assert.match(
+    column.source,
+    /id: "root",\s*component: "Row",\s*children: \["column", "columnSpacer"\]/
+  );
+  assert.match(column.source, /id: "columnSpacer",\s*component: "Image",[\s\S]*?variant: "header"/);
+  const verticalDivider = divider.source.split("vertical: {")[1];
+  assert.match(verticalDivider, /componentId: "divider"/);
+  assert.match(
+    verticalDivider,
+    /id: "root",\s*component: "Row",\s*children: \["dividerBefore", "divider", "dividerAfter"\]/
+  );
+  assert.match(verticalDivider, /id: "dividerBefore",\s*component: "Text"/);
+  assert.match(verticalDivider, /id: "dividerAfter",\s*component: "Text"/);
+});
+
+test("supporting components are rebuilt through their schemas with defaults", () => {
+  const stories = generateBasicStories();
+  const card = stories.find((story) => story.componentName === "Card");
+  assert.ok(card);
+  assert.match(
+    card.source,
+    /id: "cardContent",\s*component: "Text",\s*text: "Card Content",\s*variant: "body"/
+  );
+
+  const buttonFixture = {
+    properties: { child: "buttonLabel", action: { event: { name: "save" } } },
+    supportingComponents: [{ id: "buttonLabel", component: "Text", text: "Base label" }],
+    examples: [
+      {
+        name: "Explicit support",
+        supportingComponents: [{ id: "buttonLabel", component: "Text", text: "Example label" }],
+      },
+    ],
+  };
+  const [button] = generateBasicStories({
+    ...basicStoryFixtures,
+    Button: buttonFixture,
+  }).filter((story) => story.componentName === "Button");
+  const example = button.source.split("const explicitSupportSupportingComponents")[1];
+  assert.match(example, /text: "Example label",\s*variant: "body"/);
+
+  assert.throws(
+    () =>
+      generateBasicStories({
+        ...basicStoryFixtures,
+        Button: {
+          ...buttonFixture,
+          supportingComponents: [{ id: "buttonLabel", component: "Text", text: 1 }],
+        },
+      }),
+    (error) => {
+      assert.match(error.message, /Button/);
+      assert.match(error.message, /buttonLabel/);
+      assert.match(error.message, /text/);
+      return true;
+    }
+  );
 });
 
 test("all schema property categories expose Controls without internal harness args", () => {
@@ -250,6 +324,24 @@ test("media stories reference small valid local assets", async () => {
   }
 });
 
+test("catalog order is a deterministic generated artifact used by preview", async () => {
+  assert.equal(typeof storyGenerator.generateBasicStoryOrder, "function");
+  const source = storyGenerator.generateBasicStoryOrder();
+  assert.match(source, /Generated by generate:stories/);
+  assert.ok(
+    source.includes(`export const basicComponentOrder = ${JSON.stringify(componentNames)};`)
+  );
+  assert.equal(source, storyGenerator.generateBasicStoryOrder());
+  assert.equal(
+    await readFile(new URL("../stories/generated/catalog-order.ts", import.meta.url), "utf8"),
+    source
+  );
+  const preview = await readFile(new URL("../.storybook/preview.ts", import.meta.url), "utf8");
+  assert.match(preview, /import "..\/stories\/generated\/catalog-order.js"/);
+  assert.match(preview, /storySort:/);
+  assert.match(preview, /__a2uiBasicComponentOrder/);
+});
+
 test("generation is deterministic and committed stories are current", async () => {
   const first = generateBasicStories();
   const second = generateBasicStories();
@@ -276,7 +368,7 @@ test("invalid semantic fixtures identify the component and property", () => {
   ];
   for (const fixture of invalidFixtures) {
     assert.throws(
-      () => generateBasicStories({ TextField: fixture }),
+      () => generateBasicStories({ ...basicStoryFixtures, TextField: fixture }),
       (error) => {
         assert.match(error.message, /Invalid Storybook fixture for TextField\.variant/);
         assert.match(error.message, /numeric/);

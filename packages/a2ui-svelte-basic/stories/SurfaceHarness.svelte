@@ -5,6 +5,7 @@ import { basicCatalog, CATALOG_ID } from "../src/runtime.js";
 
 interface Props {
   component: string;
+  componentId?: string;
   properties: Record<string, unknown>;
   supportingComponents?: readonly Record<string, unknown>[];
   dataModel?: Record<string, unknown>;
@@ -13,6 +14,7 @@ interface Props {
 
 let {
   component,
+  componentId = "root",
   properties,
   supportingComponents = [],
   dataModel = {},
@@ -22,19 +24,25 @@ let surface = $state<SurfaceModel<ViewComponent>>();
 
 $effect(() => {
   const processor = new MessageProcessor<ViewComponent>([basicCatalog], onAction);
-  processor.processMessages({
-    version: "1.0",
-    createSurface: {
-      surfaceId: "storybook",
-      catalogId: CATALOG_ID,
-      components: [
-        { id: "root", component, ...structuredClone(properties) },
-        ...structuredClone(supportingComponents),
-      ],
-      dataModel: structuredClone(dataModel),
-    },
-  });
-  surface = processor.getSurface("storybook");
+  try {
+    processor.processMessages({
+      version: "1.0",
+      createSurface: {
+        surfaceId: "storybook",
+        catalogId: CATALOG_ID,
+        components: [
+          { id: componentId, component, ...structuredClone(properties) },
+          ...structuredClone(supportingComponents),
+        ],
+        dataModel: structuredClone(dataModel),
+      },
+    });
+    surface = processor.getSurface("storybook");
+  } catch (error) {
+    processor.dispose();
+    surface = undefined;
+    throw error;
+  }
 
   return () => {
     processor.dispose();

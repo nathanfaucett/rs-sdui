@@ -17,3 +17,7 @@
 - [x] Production browser validation covers all 18 entries, console errors, enum Controls, input bindings, single action emission, Tabs, Modal focus return, local media, argument replacement, and repeated story navigation.
 - [x] Existing Basic package checks and tests, generator checks, static Storybook build, package archive verification, and Biome checks pass sequentially without new warnings.
 - [x] The npm archive excludes stories, generator code, media fixtures, Storybook configuration, and static output, and no runtime dependency or browser-side Zod authoring import is added.
+
+## Comments
+
+- 2026-11-30 integration review: `build:storybook` succeeds but retains two upstream tooling warnings. Node prints `[DEP0205] DeprecationWarning: \`module.register()\` is deprecated. Use \`module.registerHooks()\` instead.` Vite also reports a chunk larger than 500 kB: `assets/storybook-core-*.js` is 840.33 kB (236.34 kB gzip). This is Storybook 10.6.9's self-contained `storybook/dist/preview/runtime.js` minified chunk (about 840 kB; the runtime alone is about 832 kB). Local Rolldown grouping cannot split its internals, and `interactions: false` does not remove it. No supported local split exists. The chunk limit was not raised, and no suppression or compatibility transform was added. The build is not warning-free; this is the residual upstream tooling exception.

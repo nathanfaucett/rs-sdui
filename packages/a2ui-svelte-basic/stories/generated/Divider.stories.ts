@@ -14,18 +14,58 @@ const supportingComponents: readonly Record<string, unknown>[] = [];
 const dataModel: Record<string, unknown> = {};
 
 
-const renderSurface = (
+type HarnessRecipe = {
+  componentId: string;
+  supportingComponents: readonly Record<string, unknown>[];
+  dataModel: Record<string, unknown>;
+};
+const variantHarness: Record<string, Record<string, Partial<HarnessRecipe>>> = {
+  axis: {
+    vertical: {
+      componentId: "divider",
+      supportingComponents: [
+        {
+          id: "root",
+          component: "Row",
+          children: ["dividerBefore", "divider", "dividerAfter"],
+          justify: "start",
+          align: "stretch"
+        },
+        {
+          id: "dividerBefore",
+          component: "Text",
+          text: "Before divider",
+          variant: "body"
+        },
+        {
+          id: "dividerAfter",
+          component: "Text",
+          text: "After divider",
+          variant: "body"
+        }
+      ]
+    }
+  }
+};
+const harnessForArgs = (
   args: Record<string, unknown>,
-  storySupportingComponents: readonly Record<string, unknown>[] = supportingComponents,
-  storyDataModel: Record<string, unknown> = dataModel
-) => ({
+  storyHarness: Partial<HarnessRecipe> = {}
+): HarnessRecipe => {
+  let harness: HarnessRecipe = { componentId: "root", supportingComponents, dataModel };
+  for (const [property, recipes] of Object.entries(variantHarness)) {
+    const recipe = recipes[String(args[property])];
+    if (recipe) harness = { ...harness, ...recipe };
+  }
+  return { ...harness, ...storyHarness };
+};
+
+const renderSurface = (args: Record<string, unknown>, storyHarness: Partial<HarnessRecipe> = {}) => ({
   Component: SurfaceHarness,
   props: {
     component: "Divider",
     properties: args,
-    supportingComponents: storySupportingComponents,
-    dataModel: storyDataModel,
     onAction: emitAction,
+    ...harnessForArgs(args, storyHarness),
   },
 });
 
@@ -38,16 +78,12 @@ const meta: Meta<HarnessProps> = {
       description: "The orientation of the divider."
     },
     weight: {
-      control: "number"
+      control: "number",
+      description: "The relative weight of this component within a Row or Column. This is similar to the CSS 'flex-grow' property. Note: this may ONLY be set when the component is a direct descendant of a Row or Column."
     }
   },
-  parameters: { controls: { expanded: true }, layout: "centered" },
-  render: (args, { parameters }) =>
-    renderSurface(
-      args,
-      parameters["harness"]?.supportingComponents ?? supportingComponents,
-      parameters["harness"]?.dataModel ?? dataModel
-    ),
+  parameters: { controls: { expanded: true }, layout: "fullscreen" },
+  render: (args, { parameters }) => renderSurface(args, parameters["harness"]),
 };
 
 export default meta;

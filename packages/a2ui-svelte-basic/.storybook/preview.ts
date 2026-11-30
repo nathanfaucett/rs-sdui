@@ -1,33 +1,16 @@
 import type { Preview } from "@storybook/svelte-vite";
+import "../stories/generated/catalog-order.js";
 import "../src/styles.css";
 
 const preview: Preview = {
   parameters: {
     options: {
-      storySort: {
-        order: [
-          "Basic",
-          [
-            "Text",
-            "Image",
-            "Icon",
-            "Video",
-            "AudioPlayer",
-            "Row",
-            "Column",
-            "List",
-            "Card",
-            "Tabs",
-            "Modal",
-            "Divider",
-            "Button",
-            "TextField",
-            "CheckBox",
-            "ChoicePicker",
-            "Slider",
-            "DateTimeInput",
-          ],
-        ],
+      storySort: (a = { title: "" }, b = { title: "" }) => {
+        if (a.title === b.title) return 0;
+        const order = /** @type {string[]} */ Reflect.get(globalThis, "__a2uiBasicComponentOrder");
+        return (
+          order.indexOf(a.title.split("/")[1] ?? "") - order.indexOf(b.title.split("/")[1] ?? "")
+        );
       },
     },
   },

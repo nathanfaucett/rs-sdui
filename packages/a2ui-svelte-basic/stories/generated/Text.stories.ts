@@ -14,6 +14,22 @@ const baseArgs: Record<string, unknown> = {
 const supportingComponents: readonly Record<string, unknown>[] = [];
 const dataModel: Record<string, unknown> = {};
 
+
+const renderSurface = (
+  args: Record<string, unknown>,
+  storySupportingComponents: readonly Record<string, unknown>[] = supportingComponents,
+  storyDataModel: Record<string, unknown> = dataModel
+) => ({
+  Component: SurfaceHarness,
+  props: {
+    component: "Text",
+    properties: args,
+    supportingComponents: storySupportingComponents,
+    dataModel: storyDataModel,
+    onAction: emitAction,
+  },
+});
+
 const meta: Meta<HarnessProps> = {
   title: "Basic/Text",
   argTypes: {
@@ -31,16 +47,12 @@ const meta: Meta<HarnessProps> = {
     }
   },
   parameters: { controls: { expanded: true }, layout: "centered" },
-  render: (args) => ({
-    Component: SurfaceHarness,
-    props: {
-      component: "Text",
-      properties: args,
-      supportingComponents,
-      dataModel,
-      onAction: emitAction,
-    },
-  }),
+  render: (args, { parameters }) =>
+    renderSurface(
+      args,
+      parameters["harness"]?.supportingComponents ?? supportingComponents,
+      parameters["harness"]?.dataModel ?? dataModel
+    ),
 };
 
 export default meta;

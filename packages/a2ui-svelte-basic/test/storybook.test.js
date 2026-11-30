@@ -2,6 +2,122 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { generateBasicStories } from "../scripts/generate-stories.ts";
+import { iconNames } from "../src/components/icon.ts";
+
+const componentNames = [
+  "Text",
+  "Image",
+  "Icon",
+  "Video",
+  "AudioPlayer",
+  "Row",
+  "Column",
+  "List",
+  "Card",
+  "Tabs",
+  "Modal",
+  "Divider",
+  "Button",
+  "TextField",
+  "CheckBox",
+  "ChoicePicker",
+  "Slider",
+  "DateTimeInput",
+];
+
+test("generation covers every Basic component in catalog order", () => {
+  assert.deepEqual(
+    generateBasicStories().map((story) => story.componentName),
+    componentNames
+  );
+});
+
+test("every enum value generates one single-property story, including union members", () => {
+  const enums = {
+    Text: { variant: ["caption", "body"] },
+    Image: {
+      fit: ["contain", "cover", "fill", "none", "scaleDown"],
+      variant: ["icon", "avatar", "smallFeature", "mediumFeature", "largeFeature", "header"],
+    },
+    Icon: { name: iconNames },
+    Row: {
+      justify: ["center", "end", "spaceAround", "spaceBetween", "spaceEvenly", "start", "stretch"],
+      align: ["start", "center", "end", "stretch"],
+    },
+    Column: {
+      justify: ["start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly", "stretch"],
+      align: ["center", "end", "start", "stretch"],
+    },
+    List: {
+      direction: ["vertical", "horizontal"],
+      align: ["start", "center", "end", "stretch"],
+    },
+    Divider: { axis: ["horizontal", "vertical"] },
+    Button: { variant: ["default", "primary", "borderless"] },
+    TextField: { variant: ["longText", "number", "shortText", "obscured"] },
+    ChoicePicker: {
+      variant: ["multipleSelection", "mutuallyExclusive"],
+      displayStyle: ["checkbox", "chips"],
+    },
+  };
+  const stories = generateBasicStories();
+  for (const [componentName, properties] of Object.entries(enums)) {
+    const story = stories.find((candidate) => candidate.componentName === componentName);
+    assert.ok(story, componentName);
+    const expectedNames = Object.entries(properties).flatMap(([property, values]) =>
+      values.map((value) => `${property}: ${value}`)
+    );
+    const actualNames = [
+      ...story.source.matchAll(/export const \w+: Story = \{\n {2}name: "([^"]+)"/g),
+    ]
+      .map((match) => match[1])
+      .filter((name) => name.includes(": "));
+    assert.deepEqual(actualNames, expectedNames, componentName);
+    for (const [property, values] of Object.entries(properties)) {
+      for (const value of values) {
+        assert.ok(
+          story.source.includes(`args: { ...baseArgs, ${property}: ${JSON.stringify(value)} },`),
+          `${componentName}.${property}: ${value}`
+        );
+      }
+    }
+  }
+});
+
+test("checkable components generate validation examples with isolated data models", () => {
+  const expectedData = {
+    Button: "enabled: false",
+    TextField: 'name: ""',
+    CheckBox: "notificationsEnabled: false",
+    ChoicePicker: "selectedLanguages: []",
+    Slider: "completion: 0",
+    DateTimeInput: 'appointment: ""',
+  };
+  const stories = generateBasicStories();
+  for (const [componentName, data] of Object.entries(expectedData)) {
+    const story = stories.find((candidate) => candidate.componentName === componentName);
+    assert.ok(story, componentName);
+    assert.match(story.source, /export const Validation: Story = \{/, componentName);
+    assert.match(story.source, /name: "Validation"/, componentName);
+    assert.ok(story.source.includes(data), `${componentName} validation data`);
+    const validation = story.source.split("export const Validation: Story = {")[1];
+    assert.match(validation, /parameters: \{ harness: \{/, componentName);
+  }
+  const directConditions = {
+    Button: "/enabled",
+    CheckBox: "/notificationsEnabled",
+    Slider: "/completion",
+  };
+  for (const [componentName, path] of Object.entries(directConditions)) {
+    const story = stories.find((candidate) => candidate.componentName === componentName);
+    assert.ok(story, componentName);
+    assert.match(
+      story.source,
+      new RegExp(`condition: \\{\\s*"@path": "${path}"\\s*\\}`),
+      componentName
+    );
+  }
+});
 
 test("Text stories apply schema defaults and expose schema-derived Controls", () => {
   const stories = generateBasicStories();
@@ -26,7 +142,7 @@ test("Button stories include a semantic child and action without enum combinatio
   const stories = generateBasicStories();
   assert.deepEqual(
     stories.map((story) => story.componentName),
-    ["Text", "Button", "TextField"]
+    componentNames
   );
   const button = stories.find((story) => story.componentName === "Button");
   assert.ok(button);
@@ -39,7 +155,7 @@ test("Button stories include a semantic child and action without enum combinatio
   assert.match(button.source, /action: \{\s*control: "object"/);
   assert.match(button.source, /child: \{\s*control: "text",\s*description:/);
   assert.match(button.source, /"@checks": \{\s*control: "object"/);
-  assert.equal(button.source.match(/export const \w+: Story =/g)?.length, 4);
+  assert.equal(button.source.match(/export const \w+: Story =/g)?.length, 5);
   for (const variant of ["Default", "Primary", "Borderless"]) {
     assert.match(button.source, new RegExp(`export const Variant${variant}: Story =`));
   }
@@ -49,7 +165,7 @@ test("TextField stories bind their value to the data model", () => {
   const stories = generateBasicStories();
   assert.deepEqual(
     stories.map((story) => story.componentName),
-    ["Text", "Button", "TextField"]
+    componentNames
   );
   const textField = stories.find((story) => story.componentName === "TextField");
   assert.ok(textField);
@@ -63,9 +179,74 @@ test("TextField stories bind their value to the data model", () => {
   assert.match(textField.source, /value: \{\s*control: "object",\s*description:/);
   assert.match(textField.source, /weight: \{\s*control: "number"/);
   assert.match(textField.source, /options: \["longText", "number", "shortText", "obscured"\]/);
-  assert.equal(textField.source.match(/export const \w+: Story =/g)?.length, 5);
+  assert.equal(textField.source.match(/export const \w+: Story =/g)?.length, 6);
   for (const variant of ["LongText", "Number", "ShortText", "Obscured"]) {
     assert.match(textField.source, new RegExp(`export const Variant${variant}: Story =`));
+  }
+});
+
+test("semantic recipes provide children, nested content, and writable input models", () => {
+  const stories = generateBasicStories();
+  const expected = {
+    Row: ["rowFirst", 'text: "Row First"'],
+    Column: ["columnFirst", 'text: "Column First"'],
+    List: ['componentId: "listItem"', 'path: "/items"', '"@path": "label"', "items:"],
+    Card: ['child: "cardContent"', 'text: "Card Content"'],
+    Tabs: ['title: "Overview"', 'title: "Details"', "overviewPanel", "detailsPanel"],
+    Modal: ['trigger: "openModal"', 'content: "modalContent"', 'name: "open-details"'],
+    CheckBox: ['"@path": "/notificationsEnabled"', "notificationsEnabled: true"],
+    ChoicePicker: ['"@path": "/selectedLanguages"', 'selectedLanguages: ["svelte"]'],
+    Slider: ['"@path": "/completion"', "completion: 40"],
+    DateTimeInput: [
+      '"@path": "/appointment"',
+      'appointment: "2026-06-15T10:30"',
+      "enableDate: true",
+      "enableTime: true",
+    ],
+  };
+  for (const [componentName, fragments] of Object.entries(expected)) {
+    const story = stories.find((candidate) => candidate.componentName === componentName);
+    assert.ok(story, componentName);
+    for (const fragment of fragments) assert.ok(story.source.includes(fragment), componentName);
+  }
+});
+
+test("all schema property categories expose Controls without internal harness args", () => {
+  const stories = generateBasicStories();
+  const choicePicker = stories.find((story) => story.componentName === "ChoicePicker");
+  const slider = stories.find((story) => story.componentName === "Slider");
+  const dateTime = stories.find((story) => story.componentName === "DateTimeInput");
+  const icon = stories.find((story) => story.componentName === "Icon");
+  assert.ok(choicePicker && slider && dateTime && icon);
+  assert.match(choicePicker.source, /options: \{\s*control: "object",\s*description:/);
+  assert.match(choicePicker.source, /filterable: \{\s*control: "boolean",\s*description:/);
+  assert.match(slider.source, /min: \{\s*control: "number",\s*description:/);
+  assert.match(slider.source, /steps: \{\s*control: \{\s*type: "number",\s*min: 1\s*\}/);
+  assert.match(dateTime.source, /enableDate: \{\s*control: "boolean",\s*description:/);
+  assert.match(dateTime.source, /enableTime: \{\s*control: "boolean",\s*description:/);
+  assert.match(icon.source, /name: \{\s*control: "object",\s*description:/);
+  for (const story of stories) {
+    const argTypes = story.source.split("argTypes:")[1]?.split("parameters:")[0];
+    assert.ok(argTypes, story.componentName);
+    assert.doesNotMatch(argTypes, /supportingComponents|dataModel|onAction/, story.componentName);
+  }
+});
+
+test("media stories reference small valid local assets", async () => {
+  const stories = generateBasicStories();
+  const media = [
+    ["Image", "gallery.svg", [0x3c, 0x73, 0x76, 0x67]],
+    ["Video", "storybook.webm", [0x1a, 0x45, 0xdf, 0xa3]],
+    ["AudioPlayer", "storybook.wav", [0x52, 0x49, 0x46, 0x46]],
+  ];
+  for (const [componentName, fileName, signature] of media) {
+    const story = stories.find((candidate) => candidate.componentName === componentName);
+    assert.ok(story, componentName);
+    assert.ok(story.source.includes(`/media/${fileName}`), componentName);
+    assert.doesNotMatch(story.source, /https?:\/\//, componentName);
+    const bytes = await readFile(new URL(`../stories/assets/${fileName}`, import.meta.url));
+    assert.ok(bytes.length < 64 * 1024, `${fileName} must stay small`);
+    assert.deepEqual([...bytes.subarray(0, signature.length)], signature, fileName);
   }
 });
 
@@ -74,6 +255,7 @@ test("generation is deterministic and committed stories are current", async () =
   const second = generateBasicStories();
   assert.deepEqual(second, first);
   for (const story of first) {
+    assert.equal(story.source.endsWith("\n\n"), false, `${story.fileName} ends with a blank line`);
     const committed = await readFile(
       new URL(`../stories/generated/${story.fileName}`, import.meta.url),
       "utf8"
@@ -83,17 +265,23 @@ test("generation is deterministic and committed stories are current", async () =
 });
 
 test("invalid semantic fixtures identify the component and property", () => {
-  assert.throws(
-    () =>
-      generateBasicStories({
-        TextField: {
-          properties: { label: "Broken", value: "", variant: "numeric" },
-        },
-      }),
-    (error) => {
-      assert.match(error.message, /Invalid Storybook fixture for TextField\.variant/);
-      assert.match(error.message, /numeric/);
-      return true;
-    }
-  );
+  const invalidFixtures = [
+    {
+      properties: { label: "Broken", value: "", variant: "numeric" },
+    },
+    {
+      properties: { label: "Broken", value: "" },
+      examples: [{ name: "Broken example", properties: { variant: "numeric" } }],
+    },
+  ];
+  for (const fixture of invalidFixtures) {
+    assert.throws(
+      () => generateBasicStories({ TextField: fixture }),
+      (error) => {
+        assert.match(error.message, /Invalid Storybook fixture for TextField\.variant/);
+        assert.match(error.message, /numeric/);
+        return true;
+      }
+    );
+  }
 });

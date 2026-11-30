@@ -8,6 +8,14 @@ type HarnessProps = ComponentProps<typeof SurfaceHarness> & Record<string, unkno
 
 const emitAction = action("a2ui");
 const baseArgs: Record<string, unknown> = {
+  "@checks": [
+    {
+      condition: {
+        "@path": "/enabled"
+      },
+      message: "Enable the action first"
+    }
+  ],
   child: "buttonLabel",
   variant: "default",
   action: {
@@ -26,7 +34,34 @@ const supportingComponents: readonly Record<string, unknown>[] = [
     text: "Save changes"
   }
 ];
-const dataModel: Record<string, unknown> = {};
+const dataModel: Record<string, unknown> = {
+  enabled: true
+};
+const validationSupportingComponents: readonly Record<string, unknown>[] = [
+  {
+    id: "buttonLabel",
+    component: "Text",
+    text: "Save changes"
+  }
+];
+const validationDataModel: Record<string, unknown> = {
+  enabled: false
+};
+
+const renderSurface = (
+  args: Record<string, unknown>,
+  storySupportingComponents: readonly Record<string, unknown>[] = supportingComponents,
+  storyDataModel: Record<string, unknown> = dataModel
+) => ({
+  Component: SurfaceHarness,
+  props: {
+    component: "Button",
+    properties: args,
+    supportingComponents: storySupportingComponents,
+    dataModel: storyDataModel,
+    onAction: emitAction,
+  },
+});
 
 const meta: Meta<HarnessProps> = {
   title: "Basic/Button",
@@ -51,16 +86,12 @@ const meta: Meta<HarnessProps> = {
     }
   },
   parameters: { controls: { expanded: true }, layout: "centered" },
-  render: (args) => ({
-    Component: SurfaceHarness,
-    props: {
-      component: "Button",
-      properties: args,
-      supportingComponents,
-      dataModel,
-      onAction: emitAction,
-    },
-  }),
+  render: (args, { parameters }) =>
+    renderSurface(
+      args,
+      parameters["harness"]?.supportingComponents ?? supportingComponents,
+      parameters["harness"]?.dataModel ?? dataModel
+    ),
 };
 
 export default meta;
@@ -83,4 +114,29 @@ export const VariantPrimary: Story = {
 export const VariantBorderless: Story = {
   name: "variant: borderless",
   args: { ...baseArgs, variant: "borderless" },
+};
+
+export const Validation: Story = {
+  name: "Validation",
+  args: {
+    "@checks": [
+      {
+        condition: {
+          "@path": "/enabled"
+        },
+        message: "Enable the action first"
+      }
+    ],
+    child: "buttonLabel",
+    variant: "default",
+    action: {
+      event: {
+        name: "save",
+        context: {
+          source: "storybook"
+        }
+      }
+    }
+  },
+  parameters: { harness: { supportingComponents: validationSupportingComponents, dataModel: validationDataModel } },
 };

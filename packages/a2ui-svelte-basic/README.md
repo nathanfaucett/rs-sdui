@@ -72,7 +72,7 @@ Rust `sdui-codegen` consumes the checked-in file directly. Cargo does not invoke
 
 ## Storybook
 
-The development Storybook covers Text, Button, and TextField with standard TypeScript CSF generated from the Basic Zod schemas and semantic fixtures. Stories use the source runtime, views, and stylesheet. Development and static builds regenerate the stories first. The package check fails when the committed generated files are stale.
+The development Storybook covers all 18 components in Basic Catalog order with standard TypeScript CSF generated from the Basic Zod schemas and semantic fixtures. It includes every enum variant, nested children and templates, writable inputs, validation states, and interactive Tabs and Modal recipes. Image, Video, and AudioPlayer use small local media assets; Storybook does not require remote media or catalog requests. Stories use the source runtime, views, and stylesheet. Development and static builds regenerate the stories first. The package check fails when the committed generated files are stale.
 
 ```sh
 pnpm --filter @sdui/a2ui-svelte-basic run generate:stories

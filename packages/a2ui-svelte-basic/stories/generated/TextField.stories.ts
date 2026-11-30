@@ -8,6 +8,19 @@ type HarnessProps = ComponentProps<typeof SurfaceHarness> & Record<string, unkno
 
 const emitAction = action("a2ui");
 const baseArgs: Record<string, unknown> = {
+  "@checks": [
+    {
+      condition: {
+        "@call": "required",
+        args: {
+          value: {
+            "@path": "/name"
+          }
+        }
+      },
+      message: "Display name is required"
+    }
+  ],
   label: "Display name",
   value: {
     "@path": "/name"
@@ -19,6 +32,25 @@ const supportingComponents: readonly Record<string, unknown>[] = [];
 const dataModel: Record<string, unknown> = {
   name: "Ada"
 };
+const validationSupportingComponents: readonly Record<string, unknown>[] = [];
+const validationDataModel: Record<string, unknown> = {
+  name: ""
+};
+
+const renderSurface = (
+  args: Record<string, unknown>,
+  storySupportingComponents: readonly Record<string, unknown>[] = supportingComponents,
+  storyDataModel: Record<string, unknown> = dataModel
+) => ({
+  Component: SurfaceHarness,
+  props: {
+    component: "TextField",
+    properties: args,
+    supportingComponents: storySupportingComponents,
+    dataModel: storyDataModel,
+    onAction: emitAction,
+  },
+});
 
 const meta: Meta<HarnessProps> = {
   title: "Basic/TextField",
@@ -48,16 +80,12 @@ const meta: Meta<HarnessProps> = {
     }
   },
   parameters: { controls: { expanded: true }, layout: "centered" },
-  render: (args) => ({
-    Component: SurfaceHarness,
-    props: {
-      component: "TextField",
-      properties: args,
-      supportingComponents,
-      dataModel,
-      onAction: emitAction,
-    },
-  }),
+  render: (args, { parameters }) =>
+    renderSurface(
+      args,
+      parameters["harness"]?.supportingComponents ?? supportingComponents,
+      parameters["harness"]?.dataModel ?? dataModel
+    ),
 };
 
 export default meta;
@@ -85,4 +113,30 @@ export const VariantShortText: Story = {
 export const VariantObscured: Story = {
   name: "variant: obscured",
   args: { ...baseArgs, variant: "obscured" },
+};
+
+export const Validation: Story = {
+  name: "Validation",
+  args: {
+    "@checks": [
+      {
+        condition: {
+          "@call": "required",
+          args: {
+            value: {
+              "@path": "/name"
+            }
+          }
+        },
+        message: "Display name is required"
+      }
+    ],
+    label: "Display name",
+    value: {
+      "@path": "/name"
+    },
+    placeholder: "Ada Lovelace",
+    variant: "shortText"
+  },
+  parameters: { harness: { supportingComponents: validationSupportingComponents, dataModel: validationDataModel } },
 };

@@ -1,6 +1,7 @@
 /** @type {import("@storybook/svelte-vite").StorybookConfig} */
 const config = {
   stories: ["../stories/**/*.stories.ts"],
+  staticDirs: [{ from: "../stories/assets", to: "/media" }],
   addons: [],
   framework: { name: "@storybook/svelte-vite", options: { docgen: false } },
   features: { interactions: false },

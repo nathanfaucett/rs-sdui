@@ -7,7 +7,7 @@ use std::{
 use a2a::A2AError;
 use a2ui::AgentToRendererMessage;
 use chrono::{DateTime, Utc};
-use sdui::{Application, function::RendererMessageProcessor};
+use sdui::{Application, MountedApplication, function::RendererMessageProcessor};
 use serde::Serialize;
 use tokio::sync::Mutex;
 
@@ -49,7 +49,7 @@ impl SessionKey {
 }
 
 pub struct Session<S> {
-    pub application: Application<S>,
+    pub application: MountedApplication<S>,
     pub processor: RendererMessageProcessor,
     pub initial_messages: Option<Vec<AgentToRendererMessage>>,
     pub outbox: VecDeque<AgentToRendererMessage>,
@@ -57,29 +57,33 @@ pub struct Session<S> {
 }
 
 impl<S: Serialize + Send + Sync + 'static> Session<S> {
-    /// Creates and starts a new session from the application factory.
+    /// Creates and mounts a new session from the application factory.
     ///
     /// # Errors
-    /// Returns an error if the initial application view is invalid.
-    pub fn from_factory(factory: &SessionFactory<S>) -> Result<Self, A2AError> {
+    /// Returns an error if the initial application template is invalid.
+    pub fn from_factory(
+        factory: &SessionFactory<S>,
+        surface_id: impl Into<String>,
+    ) -> Result<Self, A2AError> {
         let (application, processor) = factory();
-        Self::restore(application, processor, None)
+        Self::restore(application, processor, surface_id, None)
     }
 
-    /// Starts an unstarted application containing restored state.
+    /// Mounts an unmounted application containing restored state.
     ///
     /// The processor must be fresh. The initial surface is authoritative, the RPC outbox
     /// is empty, and pending function calls are never restored.
     ///
     /// # Errors
-    /// Returns an error if the application is already started or its initial view is invalid.
+    /// Returns an error if the application template or restored state is invalid.
     pub fn restore(
-        mut application: Application<S>,
+        application: Application<S>,
         processor: RendererMessageProcessor,
+        surface_id: impl Into<String>,
         last_timestamp: Option<DateTime<Utc>>,
     ) -> Result<Self, A2AError> {
-        let initial_messages = application.start().map_err(|error| {
-            A2AError::internal(format!("failed to start A2UI application: {error}"))
+        let (application, initial_messages) = application.mount(surface_id).map_err(|error| {
+            A2AError::internal(format!("failed to mount A2UI application: {error}"))
         })?;
         Ok(Self {
             application,
@@ -151,7 +155,7 @@ impl<S: Serialize + Send + Sync + 'static> SessionStore<S> for InMemorySessionSt
         if let Some(session) = sessions.get(key) {
             return Ok(Arc::clone(session));
         }
-        let session = Arc::new(Mutex::new(Session::from_factory(factory)?));
+        let session = Arc::new(Mutex::new(Session::from_factory(factory, "main")?));
         sessions.insert(key.clone(), Arc::clone(&session));
         drop(sessions);
         Ok(session)

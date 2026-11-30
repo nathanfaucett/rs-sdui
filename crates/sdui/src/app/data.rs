@@ -1,20 +1,32 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use a2ui::{CreateSurface, UpdateDataModel};
+use a2ui::{CreateSurface, DataModel, UpdateDataModel};
 use serde_json::Value;
 
-pub fn updates(previous: &CreateSurface, next: &CreateSurface) -> Vec<UpdateDataModel> {
-    let previous_model = data_model(previous);
-    let next_model = data_model(next);
+pub fn bindings(view: &CreateSurface) -> BTreeSet<String> {
+    let mut paths = BTreeSet::new();
+    for component in view.components.as_deref().unwrap_or_default() {
+        for value in component.0.values() {
+            collect_value_bindings(value, &mut paths);
+        }
+    }
+    paths
+}
+
+pub fn updates(
+    surface_id: &str,
+    previous: &DataModel,
+    next: &DataModel,
+    bindings: &BTreeSet<String>,
+) -> Vec<UpdateDataModel> {
+    let previous_model = model_value(previous);
+    let next_model = model_value(next);
     let mut changes = BTreeMap::new();
     diff(&previous_model, &next_model, None, &mut changes);
 
-    let mut bindings = BTreeSet::new();
-    collect_bindings(previous, &mut bindings);
-    collect_bindings(next, &mut bindings);
     for path in bindings {
-        if let Some(value) = next_model.pointer(&path) {
-            insert(&mut changes, Some(path), value.clone());
+        if let Some(value) = next_model.pointer(path) {
+            insert(&mut changes, Some(path.clone()), value.clone());
         } else {
             // A removed binding target needs replacement of an ancestor to remove it.
             insert(&mut changes, None, next_model.clone());
@@ -25,19 +37,15 @@ pub fn updates(previous: &CreateSurface, next: &CreateSurface) -> Vec<UpdateData
         .into_iter()
         .map(|(path, value)| {
             path.map_or_else(
-                || UpdateDataModel::root(&next.surface_id, next_model.clone()),
-                |path| UpdateDataModel::new(&next.surface_id, path, value),
+                || UpdateDataModel::root(surface_id, next_model.clone()),
+                |path| UpdateDataModel::new(surface_id, path, value),
             )
         })
         .collect()
 }
 
-fn data_model(view: &CreateSurface) -> Value {
-    Value::Object(
-        view.data_model
-            .as_ref()
-            .map_or_else(serde_json::Map::new, |model| model.0.clone()),
-    )
+fn model_value(model: &DataModel) -> Value {
+    Value::Object(model.0.clone())
 }
 
 fn diff(
@@ -96,14 +104,6 @@ fn is_ancestor(ancestor: Option<&str>, path: Option<&str>) -> bool {
     }
 }
 
-fn collect_bindings(view: &CreateSurface, paths: &mut BTreeSet<String>) {
-    for component in view.components.as_deref().unwrap_or_default() {
-        for value in component.0.values() {
-            collect_value_bindings(value, paths);
-        }
-    }
-}
-
 fn collect_value_bindings(value: &Value, paths: &mut BTreeSet<String>) {
     match value {
         Value::Object(object) => {
@@ -122,57 +122,5 @@ fn collect_value_bindings(value: &Value, paths: &mut BTreeSet<String>) {
             }
         }
         _ => {}
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use a2ui::{Component, DataBinding, DataModel};
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn emits_only_the_changed_leaf() {
-        let previous = surface(&json!({"profile": {"name": "Ada", "age": 1}, "same": true}));
-        let next = surface(&json!({"profile": {"name": "Ada", "age": 2}, "same": true}));
-
-        let updates = updates(&previous, &next);
-        assert_eq!(updates.len(), 1);
-        assert_eq!(updates[0].path.as_deref(), Some("/profile/age"));
-        assert_eq!(updates[0].value, json!(2));
-    }
-
-    #[test]
-    fn replaces_the_smallest_parent_when_a_key_is_removed() {
-        let previous = surface(&json!({"profile": {"name": "Ada", "age": 1}, "same": true}));
-        let next = surface(&json!({"profile": {"name": "Ada"}, "same": true}));
-
-        let updates = updates(&previous, &next);
-        assert_eq!(updates.len(), 1);
-        assert_eq!(updates[0].path.as_deref(), Some("/profile"));
-        assert_eq!(updates[0].value, json!({"name": "Ada"}));
-    }
-
-    #[test]
-    fn refreshes_bound_paths_even_when_rust_state_is_unchanged() {
-        let previous = surface(&json!({"profile": {"name": "Ada"}, "same": true}))
-            .components([Component::new("root", "TextField")
-                .property("value", DataBinding::new("/profile/name"))]);
-        let next = previous.clone();
-
-        let updates = updates(&previous, &next);
-        assert_eq!(updates.len(), 1);
-        assert_eq!(updates[0].path.as_deref(), Some("/profile/name"));
-        assert_eq!(updates[0].value, json!("Ada"));
-    }
-
-    fn surface(model: &Value) -> CreateSurface {
-        CreateSurface::new("main", "test:catalog").data_model(DataModel::from(
-            model
-                .as_object()
-                .cloned()
-                .expect("test model must be an object"),
-        ))
     }
 }

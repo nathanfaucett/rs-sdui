@@ -3,7 +3,7 @@
 import type { AgentToRendererMessage, RendererToAgentMessage } from "@a2ui/web_core/v1_0";
 
 export interface WorkerApplication {
-  initial_messages(): string;
+  initial_messages(surfaceId: string): string;
   snapshot_messages(): string;
   handle_action(input: string): Promise<string>;
 }
@@ -11,6 +11,7 @@ export interface WorkerApplication {
 export interface ApplicationWorkerOptions {
   application: WorkerApplication;
   initialize(): Promise<unknown>;
+  surfaceId: string;
 }
 
 export function startApplicationWorker(options: ApplicationWorkerOptions): void {
@@ -27,7 +28,7 @@ export function startApplicationWorker(options: ApplicationWorkerOptions): void 
   async function startApplication(): Promise<void> {
     await options.initialize();
     // New ports receive snapshots, so startup messages must not also be broadcast.
-    decodeMessages(application.initial_messages());
+    decodeMessages(application.initial_messages(options.surfaceId));
   }
 
   const applicationReady = startApplication();

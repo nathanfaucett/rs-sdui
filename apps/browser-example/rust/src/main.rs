@@ -5,8 +5,9 @@ use serde_json::{Map, Value, json};
 
 fn main() {
     block_on(async {
-        let mut app = application();
-        let mut messages = app.start().expect("initial view must be valid");
+        let (mut app, mut messages) = application()
+            .mount(SURFACE_ID)
+            .expect("initial view must be valid");
         let surface = serde_json::to_value(&messages[0]).expect("initial surface must serialize");
         for (name, context) in [
             ("add_todo", json!({"title": "Learn A2UI"})),

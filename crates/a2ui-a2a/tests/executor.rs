@@ -450,7 +450,6 @@ impl SessionStore<TodoApp> for RestoringStore {
         _factory: &SessionFactory<TodoApp>,
     ) -> Result<SessionHandle<TodoApp>, a2a::A2AError> {
         let application = sdui::Application::new(
-            "main",
             BASIC_CATALOG_ID,
             TodoApp {
                 next_id: 7,
@@ -458,7 +457,8 @@ impl SessionStore<TodoApp> for RestoringStore {
             },
             TodoApp::view,
         );
-        let session = a2ui_a2a::Session::restore(application, processor(), Some(self.timestamp))?;
+        let session =
+            a2ui_a2a::Session::restore(application, processor(), "main", Some(self.timestamp))?;
         Ok(Arc::new(Mutex::new(session)))
     }
 

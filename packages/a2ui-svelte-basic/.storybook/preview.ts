@@ -11,14 +11,14 @@ const preview: Preview = {
       toolbar: {
         icon: "circlehollow",
         items: ["light", "dark"],
-        showName: true,
       },
     },
   },
   decorators: [
     (Story, context) => {
       const root = document.documentElement;
-      root.classList.toggle("dark", context.globals.theme === "dark");
+      // biome-ignore lint/complexity/useLiteralKeys: Storybook globals use an index signature.
+      root.classList.toggle("dark", context.globals["theme"] === "dark");
       for (const element of [root, document.body]) {
         element.style.backgroundColor = "var(--background)";
         element.style.color = "var(--foreground)";

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build:packages": "pnpm --filter @sdui/web --filter @sdui/a2ui-svelte --filter @sdui/a2ui-svelte-basic build",
-    "build:wasm": "wasm-pack build --target web --out-dir ../src/pkg --out-name browser rust",
+    "build:wasm": "wasm-pack build --target web --out-dir ../browser-example/src/pkg --out-name browser ../todo",
     "predev": "pnpm run build:packages && pnpm run build:wasm",
     "dev": "node scripts/serve.ts dev",
     "prebuild": "pnpm run build:packages",

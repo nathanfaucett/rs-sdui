@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use a2ui::{CheckRule, DataModel, DynamicString, Event, FunctionCall};
 use sdui::A2uiData;
 use sdui::{Element, EventExt, SurfaceExt};
-use sdui_browser_example::basic::v1::{self, Button, ButtonVariant, Column, Tabs, TabsTab, Text};
+use sdui_todo::basic::v1::{self, Button, ButtonVariant, Column, Tabs, TabsTab, Text};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -274,7 +274,7 @@ fn generated_validation_functions_work_as_check_rule_conditions() {
 }
 
 #[test]
-fn browser_build_uses_the_package_catalog_and_retains_attribution() {
+fn todo_build_uses_the_package_catalog_and_retains_attribution() {
     let build = include_str!("../build.rs");
     assert!(build.contains("packages/a2ui-svelte-basic/catalog.json"));
     assert!(!build.contains("pnpm"));
@@ -284,7 +284,7 @@ fn browser_build_uses_the_package_catalog_and_retains_attribution() {
     assert!(notice.contains("Apache License 2.0"));
 
     let catalog: Value = serde_json::from_str(include_str!(
-        "../../../../packages/a2ui-svelte-basic/catalog.json"
+        "../../../packages/a2ui-svelte-basic/catalog.json"
     ))
     .expect("package catalog must be valid JSON");
     assert_eq!(

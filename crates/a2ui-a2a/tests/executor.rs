@@ -24,7 +24,7 @@ use sdui::{
     EventExt,
     function::{Catalog, CatalogSet, RendererMessageProcessor},
 };
-use sdui_browser_example::{
+use sdui_todo::{
     TodoApp, application,
     basic::v1::{Button, Text},
 };

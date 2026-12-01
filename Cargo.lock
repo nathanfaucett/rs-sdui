@@ -106,7 +106,7 @@ dependencies = [
  "chrono",
  "futures",
  "sdui",
- "sdui-browser-example",
+ "sdui-todo",
  "serde",
  "serde_json",
  "tokio",
@@ -1979,13 +1979,10 @@ dependencies = [
  "form_urlencoded",
  "futures",
  "sdui",
- "sdui-codegen",
- "serde",
+ "sdui-todo",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
- "wasm-bindgen",
- "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -2006,6 +2003,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "sdui-todo"
+version = "0.1.0"
+dependencies = [
+ "a2ui",
+ "futures",
+ "sdui",
+ "sdui-codegen",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

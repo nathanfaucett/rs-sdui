@@ -18,7 +18,7 @@ use tokio_tungstenite::{
     },
 };
 
-use crate::{TodoApp, application};
+use sdui_todo::{TodoApp, application};
 
 const SURFACE_ID: &str = "main";
 

@@ -1,6 +1,6 @@
 use a2ui::{ActionEvent, ActionMessage, ProtocolVersion};
 use futures::executor::block_on;
-use sdui_browser_example::application;
+use sdui_todo::application;
 use serde_json::{Map, Value, json};
 
 const SURFACE_ID: &str = "main";

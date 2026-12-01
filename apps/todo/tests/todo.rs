@@ -5,7 +5,7 @@ use std::sync::{
 
 use a2ui::{ActionEvent, ActionMessage, AgentToRendererMessage, ProtocolVersion};
 use futures::executor::block_on;
-use sdui_browser_example::{Filter, TodoApp, application, basic::v1};
+use sdui_todo::{Filter, TodoApp, application, basic::v1};
 use serde_json::{Map, Value, json};
 
 const TEST_SURFACE_ID: &str = "todo.test";

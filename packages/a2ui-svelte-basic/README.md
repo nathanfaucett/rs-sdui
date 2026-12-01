@@ -69,7 +69,7 @@ pnpm --filter @sdui/a2ui-svelte-basic run prepack
 
 `generate:catalog` writes the document. `check:catalog` regenerates in memory and fails on a difference. `check:catalog:official` requires network access and compares the generated document with the official URL using structural JSON equality. It is not part of the offline build. `build` generates, compiles declarations and Svelte sources, compiles styles, and checks the catalog. `prepack` also verifies package contents and entry-point boundaries.
 
-Rust `sdui-codegen` consumes the checked-in file directly. Cargo does not invoke pnpm. `apps/browser-example/rust/BASIC-NOTICE` retains the official upstream commit and Apache License 2.0 attribution.
+Rust `sdui-codegen` consumes the checked-in file directly. Cargo does not invoke pnpm. `apps/todo/BASIC-NOTICE` retains the official upstream commit and Apache License 2.0 attribution.
 
 ## Storybook
 

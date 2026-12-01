@@ -1,8 +1,9 @@
 # Browser example
 
-One todo application with configurable Rust application instances and the Svelte 5 Basic renderer.
+The reusable Todo application with configurable Rust application instances and the Svelte 5 Basic renderer.
 
-- `rust/`: the declarative application, native JSON stream, WebSocket session server, and WASM adapter.
+- `../todo`: the independent Todo Rust crate, Basic Catalog generation, and WASM adapter.
+- `rust/`: the native JSON stream and WebSocket session server.
 - `src/App.svelte`: the application shell and instance list.
 - `src/BrowserInstance.svelte`: Basic controls, backend selection, and one session lifecycle.
 - `src/mount-a2ui-svelte.ts`: the Svelte Basic mount and processor lifecycle.
@@ -39,7 +40,7 @@ The example mounts Svelte Basic directly. Transport, worker names, WebSocket URL
 
 ## Message flow and recovery
 
-`src/application-worker.ts` supplies the generated WASM module and explicit surface ID to `startApplicationWorker`. The worker helper mounts one application per SharedWorker, serializes actions and async effects, broadcasts standard messages, and sends `MountedApplication::snapshot()` to late connections.
+`src/application-worker.ts` supplies the WASM module built from `sdui-todo` and explicit surface ID to `startApplicationWorker`. The worker helper mounts one application per SharedWorker, serializes actions and async effects, broadcasts standard messages, and sends `MountedApplication::snapshot()` to late connections.
 
 `rust/src/server.rs` provides the same behavior for native WebSocket sessions. It stores one `MountedApplication` per session ID, serializes actions through a session lock, and broadcasts ordered standard messages. The session ID is in `/ws?session=<id>`; it routes sessions but does not replace the mount-owned surface ID. No custom A2UI fields or envelopes are used.
 
@@ -82,7 +83,7 @@ pnpm --filter @sdui/a2ui-svelte-basic run generate:catalog
 pnpm --filter @sdui/a2ui-svelte-basic run check:catalog
 ```
 
-`rust/build.rs` resolves that checked-in file from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. `rust/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
+`../todo/build.rs` resolves that checked-in file from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
 
 Application-owned catalogs use `@sdui/a2ui-svelte/authoring` in Node-only generation code, `@sdui/a2ui-svelte/catalog-json` to emit JSON, and `@sdui/a2ui-svelte/runtime-catalog` to attach views and functions at runtime. Keep authoring definitions out of browser entry points. See `packages/a2ui-svelte/README.md` for the complete custom-catalog and reconnect examples.
 
@@ -94,6 +95,8 @@ From the repository root:
 pnpm install
 pnpm run dev
 ```
+
+The browser example owns its WASM build. `pnpm --filter @sdui/browser-example run build:wasm` builds the `sdui-todo` crate into `apps/browser-example/src/pkg/`.
 
 The command builds the required packages and WASM, reserves a dynamic internal WebSocket port, starts the Rust server, and starts the named `sdui-browser` portless route. Vite proxies same-origin `/ws` connections to Rust. Portless supplies the dynamic Vite `PORT` and prints the local `.localhost` URL.
 
@@ -116,7 +119,7 @@ cargo run -p sdui-browser-example
 Run the relevant commands sequentially from the repository root:
 
 ```sh
-cargo test -p sdui-browser-example
+cargo test -p sdui-todo -p sdui-browser-example
 pnpm --filter @sdui/a2ui-svelte run check
 pnpm --filter @sdui/a2ui-svelte-basic run check
 pnpm --filter @sdui/a2ui-svelte test

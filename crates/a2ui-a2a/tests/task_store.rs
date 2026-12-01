@@ -19,7 +19,7 @@ use a2ui_a2a::{
     SduiExecutor, SduiRequestHandler, SessionIdentity, TaskStoreFactory, renderer_metadata,
 };
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_browser_example::{TodoApp, application};
+use sdui_todo::{TodoApp, application};
 use tokio::time::timeout;
 
 const BASIC_CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";

@@ -27,7 +27,7 @@ use a2ui_a2a::{
 };
 use futures::{StreamExt, future::join_all};
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_browser_example::{TodoApp, application};
+use sdui_todo::{TodoApp, application};
 use tokio::{join, net::TcpListener, sync::Notify, task::JoinHandle, time::timeout};
 
 const CONTEXT_ID: &str = "jsonrpc-context";

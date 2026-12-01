@@ -3,7 +3,7 @@
 The reusable Todo application with configurable Rust application instances and the Svelte 5 Basic renderer.
 
 - `../todo`: the independent Todo Rust crate, Basic Catalog generation, and WASM adapter.
-- `rust/`: the native JSON stream and WebSocket session server.
+- `rust/`: the WebSocket session server.
 - `src/App.svelte`: the application shell and instance list.
 - `src/BrowserInstance.svelte`: Basic controls, backend selection, and one session lifecycle.
 - `src/mount-a2ui-svelte.ts`: the Svelte Basic mount and processor lifecycle.
@@ -107,12 +107,6 @@ pnpm --filter @sdui/browser-example run server
 ```
 
 It listens on `127.0.0.1:8081` by default. Set `SERVER_WS_ADDR` to change the socket address.
-
-Run the native JSON state-loop example with:
-
-```sh
-cargo run -p sdui-browser-example
-```
 
 ## Validate
 

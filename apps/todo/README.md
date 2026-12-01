@@ -14,4 +14,4 @@ Run its tests from the repository root:
 cargo test -p sdui-todo
 ```
 
-Cargo reads `packages/a2ui-svelte-basic/catalog.json` directly. It does not invoke pnpm or require a JavaScript build. `apps/browser-example` consumes this crate for its native JSON, WebSocket, and browser WASM demonstrations.
+Cargo reads `packages/a2ui-svelte-basic/catalog.json` directly. It does not invoke pnpm or require a JavaScript build. `apps/browser-example` consumes this crate for its WebSocket and browser WASM runtimes.

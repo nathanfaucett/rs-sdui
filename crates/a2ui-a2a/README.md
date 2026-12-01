@@ -2,7 +2,7 @@
 
 Native Rust bindings for **official A2UI v1.0 over official A2A v1 JSON-RPC**.
 
-The crate maps standard A2UI messages to A2A `DataPart` arrays with `metadata.mimeType = "application/a2ui+json"`. It adds no custom envelope, message field, compatibility transform, or parallel protocol. `Application<S>` remains transport-independent.
+The crate maps standard A2UI messages to A2A `DataPart` arrays with `metadata.mimeType = "application/a2ui+json"`. It adds no custom envelope, message field, compatibility transform, or parallel protocol. The unmounted `Application<S>` remains transport-independent and contains no surface ID or component IDs.
 
 ## Features
 
@@ -13,7 +13,7 @@ Default features are empty.
 
 ## Server contract
 
-Construct `SduiExecutor` with an application factory and optional `SessionStore`. Build `SduiRequestHandler` with its Agent Card capabilities and an identity resolver.
+Construct `SduiExecutor` with a catalog ID, an explicit surface ID, an application factory, and an optional `SessionStore`. The executor is the mount-identity owner: it passes that exact surface ID into every new and restored application mount. A2A transport and renderer adapters consume standard messages and never rewrite or independently generate surface identity. Build `SduiRequestHandler` with its Agent Card capabilities and an identity resolver.
 
 The identity resolver receives official `ServiceParams` and the requested tenant. It must:
 
@@ -48,8 +48,9 @@ A durable task store restores task reads and history. It does not restore active
 - `get_or_create` returns a live session or restores one through `Session::restore`.
 - `save` atomically persists application state and the last timestamp.
 - Do not persist initial messages, the RPC outbox, or pending function calls.
-- Restore state into an unstarted `Application<S>` and a fresh `RendererMessageProcessor`.
-- `Session::restore` emits one authoritative initial surface and an empty RPC outbox.
+- Restore state into an unmounted `Application<S>` and a fresh `RendererMessageProcessor`.
+- `Session::restore` mounts with the executor-supplied surface ID, emits one authoritative initial surface, and creates an empty RPC outbox.
+- Mounted components and callbacks stay fixed. Actions emit only data-model updates; recovery snapshots reuse the same component definitions with current state.
 
 A failed save restores unsent initial messages and queued renderer calls. The next turn emits an authoritative surface when required.
 

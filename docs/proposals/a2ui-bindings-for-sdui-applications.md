@@ -17,7 +17,7 @@ Do not start a three-protocol project. Do not create a universal binding abstrac
 
 ## 2. Goals
 
-- Preserve `Application::start`, `snapshot`, `handle`, and `close` as the application interface.
+- Preserve `Application::mount` and the mounted `snapshot`, `handle`, and `close` interface.
 - Preserve standard A2UI v1.0 messages and their order.
 - Support the complete A2UI message union where the binding defines it.
 - Reuse official protocol SDKs and the existing `MessageProcessor` behavior.
@@ -37,7 +37,7 @@ Do not start a three-protocol project. Do not create a universal binding abstrac
 
 ## 4. Terms
 
-- **Application:** one `Application<S>` with a fixed surface ID and catalog.
+- **Application:** an unmounted `Application<S>` with a catalog and static template, mounted with an explicit caller-supplied surface ID.
 - **Session:** application-owned runtime state, locking, ordering, snapshots, and optional persistence. It is not necessarily a transport session.
 - **Turn:** one unit of work, such as an A2A task, MCP request, or AG-UI run. An application session can outlive many turns.
 - **Binding:** an adapter between standard A2UI messages and an official external protocol.
@@ -53,32 +53,32 @@ flowchart TD
     P -->|Action| A[Application handle]
     P -->|Function response| Q[Session runtime]
     A -->|Updates| Q
-    A -->|Start or snapshot| Q
+    A -->|Mount or snapshot| Q
     Q -->|Ordered A2UI messages| B
     B --> R
 
-    S[Serializable state and pure view] --> A
+    S[Serializable state and static template] --> A
     H[Event handlers and effects] --> A
     F[Agent functions] --> P
 ```
 
 Application development remains:
 
-1. Define serializable state and a pure view.
-2. Start one application per session.
-3. Pass ordinary actions to `Application::handle()`.
+1. Define serializable state and a state-independent static template.
+2. Mount one application per session with an explicit surface ID.
+3. Pass ordinary actions to `MountedApplication::handle()`.
 4. Route function messages through `RendererMessageProcessor` when enabled.
 5. Emit returned messages in order.
 6. Use `snapshot()` for late connections and authoritative recovery.
 
-The existing session pattern in `apps/browser-example/rust/src/server.rs` remains the model: one started application per session, serialized actions, ordered broadcasts, and snapshots for late clients.
+The existing session pattern in `apps/browser-example/rust/src/server.rs` remains the model: one mounted application per session, serialized actions, ordered broadcasts, and snapshots for late clients.
 
 ## 6. Module placement
 
 | Location            | Proposed responsibility                                                                                                                                                                                    |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crates/a2ui`       | Serde-only standard protocol types and the complete two message unions. Add official capability and renderer-data-model payload types when A2A work starts. No network, task, run, or renderer-state code. |
-| `crates/sdui`       | Unchanged application state, authoring, and function processing. Do not re-export bindings.                                                                                                                |
+| `crates/sdui`       | Static application state, authoring, mounting, and function processing. Do not re-export bindings.                                                                                                         |
 | `crates/a2ui-a2a`   | A2A `DataPart` arrays, extension negotiation, message/part metadata, task events, and recovery. Network support is opt-in.                                                                                 |
 | `crates/a2ui-mcp`   | Later: verified native MCP resources, tools, `_meta`, action, and error flows only.                                                                                                                        |
 | `crates/a2ui-ag-ui` | Do not create initially. Evaluate only after a concrete target and interoperability spike.                                                                                                                 |
@@ -139,7 +139,7 @@ The independent `ag-ui-a2ui` A2A helper is not a drop-in implementation: its rel
 
 The first slice is complete when:
 
-- One unmodified SDUI application performs start, action, function RPC, and snapshot flows through A2A.
+- One unmodified SDUI application performs mount, action, function RPC, and snapshot flows through A2A.
 - All ten A2UI variants pass exact JSON round-trip tests.
 - `DataPart.data` is always an array with ordered processing and per-entry error isolation.
 - Capabilities have exact turn-scoped placement.
@@ -157,7 +157,7 @@ Implemented behavior:
 - `SduiExecutor` handles all ten A2UI variants, both function-RPC directions, cooperative cancellation, and terminal `Completed`, `Failed`, and `Canceled` states.
 - `SduiRequestHandler` resolves identity once and uses the verified principal and canonical tenant for application sessions and task-history isolation. The application server must authenticate credentials and authorize tenant access.
 - Official task stores are separate per principal/tenant. `TaskStoreFactory` accepts application-owned implementations of the official `TaskStore` trait; `InMemoryTaskStoreFactory` is the default. At most 1024 identity handlers are accepted. Cancellation is serialized per executor and waits for yielded events to settle before the official task store enters `Canceled`.
-- `SessionStore<S>` is the application persistence seam. `InMemorySessionStore` is the default. `save` is required and must atomically persist state and timestamps. `Session::restore` starts restored state with an authoritative surface, fresh processor, empty RPC outbox, and no pending calls.
+- `SessionStore<S>` is the application persistence seam. `InMemorySessionStore` is the default. `save` is required and must atomically persist state and timestamps. `Session::restore` mounts restored state with an explicit surface ID, authoritative surface, fresh processor, empty RPC outbox, and no pending calls.
 - Recovery deduplicates task and artifact IDs, requires terminal tasks, and compares two complete history reads. RPC messages are excluded. Recovered output is valid only for a fresh processor and must not be mixed with already applied stream events.
 
 Current limits:

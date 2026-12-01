@@ -13,6 +13,7 @@ pnpm add -D zod@4.6.7
 
 Zod 4 is an optional peer and is required only by authoring and Node-only generation code. The root renderer and runtime-catalog entries do not load it. To use the ready-made Basic views and styles, follow `@sdui/a2ui-svelte-basic/README.md`.
 
+
 ## Ownership
 
 | Owner | Responsibility |

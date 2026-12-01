@@ -5,7 +5,7 @@ Status: native A2A slice implemented; external-peer validation pending; MCP and 
 
 ## 1. Summary
 
-Keep the current SDUI authoring model unchanged. Add protocol bindings outside `Application<S>` so the same application can serve existing browser transports today and external A2UI ecosystems when required.
+Use the static SDUI authoring model. An unmounted `Application<S>` owns initial state, a catalog, and a state-independent template. `Application::mount(surface_id)` consumes that definition, evaluates the template once, and returns a `MountedApplication<S>` with its initial `createSurface` message. Add protocol bindings outside the mounted runtime so the same application can serve existing browser transports and external A2UI ecosystems when required.
 
 Proceed in this order:
 
@@ -17,7 +17,7 @@ Do not start a three-protocol project. Do not create a universal binding abstrac
 
 ## 2. Goals
 
-- Preserve `Application::start`, `snapshot`, `handle`, and `close` as the application interface.
+- Preserve the static `Application::mount` lifecycle and the `MountedApplication::snapshot`, `MountedApplication::handle`, and `MountedApplication::close` interface.
 - Preserve standard A2UI v1.0 messages and their order.
 - Support the complete A2UI message union where the binding defines it.
 - Reuse official protocol SDKs and the existing `MessageProcessor` behavior.
@@ -37,7 +37,7 @@ Do not start a three-protocol project. Do not create a universal binding abstrac
 
 ## 4. Terms
 
-- **Application:** one `Application<S>` with a fixed surface ID and catalog.
+- **Application:** an unmounted `Application<S>` with a catalog and static template, mounted with an explicit caller-supplied surface ID.
 - **Session:** application-owned runtime state, locking, ordering, snapshots, and optional persistence. It is not necessarily a transport session.
 - **Turn:** one unit of work, such as an A2A task, MCP request, or AG-UI run. An application session can outlive many turns.
 - **Binding:** an adapter between standard A2UI messages and an official external protocol.
@@ -50,35 +50,35 @@ Do not start a three-protocol project. Do not create a universal binding abstrac
 flowchart TD
     R[Renderer or remote agent] --> B[Protocol binding]
     B --> P[RendererMessageProcessor when functions are enabled]
-    P -->|Action| A[Application handle]
+    P -->|Action| A[MountedApplication handle]
     P -->|Function response| Q[Session runtime]
     A -->|Updates| Q
-    A -->|Start or snapshot| Q
+    A -->|Mount or snapshot| Q
     Q -->|Ordered A2UI messages| B
     B --> R
 
-    S[Serializable state and pure view] --> A
+    S[Serializable state and static template] --> A
     H[Event handlers and effects] --> A
     F[Agent functions] --> P
 ```
 
 Application development remains:
 
-1. Define serializable state and a pure view.
-2. Start one application per session.
-3. Pass ordinary actions to `Application::handle()`.
+1. Define serializable state and a state-independent static template.
+2. Mount one application per session with an explicit surface ID.
+3. Pass ordinary actions to `MountedApplication::handle()`.
 4. Route function messages through `RendererMessageProcessor` when enabled.
 5. Emit returned messages in order.
 6. Use `snapshot()` for late connections and authoritative recovery.
 
-The existing session pattern in `apps/browser-example/rust/src/server.rs` remains the model: one started application per session, serialized actions, ordered broadcasts, and snapshots for late clients.
+The existing session pattern in `apps/browser-example/rust/src/server.rs` remains the model: one mounted application per session, serialized actions, ordered broadcasts, and snapshots for late clients.
 
 ## 6. Module placement
 
 | Location            | Proposed responsibility                                                                                                                                                                                    |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `crates/a2ui`       | Serde-only standard protocol types and the complete two message unions. Add official capability and renderer-data-model payload types when A2A work starts. No network, task, run, or renderer-state code. |
-| `crates/sdui`       | Unchanged application state, authoring, and function processing. Do not re-export bindings.                                                                                                                |
+| `crates/sdui`       | Static application state, authoring, mounting, and function processing. Do not re-export bindings.                                                                                                         |
 | `crates/a2ui-a2a`   | A2A `DataPart` arrays, extension negotiation, message/part metadata, task events, and recovery. Network support is opt-in.                                                                                 |
 | `crates/a2ui-mcp`   | Later: verified native MCP resources, tools, `_meta`, action, and error flows only.                                                                                                                        |
 | `crates/a2ui-ag-ui` | Do not create initially. Evaluate only after a concrete target and interoperability spike.                                                                                                                 |
@@ -97,7 +97,7 @@ Do not create a second shared protocol crate.
 
 ### 7.1 Scope
 
-Build the smallest useful A2A adapter around one existing, unmodified SDUI application:
+Build the smallest useful A2A adapter around one existing SDUI application with no binding-specific application code:
 
 - Use the official Rust A2A type crate for A2A types.
 - Map `contextId` to an application session by default, namespaced by the authenticated principal.
@@ -114,7 +114,7 @@ The first slice is native Rust. Direct browser A2A is a later decision, not a hi
 - Encode `DataPart.data` as an **array** of standard A2UI messages.
 - Preserve array order and continue after an individual entry error, as the A2A extension requires.
 - Support all six `AgentToRendererMessage` and four `RendererToAgentMessage` variants.
-- Route ordinary actions to `Application::handle()` and function messages through `RendererMessageProcessor`.
+- Route ordinary actions to `MountedApplication::handle()` and function messages through `RendererMessageProcessor`.
 - Use the extension URI `https://a2ui.org/a2a-extension/a2ui/v1.0`.
 - Do not use `accepted_output_modes: ["a2ui"]`.
 
@@ -131,7 +131,7 @@ The independent `ag-ui-a2ui` A2A helper is not a drop-in implementation: its rel
 
 - Map terminal task state to turn completion, not application closure.
 - Reconcile messages from streams, task history, artifacts, final task snapshots, and resubscription without duplicates.
-- Rehydrate a fresh renderer from `Application::snapshot()` when an authoritative snapshot is required.
+- Rehydrate a fresh renderer from `MountedApplication::snapshot()` when an authoritative snapshot is required.
 - Do not replay actions or function calls after disconnects.
 - Treat missed-event recovery and idempotency as binding responsibilities, not changes to application transitions.
 
@@ -139,12 +139,12 @@ The independent `ag-ui-a2ui` A2A helper is not a drop-in implementation: its rel
 
 The first slice is complete when:
 
-- One unmodified SDUI application performs start, action, function RPC, and snapshot flows through A2A.
+- One SDUI application without binding-specific code performs mount, action, function RPC, and snapshot flows through A2A.
 - All ten A2UI variants pass exact JSON round-trip tests.
 - `DataPart.data` is always an array with ordered processing and per-entry error isolation.
 - Capabilities have exact turn-scoped placement.
 - Reconnection does not duplicate surfaces or replay actions.
-- The same application still works through its existing transport without changes.
+- The same mounted application still works through its existing standard transport without binding-specific message changes.
 - Interoperability passes against the selected official A2A v1 peer.
 
 ### 7.6 Implementation status and limits
@@ -157,7 +157,7 @@ Implemented behavior:
 - `SduiExecutor` handles all ten A2UI variants, both function-RPC directions, cooperative cancellation, and terminal `Completed`, `Failed`, and `Canceled` states.
 - `SduiRequestHandler` resolves identity once and uses the verified principal and canonical tenant for application sessions and task-history isolation. The application server must authenticate credentials and authorize tenant access.
 - Official task stores are separate per principal/tenant. `TaskStoreFactory` accepts application-owned implementations of the official `TaskStore` trait; `InMemoryTaskStoreFactory` is the default. At most 1024 identity handlers are accepted. Cancellation is serialized per executor and waits for yielded events to settle before the official task store enters `Canceled`.
-- `SessionStore<S>` is the application persistence seam. `InMemorySessionStore` is the default. `save` is required and must atomically persist state and timestamps. `Session::restore` starts restored state with an authoritative surface, fresh processor, empty RPC outbox, and no pending calls.
+- `SessionStore<S>` is the application persistence seam. `InMemorySessionStore` is the default. `save` is required and must atomically persist state and timestamps. `Session::restore` mounts restored state with an explicit surface ID, authoritative surface, fresh processor, empty RPC outbox, and no pending calls.
 - Recovery deduplicates task and artifact IDs, requires terminal tasks, and compares two complete history reads. RPC messages are excluded. Recovered output is valid only for a fresh processor and must not be mixed with already applied stream events.
 
 Current limits:
@@ -166,7 +166,7 @@ Current limits:
 - No durable A2A task-history backend is included. Applications can supply one through `TaskStoreFactory`. `SessionStore` durability alone does not restore `ListTasks` history after restart. A durable store must also reconcile orphaned executions and the separate session/task commit boundary; see `docs/research/a2ui-a2a-remaining-limits.md`.
 - Official SDK dependencies currently retain separate `base64` 0.22/0.23 and `tower-http` 0.6/0.7 branches. Their released SemVer requirements cannot be unified through lockfile selection; see the same research report.
 - No browser/WASM A2A transport, MCP adapter, or AG-UI adapter was added.
-- Application `Application<S>` code and existing browser transports are unchanged.
+- Bindings add no protocol concepts to `Application<S>` or `MountedApplication<S>`. Browser transports still carry standard A2UI messages, and mount callers supply surface identity explicitly.
 
 ## 8. Phase 2: scoped MCP support
 
@@ -190,7 +190,7 @@ Prefer the official AG-UI middleware and CopilotKit integration when an applicat
 If a later target justifies a local adapter:
 
 - Scope it to activity snapshots and actions unless upstream defines more mappings.
-- Use `Application::snapshot()` for cumulative activity replacement rather than forwarding application deltas blindly.
+- Use `MountedApplication::snapshot()` for cumulative activity replacement rather than forwarding application deltas blindly.
 - Reconcile by activity `messageId` and surface ownership.
 - Replay only authoritative snapshots into a fresh processor.
 - Reject unmapped function RPC and renderer error messages.
@@ -230,7 +230,7 @@ For each implementation phase:
 - Test exact JSON shapes, including array framing, metadata, optional fields, and every supported message variant.
 - Test rejection of every unsupported variant; never drop one silently.
 - Test action ordering, concurrent turns, per-entry error handling, terminal turns, late snapshots, duplicate suppression, and recovery.
-- Test that application state and view code remain unchanged across bindings.
+- Test that bindings do not change application state or static template code.
 - Check no-default, client, and server feature combinations independently.
 - Inspect dependency branches and keep SDKs behind optional features or peers.
 - For browser changes, verify production tree shaking and run the required production Playwriter checks.

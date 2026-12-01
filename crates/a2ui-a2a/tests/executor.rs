@@ -12,7 +12,7 @@ use std::{
 use a2a::{Message, Part, Role, StreamResponse, Task, TaskState, TaskStatus};
 use a2a_server::{AgentExecutor, ExecutorContext, User};
 use a2ui::{
-    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction, FunctionCall,
+    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction, Event, FunctionCall,
     ProtocolVersion, RendererCapabilities, RendererCapability, RendererToAgentMessage,
 };
 use a2ui_a2a::{
@@ -20,8 +20,14 @@ use a2ui_a2a::{
     decode_task, renderer_data_part, renderer_metadata,
 };
 use futures::StreamExt;
-use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_browser_example::{TodoApp, application};
+use sdui::{
+    EventExt,
+    function::{Catalog, CatalogSet, RendererMessageProcessor},
+};
+use sdui_browser_example::{
+    TodoApp, application,
+    basic::v1::{Button, Text},
+};
 use tokio::{
     spawn,
     sync::{Mutex, Notify},
@@ -30,6 +36,7 @@ use tokio::{
 };
 
 const CONTEXT_ID: &str = "context-1";
+const SURFACE_ID: &str = "a2a.mount";
 const BASIC_CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 const FUNCTION_CATALOG_ID: &str = "test:functions";
 
@@ -44,6 +51,36 @@ fn capabilities() -> RendererCapabilities {
 
 fn metadata() -> HashMap<String, serde_json::Value> {
     renderer_metadata(&capabilities(), None).unwrap()
+}
+
+fn counted_application(
+    state: TodoApp,
+    evaluations: Arc<AtomicUsize>,
+) -> sdui::Application<TodoApp> {
+    sdui::Application::new(BASIC_CATALOG_ID, state, move || {
+        evaluations.fetch_add(1, Ordering::SeqCst);
+        TodoApp::view()
+    })
+}
+
+fn counted_factory(
+    evaluations: Arc<AtomicUsize>,
+) -> impl Fn() -> (sdui::Application<TodoApp>, RendererMessageProcessor) + Send + Sync + 'static {
+    move || {
+        (
+            counted_application(TodoApp::default(), Arc::clone(&evaluations)),
+            processor(),
+        )
+    }
+}
+
+fn invalid_application() -> sdui::Application<TodoApp> {
+    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), || {
+        Button::new(
+            Text::new("Invalid"),
+            Event::new("invalid").on(|state: &String, _| state.clone()),
+        )
+    })
 }
 
 fn processor() -> RendererMessageProcessor {
@@ -121,7 +158,7 @@ fn action_message(source_component_id: String) -> RendererToAgentMessage {
         action: ActionEvent {
             name: "add_todo".into(),
             user_message: None,
-            surface_id: "main".into(),
+            surface_id: SURFACE_ID.into(),
             source_component_id,
             timestamp: "2026-01-01T00:00:00Z".into(),
             context: serde_json::Map::from_iter([("title".into(), "A2A task".into())]),
@@ -135,7 +172,8 @@ fn assert_next_id(task: &Task, expected: u64) {
         matches!(
             message,
             AgentToRendererMessage::UpdateDataModel(update)
-                if update.update_data_model.path.as_deref() == Some("/nextId")
+                if update.update_data_model.surface_id == SURFACE_ID
+                    && update.update_data_model.path.as_deref() == Some("/nextId")
                     && update.update_data_model.value.as_u64() == Some(expected)
         )
     }));
@@ -243,7 +281,9 @@ async fn try_execute_identity(
 
 #[tokio::test]
 async fn executor_rejects_missing_authenticated_principal() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, || (application(), processor()));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
+        (application(), processor())
+    });
     let failed = try_execute_identity(
         &executor,
         "task-unauthenticated",
@@ -259,21 +299,45 @@ async fn executor_rejects_missing_authenticated_principal() {
 
 #[tokio::test]
 async fn executor_supports_start_action_and_agent_function() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, || (application(), processor()));
+    let evaluations = Arc::new(AtomicUsize::new(0));
+    let executor = SduiExecutor::new(
+        BASIC_CATALOG_ID,
+        SURFACE_ID,
+        counted_factory(Arc::clone(&evaluations)),
+    );
     let initial = execute(&executor, "task-1", text_message()).await;
     let initial_messages = decode_task(&initial).messages;
     assert_eq!(initial_messages.len(), 1);
+    let AgentToRendererMessage::CreateSurface(surface) = &initial_messages[0] else {
+        panic!("expected initial createSurface")
+    };
+    assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
     let add_component_id = add_component_id(&initial_messages);
+
+    let mut wrong_surface = action_message(add_component_id.clone());
+    let RendererToAgentMessage::Action(action) = &mut wrong_surface else {
+        unreachable!()
+    };
+    action.action.surface_id = "other.surface".into();
+    let rejected = execute(&executor, "task-2", renderer_message(wrong_surface)).await;
+    assert_eq!(decode_task(&rejected).messages, Vec::new());
+
     let after_action = execute(
         &executor,
-        "task-2",
+        "task-3",
         renderer_message(action_message(add_component_id)),
     )
     .await;
     assert_next_id(&after_action, 2);
+    assert!(
+        decode_task(&after_action)
+            .messages
+            .iter()
+            .all(|message| { !matches!(message, AgentToRendererMessage::UpdateComponents(_)) })
+    );
 
     let call = CallAgentFunction::new(
-        "main",
+        SURFACE_ID,
         "call-1",
         FunctionCall::new("shared")
             .catalog_id(FUNCTION_CATALOG_ID)
@@ -282,7 +346,7 @@ async fn executor_supports_start_action_and_agent_function() {
     .unwrap();
     let after_call = execute(
         &executor,
-        "task-3",
+        "task-4",
         renderer_message(RendererToAgentMessage::CallAgentFunction(
             a2ui::CallAgentFunctionMessage {
                 version: ProtocolVersion::V1_0,
@@ -298,6 +362,48 @@ async fn executor_supports_start_action_and_agent_function() {
         AgentToRendererMessage::AgentFunctionResponse(response)
             if response.agent_function_response.function_call_id() == "call-1"
     ));
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn session_close_uses_mount_identity_without_reevaluating_the_template() {
+    let evaluations = Arc::new(AtomicUsize::new(0));
+    let factory: SessionFactory<TodoApp> = Arc::new(counted_factory(Arc::clone(&evaluations)));
+    let session = a2ui_a2a::Session::from_factory(&factory, SURFACE_ID).unwrap();
+    let messages = session.application.close();
+    assert!(matches!(
+        messages.as_slice(),
+        [AgentToRendererMessage::DeleteSurface(delete)]
+            if delete.delete_surface.surface_id == SURFACE_ID
+    ));
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn failed_session_mount_publishes_nothing_and_is_not_cached() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, {
+        let attempts = Arc::clone(&attempts);
+        move || {
+            let application = if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                invalid_application()
+            } else {
+                application()
+            };
+            (application, processor())
+        }
+    });
+
+    let failed = execute(&executor, "task-invalid", text_message()).await;
+    assert_eq!(failed.status.state, TaskState::Failed);
+    assert_eq!(decode_task(&failed).messages, Vec::new());
+
+    let mounted = execute(&executor, "task-valid", text_message()).await;
+    assert_eq!(mounted.status.state, TaskState::Completed);
+    assert_eq!(decode_task(&mounted).messages.len(), 1);
+    let cached = execute(&executor, "task-cached", text_message()).await;
+    assert_eq!(decode_task(&cached).messages, Vec::new());
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
 }
 
 #[derive(Clone, Default)]
@@ -311,9 +417,10 @@ impl SessionStore<TodoApp> for RecordingStore {
     async fn get_or_create(
         &self,
         key: &SessionKey,
+        surface_id: &str,
         factory: &SessionFactory<TodoApp>,
     ) -> Result<SessionHandle<TodoApp>, a2a::A2AError> {
-        self.inner.get_or_create(key, factory).await
+        self.inner.get_or_create(key, surface_id, factory).await
     }
 
     async fn save(
@@ -331,15 +438,21 @@ impl SessionStore<TodoApp> for RecordingStore {
 async fn custom_session_store_receives_saved_state() {
     let store = RecordingStore::default();
     let saves = Arc::clone(&store.saves);
-    let executor =
-        SduiExecutor::with_store(BASIC_CATALOG_ID, || (application(), processor()), store);
+    let executor = SduiExecutor::with_store(
+        BASIC_CATALOG_ID,
+        SURFACE_ID,
+        || (application(), processor()),
+        store,
+    );
     execute(&executor, "task-1", text_message()).await;
     assert_eq!(saves.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn sessions_are_independent_by_context_and_principal() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, || (application(), processor()));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
+        (application(), processor())
+    });
     let initial = execute(&executor, "task-1", text_message()).await;
     let add_component_id = add_component_id(&decode_task(&initial).messages);
     let add_component_id = add_component_id.as_str();
@@ -440,6 +553,7 @@ async fn sessions_are_independent_by_context_and_principal() {
 
 struct RestoringStore {
     timestamp: chrono::DateTime<chrono::Utc>,
+    evaluations: Arc<AtomicUsize>,
 }
 
 #[async_trait::async_trait]
@@ -447,18 +561,18 @@ impl SessionStore<TodoApp> for RestoringStore {
     async fn get_or_create(
         &self,
         _key: &SessionKey,
+        surface_id: &str,
         _factory: &SessionFactory<TodoApp>,
     ) -> Result<SessionHandle<TodoApp>, a2a::A2AError> {
-        let application = sdui::Application::new(
-            "main",
-            BASIC_CATALOG_ID,
+        let application = counted_application(
             TodoApp {
                 next_id: 7,
                 ..TodoApp::default()
             },
-            TodoApp::view,
+            Arc::clone(&self.evaluations),
         );
-        let session = a2ui_a2a::Session::restore(application, processor(), Some(self.timestamp))?;
+        let session =
+            a2ui_a2a::Session::restore(application, processor(), surface_id, Some(self.timestamp))?;
         Ok(Arc::new(Mutex::new(session)))
     }
 
@@ -473,13 +587,18 @@ impl SessionStore<TodoApp> for RestoringStore {
 
 #[tokio::test]
 async fn restored_sessions_start_from_state_without_replaying_rpc() {
+    let evaluations = Arc::new(AtomicUsize::new(0));
     let timestamp = chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
         .unwrap()
         .with_timezone(&chrono::Utc);
     let executor = SduiExecutor::with_store(
         BASIC_CATALOG_ID,
+        SURFACE_ID,
         || (application(), processor()),
-        RestoringStore { timestamp },
+        RestoringStore {
+            timestamp,
+            evaluations: Arc::clone(&evaluations),
+        },
     );
     let restored = execute(&executor, "task-restored", text_message()).await;
     let messages = decode_task(&restored).messages;
@@ -487,6 +606,8 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
     let AgentToRendererMessage::CreateSurface(surface) = &messages[0] else {
         panic!("expected one authoritative restored surface")
     };
+    assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
+    let source_component_id = add_component_id(&messages);
     assert_eq!(
         surface
             .create_surface
@@ -498,6 +619,25 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
         Some(&serde_json::Value::from(7))
     );
     assert!(restored.status.timestamp.unwrap() > timestamp);
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
+
+    let after_action = execute(
+        &executor,
+        "task-restored-action",
+        renderer_message(action_message(source_component_id.clone())),
+    )
+    .await;
+    let action_messages = decode_task(&after_action).messages;
+    assert_eq!(
+        action_messages
+            .iter()
+            .filter(|message| matches!(message, AgentToRendererMessage::CreateSurface(_)))
+            .count(),
+        1
+    );
+    assert_eq!(add_component_id(&action_messages), source_component_id);
+    assert_next_id(&after_action, 8);
+    assert_eq!(evaluations.load(Ordering::SeqCst), 2);
 }
 
 #[derive(Clone, Default)]
@@ -511,9 +651,10 @@ impl SessionStore<TodoApp> for FailingStore {
     async fn get_or_create(
         &self,
         key: &SessionKey,
+        surface_id: &str,
         factory: &SessionFactory<TodoApp>,
     ) -> Result<SessionHandle<TodoApp>, a2a::A2AError> {
-        self.inner.get_or_create(key, factory).await
+        self.inner.get_or_create(key, surface_id, factory).await
     }
 
     async fn save(
@@ -532,8 +673,13 @@ impl SessionStore<TodoApp> for FailingStore {
 async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
     let store = FailingStore::default();
     let fail_next = Arc::clone(&store.fail_next);
-    let executor =
-        SduiExecutor::with_store(BASIC_CATALOG_ID, || (application(), processor()), store);
+    let evaluations = Arc::new(AtomicUsize::new(0));
+    let executor = SduiExecutor::with_store(
+        BASIC_CATALOG_ID,
+        SURFACE_ID,
+        counted_factory(Arc::clone(&evaluations)),
+        store,
+    );
     let call = || {
         FunctionCall::new("shared")
             .catalog_id(FUNCTION_CATALOG_ID)
@@ -544,7 +690,6 @@ async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
     let _error = executor
         .queue_renderer_function(
             &SessionKey::new(Some("test"), None, CONTEXT_ID),
-            Some("main".into()),
             "renderer-call-save",
             call(),
             None,
@@ -554,7 +699,6 @@ async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
     let pending = executor
         .queue_renderer_function(
             &SessionKey::new(Some("test"), None, CONTEXT_ID),
-            Some("main".into()),
             "renderer-call-save",
             call(),
             None,
@@ -622,6 +766,7 @@ async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
     let recovered = execute(&executor, "task-5", text_message()).await;
     let recovered_messages = decode_task(&recovered).messages;
     assert_eq!(surface_next_id(&recovered_messages), 2);
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
 }
 
 #[derive(Clone, Default)]
@@ -637,13 +782,14 @@ impl SessionStore<TodoApp> for BlockingStore {
     async fn get_or_create(
         &self,
         key: &SessionKey,
+        surface_id: &str,
         factory: &SessionFactory<TodoApp>,
     ) -> Result<SessionHandle<TodoApp>, a2a::A2AError> {
         if self.block_next.swap(false, Ordering::SeqCst) {
             self.entered.notify_one();
             self.resume.notified().await;
         }
-        self.inner.get_or_create(key, factory).await
+        self.inner.get_or_create(key, surface_id, factory).await
     }
 
     async fn save(
@@ -660,8 +806,12 @@ async fn dropping_execution_wakes_later_cancellation() {
     let store = BlockingStore::default();
     let entered = Arc::clone(&store.entered);
     let block_next = Arc::clone(&store.block_next);
-    let executor =
-        SduiExecutor::with_store(BASIC_CATALOG_ID, || (application(), processor()), store);
+    let executor = SduiExecutor::with_store(
+        BASIC_CATALOG_ID,
+        SURFACE_ID,
+        || (application(), processor()),
+        store,
+    );
     execute(&executor, "task-1", text_message()).await;
     block_next.store(true, Ordering::SeqCst);
 
@@ -709,7 +859,9 @@ async fn dropping_execution_wakes_later_cancellation() {
 
 #[tokio::test]
 async fn dropping_events_retains_output_for_cancellation() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, || (application(), processor()));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
+        (application(), processor())
+    });
     let initial = execute(&executor, "task-1", text_message()).await;
     let add_component_id = add_component_id(&decode_task(&initial).messages);
     let (context, task) = execution_context(
@@ -757,13 +909,17 @@ async fn cancellation_before_session_acquisition_stops_function_work() {
     let entered = Arc::clone(&store.entered);
     let resume = Arc::clone(&store.resume);
     let block_next = Arc::clone(&store.block_next);
-    let executor =
-        SduiExecutor::with_store(BASIC_CATALOG_ID, || (application(), processor()), store);
+    let executor = SduiExecutor::with_store(
+        BASIC_CATALOG_ID,
+        SURFACE_ID,
+        || (application(), processor()),
+        store,
+    );
     execute(&executor, "task-1", text_message()).await;
     block_next.store(true, Ordering::SeqCst);
 
     let call = CallAgentFunction::new(
-        "main",
+        SURFACE_ID,
         "call-cancel-before-store",
         FunctionCall::new("shared")
             .catalog_id(FUNCTION_CATALOG_ID)

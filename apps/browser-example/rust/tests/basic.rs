@@ -5,7 +5,7 @@ use sdui::A2uiData;
 use sdui::{Element, EventExt, SurfaceExt};
 use sdui_browser_example::basic::v1::{self, Button, ButtonVariant, Column, Tabs, TabsTab, Text};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(A2uiData, Serialize)]
 struct Trip {
@@ -56,12 +56,12 @@ fn generated_components_render_nested_standard_a2ui_messages() {
                 "surfaceId": "booking",
                 "catalogId": v1::CATALOG_ID,
                 "components": [
-                    {"id": "root", "component": "Column", "children": ["root_0", "root_1"]},
-                    {"id": "root_0", "component": "Text", "text": {"@path": "/trip/name"}},
+                    {"id": "root", "component": "Column", "children": ["root_i0", "root_i1"]},
+                    {"id": "root_i0", "component": "Text", "text": {"@path": "/trip/name"}},
                     {
-                        "id": "root_1",
+                        "id": "root_i1",
                         "component": "Button",
-                        "child": "root_1_0",
+                        "child": "root_i1_k5_child",
                         "action": {
                             "event": {
                                 "name": "confirm_booking",
@@ -70,7 +70,7 @@ fn generated_components_render_nested_standard_a2ui_messages() {
                         },
                         "variant": "primary"
                     },
-                    {"id": "root_1_0", "component": "Text", "text": "Confirm booking"}
+                    {"id": "root_i1_k5_child", "component": "Text", "text": "Confirm booking"}
                 ],
                 "dataModel": {
                     "trip": {"name": "Berlin to San Francisco"},
@@ -226,9 +226,9 @@ fn generated_functions_work_as_component_inputs() {
                 "surfaceId": "functions",
                 "catalogId": v1::CATALOG_ID,
                 "components": [
-                    {"id": "root", "component": "Column", "children": ["root_0", "root_1"]},
+                    {"id": "root", "component": "Column", "children": ["root_i0", "root_i1"]},
                     {
-                        "id": "root_0",
+                        "id": "root_i0",
                         "component": "Text",
                         "text": {
                             "@call": "formatString",
@@ -237,9 +237,9 @@ fn generated_functions_work_as_component_inputs() {
                         }
                     },
                     {
-                        "id": "root_1",
+                        "id": "root_i1",
                         "component": "Button",
-                        "child": "root_1_0",
+                        "child": "root_i1_k5_child",
                         "action": {
                             "functionCall": {
                                 "@call": "openUrl",
@@ -248,7 +248,7 @@ fn generated_functions_work_as_component_inputs() {
                             }
                         }
                     },
-                    {"id": "root_1_0", "component": "Text", "text": "Open booking"}
+                    {"id": "root_i1_k5_child", "component": "Text", "text": "Open booking"}
                 ]
             }
         })

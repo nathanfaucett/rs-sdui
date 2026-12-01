@@ -20,6 +20,7 @@ pnpm add -D zod@4.6.7
 
 The browser root entry does not require Zod 4.
 
+
 ## Cascade layer and theme
 
 Import the compiled utilities once. Declare the `ui-sdk` cascade layer before Tailwind. The package includes the default shadcn neutral theme, semantic Tailwind tokens, light/dark colors, and the standard radius scale. It also maps those tokens to the UI SDK component variables:

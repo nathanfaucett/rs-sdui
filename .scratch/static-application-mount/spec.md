@@ -19,7 +19,7 @@ Mounting consumes the unmounted application, accepts the surface ID from the mou
 
 The mounted runtime contains only current state, fixed components, fixed binding metadata, extracted callbacks, and mount-owned surface identity. Actions execute callbacks and emit only `updateDataModel` messages. Snapshots reuse the fixed components and callbacks with current state. Neither actions nor snapshots invoke view template functions or walk the view tree again.
 
-Use deterministic, unique, period-separated component IDs based on child keys where an existing authoring relation supplies them and child indices otherwise. Keep the A2UI-required reserved `root` component ID inside the mount layer. In this specification, “surface ID” always means the mount-selected identity formerly called the application root ID. It does not mean the reserved A2UI component ID.
+Use deterministic, unique, UAX #31-compatible component IDs based on child keys where an existing authoring relation supplies them and child indices otherwise. Encode key segments unambiguously so every generated ID passes standard A2UI validation without an SDK patch. Keep the A2UI-required reserved `root` component ID inside the mount layer. In this specification, “surface ID” always means the mount-selected identity formerly called the application root ID. It does not mean the reserved A2UI component ID.
 
 Replace the existing API directly. Do not retain dynamic rendering, compatibility shims, legacy modules, migrations, feature flags, parallel API versions, or a second static mode.
 
@@ -36,7 +36,7 @@ Replace the existing API directly. Do not retain dynamic rendering, compatibilit
 9. As an application author, I want mount to supply the surface ID, so that my reusable application definition does not own deployment identity.
 10. As an application author, I want component IDs generated for me, so that I cannot create duplicate IDs or inconsistent child references.
 11. As an application author, I want deterministic component IDs, so that action source IDs remain stable for the same declared tree.
-12. As an application author, I want unique period-separated component IDs, so that nested identity is readable and does not depend on a fixed underscore format.
+12. As an application author, I want unique UAX #31-compatible component IDs, so that nested identity is readable and standard A2UI renderers accept it.
 13. As an application author, I want the same authoring model on native Rust and WASM, so that transport selection does not change interface semantics.
 14. As a runtime integrator, I want mount to invoke view functions exactly once, so that later actions cannot execute template construction code again.
 15. As a runtime integrator, I want a distinct mounted runtime, so that operations which require a mounted surface are unavailable before a successful mount.
@@ -76,10 +76,10 @@ Replace the existing API directly. Do not retain dynamic rendering, compatibilit
 - Do not evaluate view functions, regenerate component IDs, re-extract callbacks, rediscover bindings, validate a next view, or emit `UpdateComponents` after an action.
 - Build snapshots from fixed components and current data. Snapshotting does not invoke template code or change lifecycle state.
 - A close emits `deleteSurface`. A later mount is a separate one-shot mount operation with its own supplied surface ID and materialization.
-- Generate deterministic component IDs during mount. Use existing child keys when available and child indices otherwise, joined by periods. Do not add random UUID generation or a UUID dependency.
+- Generate deterministic component IDs during mount. Use existing child keys when available and child indices otherwise. Append `_i<index>` for indices and `_k<byte-length>_<key>` for keys. The length prefix prevents collisions when keys contain underscores, and every complete ID is UAX #31-compatible. Do not add random UUID generation or a UUID dependency.
 - Component IDs must be unique within their surface. The mount-selected surface ID supplies the outer identity scope. Do not require global component ID uniqueness across independent surfaces.
-- Keep the reserved A2UI v1.0 component ID `root` as a mount implementation detail because the standard Surface container requires it. Application authors neither select nor see it as surface identity. Generate descendant IDs with the period-separated key/index scheme.
-- Validate generated component IDs as A2UI string IDs and validate all generated references. Do not apply identifier rules that forbid the selected period separators. Keep catalog component-name validation separate from component ID validation.
+- Keep the reserved A2UI v1.0 component ID `root` as a mount implementation detail because the standard Surface container requires it. Application authors neither select nor see it as surface identity. Generate descendant IDs with the UAX #31-compatible key/index scheme.
+- Validate generated component IDs as UAX #31 identifiers and validate all generated references. Keep catalog component-name validation separate from component ID validation. Standard official SDKs must accept the generated IDs without local patches.
 - Do not let the high-level authoring API supply component IDs. The low-level A2UI wire API remains available for protocol code and is not an application-template escape hatch.
 - Assign one stable component ID to a disconnected list template. Data rows do not cause backend generation of new component IDs.
 - Remove structural component diffing and dynamic conditional-component support from the application runtime. Replace conditional structure with static components and data-bound visibility, and replace dynamic lists with data-bound templates.
@@ -96,7 +96,7 @@ Replace the existing API directly. Do not retain dynamic rendering, compatibilit
 - Use the public application authoring and mounted-runtime API as the primary test seam. Observe initial messages, action updates, snapshots, state, close messages, and public errors. Do not test private flattening, binding collection, or diff helpers directly.
 - Follow the existing application integration-test prior art: construct an application, mount it, serialize standard A2UI messages, discover action source IDs from those messages, dispatch standard actions, and inspect the results.
 - Verify that the unmounted application accepts no surface ID and that mount emits `createSurface` with the exact caller-supplied surface ID.
-- Verify that a small nested tree produces unique period-separated component IDs and that every child, template, and action source reference resolves to an emitted component. Include one exact wire-shape assertion without tying every test to the full ID layout.
+- Verify that a small nested tree produces unique UAX #31-compatible component IDs and that every child, template, and action source reference resolves to an emitted component. Include keys containing underscores to prove that the encoding cannot collide. Include one exact wire-shape assertion without tying every test to the full ID layout.
 - Verify that the reserved A2UI entry component remains protocol-compliant while authored descendants use the generated ID scheme.
 - Verify that repeated mounts of the same template produce the same component IDs and action source IDs. Do not use random IDs in tests or production mount generation.
 - Use a test-only invocation counter around a supplied view function to prove that mount calls it once and that actions, failed actions, snapshots, and state inspection do not call it again.

@@ -77,7 +77,7 @@ function connect() {
   const selectedBackend = backend;
   const transport =
     selectedBackend === "websocket" ? websocketTransport(sessionId) : workerTransport(sessionId);
-  const mounted = mountSvelteA2ui(target, "main", transport);
+  const mounted = mountSvelteA2ui(target, transport);
   connection = mounted.connection;
   disposeRenderer = mounted.dispose;
   connectedBackend = selectedBackend;

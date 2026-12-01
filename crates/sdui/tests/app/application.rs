@@ -1,4 +1,4 @@
-use std::iter::once;
+use std::{collections::BTreeMap, io};
 
 use a2ui::{
     ActionEvent, ActionMessage, AgentToRendererMessage, DataBinding, Event, ProtocolVersion,
@@ -7,10 +7,14 @@ use futures::{
     executor::block_on,
     io::{AsyncReadExt, Cursor},
 };
-use sdui::A2uiData;
-use sdui::{Application, ApplicationError};
-use sdui::{Effect, Element, EventExt, Template};
-use serde::Serialize;
+use sdui::{
+    A2uiData, Application, ApplicationError, Effect, Element, EventExt, MountedApplication,
+    Template,
+};
+use serde::{
+    Serialize, Serializer,
+    ser::{Error as _, SerializeStruct},
+};
 use serde_json::{Map, json};
 
 use crate::support::{CATALOG_ID, button, column, text};
@@ -25,7 +29,7 @@ fn counter_label() -> impl Into<Element> + 'static {
     text(Counter::paths().count())
 }
 
-fn counter_view(_state: &Counter) -> Element {
+fn counter_view() -> Element {
     column((
         counter_label(),
         button(
@@ -42,49 +46,12 @@ fn counter_view(_state: &Counter) -> Element {
 }
 
 fn counter() -> Application<Counter> {
-    Application::new("main", CATALOG_ID, Counter::default(), counter_view)
+    Application::new(CATALOG_ID, Counter::default(), counter_view)
 }
 
-#[test]
-fn complete_tree_serializes_as_standard_a2ui_json() {
-    let messages = counter().start().unwrap();
-    assert_eq!(
-        serde_json::to_value(messages).unwrap(),
-        json!([{
-            "version": "1.0",
-            "createSurface": {
-                "surfaceId": "main",
-                "catalogId": CATALOG_ID,
-                "components": [
-                    {
-                        "id": "root",
-                        "component": "Column",
-                        "children": ["root_0", "root_1", "root_2"]
-                    },
-                    {
-                        "id": "root_0",
-                        "component": "Text",
-                        "text": {"@path": "/count"}
-                    },
-                    {
-                        "id": "root_1",
-                        "component": "Button",
-                        "child": "root_1_0",
-                        "action": {"event": {"name": "increment"}}
-                    },
-                    {"id": "root_1_0", "component": "Text", "text": "Increment"},
-                    {
-                        "id": "root_2",
-                        "component": "Button",
-                        "child": "root_2_0",
-                        "action": {"event": {"name": "noop"}}
-                    },
-                    {"id": "root_2_0", "component": "Text", "text": "Noop"}
-                ],
-                "dataModel": {"count": 0}
-            }
-        }])
-    );
+fn mounted_counter() -> MountedApplication<Counter> {
+    let (app, _) = counter().mount("main").unwrap();
+    app
 }
 
 #[derive(A2uiData, Clone, Debug, Default, Serialize)]
@@ -107,7 +74,7 @@ fn template_children_emit_standard_references_and_keep_handlers() {
                 label: "First".to_owned(),
             }],
         };
-        let mut app = Application::new("main", CATALOG_ID, initial, |_| {
+        let (mut app, messages) = Application::new(CATALOG_ID, initial, || {
             column(Template::new(
                 ListState::paths().items(),
                 button(
@@ -119,21 +86,23 @@ fn template_children_emit_standard_references_and_keep_handlers() {
                         }),
                 ),
             ))
-        });
+        })
+        .mount("main")
+        .unwrap();
 
-        let start = serde_json::to_value(app.start().unwrap()).unwrap();
+        let initial = serde_json::to_value(messages).unwrap();
         assert_eq!(
-            start[0]["createSurface"]["components"],
+            initial[0]["createSurface"]["components"],
             json!([
                 {
                     "id": "root",
                     "component": "Column",
-                    "children": {"componentId": "root_0", "path": "/items"}
+                    "children": {"componentId": "root_i0", "path": "/items"}
                 },
                 {
-                    "id": "root_0",
+                    "id": "root_i0",
                     "component": "Button",
-                    "child": "root_0_0",
+                    "child": "root_i0_k5_child",
                     "action": {
                         "event": {
                             "name": "clear",
@@ -142,35 +111,27 @@ fn template_children_emit_standard_references_and_keep_handlers() {
                     }
                 },
                 {
-                    "id": "root_0_0",
+                    "id": "root_i0_k5_child",
                     "component": "Text",
                     "text": {"@path": "label"}
                 }
             ])
         );
 
-        app.handle(action("root_0", "clear", "main")).await.unwrap();
+        let updates = app
+            .handle(action("root_i0", "clear", "main"))
+            .await
+            .unwrap();
+        assert_eq!(updates, Vec::new());
     });
-}
-
-#[test]
-fn snapshot_at_start_equals_start_message() {
-    let mut app = counter();
-    let start = app.start().unwrap().into_iter().next().unwrap();
-    assert_eq!(app.snapshot(), Ok(start));
 }
 
 #[test]
 fn components_render_state_and_actions() {
     block_on(async {
-        let mut app = counter();
-        assert!(matches!(
-            app.start().as_deref(),
-            Ok([AgentToRendererMessage::CreateSurface(_)])
-        ));
-
+        let mut app = mounted_counter();
         let updates = app
-            .handle(action("root_1", "increment", "main"))
+            .handle(action("root_i1", "increment", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 1);
@@ -187,7 +148,7 @@ fn components_render_state_and_actions() {
             .unwrap_err();
         assert_eq!(app.state().count, 1);
         assert_eq!(
-            app.handle(action("root_1", "increment", "other"))
+            app.handle(action("root_i1", "increment", "other"))
                 .await
                 .unwrap_err(),
             ApplicationError::UnexpectedSurface {
@@ -197,7 +158,7 @@ fn components_render_state_and_actions() {
         );
 
         // A no-op still repairs input changes made only inside the renderer.
-        let updates = app.handle(action("root_2", "noop", "main")).await.unwrap();
+        let updates = app.handle(action("root_i2", "noop", "main")).await.unwrap();
         assert_eq!(updates.len(), 1);
         assert!(matches!(
             &updates[0],
@@ -211,7 +172,7 @@ fn components_render_state_and_actions() {
 #[test]
 fn event_names_are_scoped_by_surface_and_source_component() {
     block_on(async {
-        let mut app = Application::new("main", CATALOG_ID, Counter::default(), |_| {
+        let (mut app, messages) = Application::new(CATALOG_ID, Counter::default(), || {
             column((
                 button(
                     text("First"),
@@ -222,11 +183,13 @@ fn event_names_are_scoped_by_surface_and_source_component() {
                     Event::new("select").on(|_: &Counter, _| Counter { count: 2 }),
                 ),
             ))
-        });
-        let initial = serde_json::to_value(app.start().unwrap()).unwrap();
+        })
+        .mount("main")
+        .unwrap();
+        let initial = serde_json::to_value(messages).unwrap();
         assert_eq!(
             initial[0]["createSurface"]["components"][0]["children"],
-            json!(["root_0", "root_1"])
+            json!(["root_i0", "root_i1"])
         );
         assert_eq!(
             initial[0]["createSurface"]["components"][1]["action"],
@@ -237,11 +200,11 @@ fn event_names_are_scoped_by_surface_and_source_component() {
             json!({"event": {"name": "select"}})
         );
 
-        app.handle(action("root_0", "select", "main"))
+        app.handle(action("root_i0", "select", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 1);
-        app.handle(action("root_1", "select", "main"))
+        app.handle(action("root_i1", "select", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 2);
@@ -252,25 +215,28 @@ fn event_names_are_scoped_by_surface_and_source_component() {
     });
 }
 
-#[derive(Clone, Serialize)]
+#[derive(A2uiData, Serialize)]
 struct Detail {
-    show_detail: bool,
+    detail_hidden: bool,
 }
 
 fn detail() -> Application<Detail> {
     Application::new(
-        "main",
         CATALOG_ID,
-        Detail { show_detail: true },
-        |state: &Detail| {
-            let children = once(text("1"))
-                .chain(state.show_detail.then(|| text("Detail")))
-                .collect::<Vec<_>>();
+        Detail {
+            detail_hidden: false,
+        },
+        || {
             column((
-                column(children),
+                text("Detail").property(
+                    "@accessibility",
+                    json!({"hidden": Detail::paths().detail_hidden()}),
+                ),
                 button(
                     text("Hide detail"),
-                    Event::new("hide").on(|_: &Detail, _| Detail { show_detail: false }),
+                    Event::new("hide").on(|_: &Detail, _| Detail {
+                        detail_hidden: true,
+                    }),
                 ),
             ))
         },
@@ -278,119 +244,198 @@ fn detail() -> Application<Detail> {
 }
 
 #[test]
-fn snapshot_after_an_action_contains_current_state_and_components() {
+fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
     block_on(async {
-        let mut app = detail();
-        app.start().unwrap();
-        app.handle(action("root_1", "hide", "main")).await.unwrap();
-
-        let AgentToRendererMessage::CreateSurface(message) = app.snapshot().unwrap() else {
-            panic!("snapshot must contain createSurface");
-        };
-        let surface = message.create_surface;
-        assert_eq!(
-            serde_json::to_value(surface.data_model).unwrap(),
-            json!({"show_detail": false})
-        );
-        let components = serde_json::to_value(surface.components).unwrap();
-        let components = components.as_array().unwrap();
-        assert_eq!(components.len(), 5);
-        assert!(components.iter().any(|component| {
-            component["id"] == "root_0" && component["children"] == json!(["root_0_0"])
-        }));
-        assert!(
-            !components
-                .iter()
-                .any(|component| component["text"] == "Detail")
-        );
-    });
-}
-
-#[test]
-fn conditional_children_do_not_recreate_the_surface() {
-    block_on(async {
-        let mut app = detail();
-        app.start().unwrap();
-
-        let updates = app.handle(action("root_1", "hide", "main")).await.unwrap();
+        let (mut app, messages) = detail().mount("main").unwrap();
+        let initial = serde_json::to_value(&messages[0]).unwrap();
+        let updates = app.handle(action("root_i1", "hide", "main")).await.unwrap();
+        assert_eq!(updates.len(), 1);
         assert!(matches!(
-            &updates[1],
-            AgentToRendererMessage::UpdateComponents(message)
-                if message.update_components.components.len() == 1
-                    && message.update_components.components[0].id() == Some("root_0")
+            &updates[0],
+            AgentToRendererMessage::UpdateDataModel(message)
+                if message.update_data_model.path.as_deref() == Some("/detail_hidden")
         ));
-        assert!(
-            !updates
-                .iter()
-                .any(|message| matches!(message, AgentToRendererMessage::DeleteSurface(_)))
+
+        let snapshot = serde_json::to_value(app.snapshot()).unwrap();
+        assert_eq!(
+            snapshot["createSurface"]["components"],
+            initial["createSurface"]["components"]
+        );
+        assert_eq!(
+            snapshot["createSurface"]["dataModel"],
+            json!({"detail_hidden": true})
         );
     });
 }
 
 #[test]
-fn async_effects_apply_io_results_to_state() {
+fn async_effects_apply_io_results_and_failed_effects_roll_back() {
     block_on(async {
         let input = Cursor::new(b"42".to_vec());
-        let mut app = Application::new(
-            "main",
-            CATALOG_ID,
-            Counter::default(),
-            move |_state: &Counter| {
-                let input = input.clone();
-                column((
-                    counter_label(),
-                    button(
-                        text("Load"),
-                        Event::new("load").on_effect(move |_, _| {
-                            let mut input = input.clone();
-                            Effect::new(async move {
-                                let mut value = String::new();
-                                input.read_to_string(&mut value).await?;
-                                let count = value.parse()?;
-                                Ok(Counter { count })
-                            })
-                        }),
-                    ),
-                ))
-            },
-        );
-        app.start().unwrap();
+        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), move || {
+            let input = input.clone();
+            column((
+                counter_label(),
+                button(
+                    text("Load"),
+                    Event::new("load").on_effect(move |_, _| {
+                        let mut input = input.clone();
+                        Effect::new(async move {
+                            let mut value = String::new();
+                            input.read_to_string(&mut value).await?;
+                            let count = value.parse()?;
+                            Ok(Counter { count })
+                        })
+                    }),
+                ),
+                button(
+                    text("Fail"),
+                    Event::new("fail").on_effect(|_, _| {
+                        Effect::<Counter>::new(async {
+                            Err(io::Error::other("injected effect failure").into())
+                        })
+                    }),
+                ),
+            ))
+        })
+        .mount("main")
+        .unwrap();
 
-        assert_send(app.handle(action("root_1", "load", "main")))
+        assert_send(app.handle(action("root_i1", "load", "main")))
             .await
             .unwrap();
         assert_eq!(app.state().count, 42);
+        let components = serde_json::to_value(app.snapshot()).unwrap();
+        app.handle(action("root_i2", "fail", "main"))
+            .await
+            .unwrap_err();
+        assert_eq!(app.state().count, 42);
+        assert_eq!(
+            serde_json::to_value(app.snapshot()).unwrap()["createSurface"]["components"],
+            components["createSurface"]["components"]
+        );
+    });
+}
+
+#[derive(Debug)]
+struct FallibleState {
+    value: i32,
+    fail_serialization: bool,
+}
+
+impl Serialize for FallibleState {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.fail_serialization {
+            return Err(S::Error::custom("injected serialization failure"));
+        }
+        let mut state = serializer.serialize_struct("FallibleState", 1)?;
+        state.serialize_field("value", &self.value)?;
+        state.end()
+    }
+}
+
+#[test]
+fn action_and_next_state_failures_preserve_fixed_runtime_behavior() {
+    block_on(async {
+        let initial = FallibleState {
+            value: 0,
+            fail_serialization: false,
+        };
+        let (mut app, _) = Application::new(CATALOG_ID, initial, || {
+            column((
+                button(
+                    text("Action failure"),
+                    Event::new("action_failure").on(
+                        |_: &FallibleState, _| -> Result<FallibleState, sdui::BoxError> {
+                            Err("injected action failure".into())
+                        },
+                    ),
+                ),
+                button(
+                    text("Serialization failure"),
+                    Event::new("serialization_failure").on(|_: &FallibleState, _| FallibleState {
+                        value: 99,
+                        fail_serialization: true,
+                    }),
+                ),
+                button(
+                    text("Increment"),
+                    Event::new("increment").on(|state: &FallibleState, _| FallibleState {
+                        value: state.value + 1,
+                        fail_serialization: false,
+                    }),
+                ),
+            ))
+        })
+        .mount("main")
+        .unwrap();
+        let initial = serde_json::to_value(app.snapshot()).unwrap();
+
+        app.handle(action("root_i0", "action_failure", "main"))
+            .await
+            .unwrap_err();
+        assert_eq!(app.state().value, 0);
+        app.handle(action("root_i1", "serialization_failure", "main"))
+            .await
+            .unwrap_err();
+        assert_eq!(app.state().value, 0);
+        assert!(!app.state().fail_serialization);
+        assert_eq!(serde_json::to_value(app.snapshot()).unwrap(), initial);
+
+        app.handle(action("root_i2", "increment", "main"))
+            .await
+            .unwrap();
+        assert_eq!(app.state().value, 1);
     });
 }
 
 #[test]
-fn snapshot_after_close_returns_not_started() {
-    let mut app = counter();
-    app.start().unwrap();
-    app.close().unwrap();
-    assert_eq!(app.snapshot().unwrap_err(), ApplicationError::NotStarted);
+fn key_removal_replaces_the_smallest_parent_object() {
+    block_on(async {
+        let initial = MapState {
+            profile: BTreeMap::from([("age".to_owned(), 1), ("name".to_owned(), 2)]),
+        };
+        let (mut app, _) = Application::new(CATALOG_ID, initial, || {
+            button(
+                text("Remove age"),
+                Event::new("remove").on(|state: &MapState, _| {
+                    let mut profile = state.profile.clone();
+                    profile.remove("age");
+                    MapState { profile }
+                }),
+            )
+        })
+        .mount("main")
+        .unwrap();
+        let updates = app.handle(action("root", "remove", "main")).await.unwrap();
+        assert_eq!(updates.len(), 1);
+        assert!(matches!(
+            &updates[0],
+            AgentToRendererMessage::UpdateDataModel(message)
+                if message.update_data_model.path.as_deref() == Some("/profile")
+                    && message.update_data_model.value == json!({"name": 2})
+        ));
+    });
+}
+
+#[derive(Serialize)]
+struct MapState {
+    profile: BTreeMap<String, i32>,
 }
 
 #[test]
-fn close_allows_a_clean_restart() {
+fn unchanged_unbound_state_emits_no_messages() {
     block_on(async {
-        let mut app = counter();
-        app.start().unwrap();
-        app.handle(action("root_1", "increment", "main"))
-            .await
-            .unwrap();
-        assert!(matches!(
-            app.close().as_deref(),
-            Ok([AgentToRendererMessage::DeleteSurface(_)])
-        ));
-        assert_eq!(
-            app.handle(action("root_2", "noop", "main"))
-                .await
-                .unwrap_err(),
-            ApplicationError::NotStarted
-        );
-        app.start().unwrap();
-        assert_eq!(app.start().unwrap_err(), ApplicationError::AlreadyStarted);
+        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), || {
+            button(
+                text("Noop"),
+                Event::new("noop").on(|state: &Counter, _| Counter { count: state.count }),
+            )
+        })
+        .mount("main")
+        .unwrap();
+        let updates = app.handle(action("root", "noop", "main")).await.unwrap();
+        assert_eq!(updates, Vec::new());
     });
 }
 

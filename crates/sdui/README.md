@@ -2,13 +2,17 @@
 
 This guide covers the detailed `sdui` application contracts. See the [workspace quick start](../../README.md#application-quick-start) for a complete counter example and catalog generation setup.
 
-## State and views
+## State and view templates
 
 Derive `A2uiData` on state, nested structs, and scalar enums. Structs provide `Type::paths()`; enums act as scalar fields. Generated bindings follow Serde names, and removed Rust fields fail at compile time. Collection fields use `.index(index)`. The derive follows Serde `rename`, `rename_all`, `flatten`, `skip`, and `skip_serializing`. It currently accepts named, non-generic structs and enums. Use typed paths for application state; reserve `DataBinding::new` for relative list-template bindings and wire-level protocol code.
 
-The view is a pure description. The runtime generates all component IDs, flattens the tree into the standard A2UI list, creates the surface, and serializes state as its root data model. State must implement `Serialize` and produce a JSON object. Use `#[serde(skip)]` for clients or other non-data fields.
+An unmounted `Application` owns initial state, a catalog, and a state-independent view template. The template receives no current state, surface ID, or component ID. State must implement `Serialize` and produce a JSON object. Use `#[serde(skip)]` for clients or other non-data fields.
 
-Component functions can return a concrete generated type, `impl Into<Element>`, or `Element` when branches need type erasure. Tuples hold heterogeneous children. Arrays and `Vec` hold homogeneous children. `Children` can also collect an iterator of generated or erased views. No component macro is required.
+The mount caller owns surface identity and passes it to `Application::mount(surface_id)`. Mount consumes the definition and evaluates the template once. It generates deterministic, unique, UAX #31-compatible component IDs from unambiguous child keys where available and child indices otherwise, extracts and validates fixed callbacks, discovers bindings, validates the complete surface, and returns a `MountedApplication` with its initial `createSurface` message. The reserved A2UI `root` component ID is a mount implementation detail, not application-selected surface identity. Later actions and snapshots reuse the fixed components and callbacks without evaluating the template again.
+
+Static component definitions do not make the rendered interface static. Typed bindings and standard expressions and functions support changing text and values, validation, formatting, and visibility. `Template` supports data-bound list membership. These features change renderer-evaluated data, not the mounted component tree.
+
+Component functions can return a concrete generated type, `impl Into<Element>`, or `Element` when composition needs type erasure. Tuples hold heterogeneous children. Arrays and `Vec` hold homogeneous children. `Children` can also collect an iterator of generated or erased views. No component macro is required.
 
 Use `Template` for a data-bound child list. It accepts a typed collection path and one template element. SDUI generates the disconnected template ID, emits the standard `{componentId, path}` child list, and retains template event handlers. Use relative `DataBinding::new` paths inside the template:
 
@@ -30,14 +34,14 @@ Handlers are scoped by the standard `surfaceId`, `sourceComponentId`, and event 
 
 Use `.on_effect(...)` to declare an event that performs I/O and returns the next state. The workspace does not provide an HTTP client or a `Client` type; those belong to the application. Capture an application-owned client or its `Arc` in the effect callback.
 
-The callback and future are Rust-only. A2UI JSON contains the standard event, not the I/O operation. `handle()` awaits the effect, validates the next state and view, then commits both. Native effects are `Send`; WASM effects are local. `handle()` does not spawn work or select an executor. Choose Tokio, another executor, a local WASM task, or direct `.await` in the application.
+The callback and future are Rust-only. A2UI JSON contains the standard event, not the I/O operation. Mount fixes the callback registry. `handle()` awaits the selected callback, validates and serializes the next state, then commits it without evaluating the template or changing components. Native effects are `Send`; WASM effects are local. `handle()` does not spawn work or select an executor. Choose Tokio, another executor, a local WASM task, or direct `.await` in the application.
 
 ## Complete JSON tree
 
-Serialize `start()` to inspect the entire UI:
+Serialize the messages returned by `mount()` to inspect the entire UI:
 
 ```rust
-let complete_a2ui_json = serde_json::to_string_pretty(&app.start()?)?;
+let complete_a2ui_json = serde_json::to_string_pretty(&initial_messages)?;
 ```
 
 A2UI represents the tree as a flat component list with generated ID references. For the [counter example](../../README.md#application-quick-start), the initial message is:
@@ -53,20 +57,20 @@ A2UI represents the tree as a flat component list with generated ID references. 
         {
           "id": "root",
           "component": "Column",
-          "children": ["root_0", "root_1"]
+          "children": ["root_i0", "root_i1"]
         },
         {
-          "id": "root_0",
+          "id": "root_i0",
           "component": "Text",
           "text": { "@path": "/value" }
         },
         {
-          "id": "root_1",
+          "id": "root_i1",
           "component": "Button",
-          "child": "root_1_0",
+          "child": "root_i1_k5_child",
           "action": { "event": { "name": "increment" } }
         },
-        { "id": "root_1_0", "component": "Text", "text": "Increment" }
+        { "id": "root_i1_k5_child", "component": "Text", "text": "Increment" }
       ],
       "dataModel": { "value": 0 }
     }
@@ -78,21 +82,22 @@ The complete visual tree and state are JSON. Rust transitions and I/O callbacks 
 
 ## Emission and state rules
 
-- `start()` validates the declarative view and emits one complete `createSurface`. Serialize it directly to a file, stream, or transport.
-- `snapshot()` clones the current surface into one complete `createSurface` for a newly connected renderer. It does not rerun the view or change lifecycle state.
-- `handle()` runs a named action. An action error, state-serialization error, or invalid next view rolls back Rust state. External side effects cannot roll back.
-- Changed state emits path-scoped `updateDataModel` messages. Arrays and scalar values update at their exact paths.
+- `Application::mount(surface_id)` validates the complete template and emits one `createSurface` with the exact caller-supplied surface ID. Serialize the returned messages directly to a file, stream, or transport.
+- `snapshot()` clones fixed components and current data into one complete `createSurface` for a newly connected renderer. It does not evaluate the template or change lifecycle state.
+- `handle()` runs the fixed callback matching the standard action source ID and event name. Action, effect, and state-serialization errors roll back Rust state without changing components or callbacks. External side effects cannot roll back.
+- Changed state emits only path-scoped `updateDataModel` messages. Arrays and scalar values update at their exact paths.
 - Removing an object key replaces the smallest parent object because A2UI has no key-deletion message. Other changes do not send the root model.
 - Bound paths are refreshed after each completed action. A2UI inputs can change renderer-local data without notifying Rust, so these small updates restore application-owned values.
 - Unchanged, unbound state emits no data-model messages.
-- Only added or changed component definitions are sent in `updateComponents`.
-- Removed component definitions are left unreachable in the renderer map. A2UI has no component-deletion message. This avoids unnecessary surface resets and focus loss.
+- Application actions never emit `updateComponents`, including list-membership and visibility changes. Snapshots retain byte-equivalent component definitions.
 - `handle()` accepts standard `action` envelopes and rejects actions for another surface.
-- `close()` emits `deleteSurface`. A later `start()` is valid.
+- `close()` consumes the mounted runtime and emits `deleteSurface` for the mount-selected ID. Mount a fresh `Application` to materialize another surface.
 
-One `Application` owns one fixed surface ID and catalog. Use separate instances with unique surface IDs for multiple surfaces. Capture clients and other external resources in action/effect callbacks instead of storing them in cloned UI state.
+The unmounted `Application` owns no surface ID. Each `MountedApplication` owns the surface ID supplied by its mount caller and one catalog. Use separate mounted instances with unique surface IDs for multiple surfaces. Renderers and transport adapters consume that identity from standard messages; they do not rewrite or independently generate it. Capture clients and other external resources in action/effect callbacks instead of storing them in cloned UI state.
 
-`Application::handle` intentionally accepts only standard `action` envelopes. Enable the `function` feature and use `sdui::function::RendererMessageProcessor` for function RPC. Its `Dispatch::Unhandled` variant returns ordinary actions and errors to the application or agent loop. `Application` does not evaluate expressions.
+`MountedApplication::handle` intentionally accepts only standard `action` envelopes. Enable the `function` feature and use `sdui::function::RendererMessageProcessor` for function RPC. Its `Dispatch::Unhandled` variant returns ordinary actions and errors to the application or agent loop. The application runtime does not evaluate expressions.
+
+The low-level `a2ui` crate and standard processors and transports retain full `UpdateComponents` support for protocol code. That wire capability is distinct from high-level static application authoring: `MountedApplication` never emits component updates after mount.
 
 ## Catalog functions
 
@@ -169,4 +174,4 @@ let message = basic::surface("main").root(Column::new((
 let standard_a2ui_json = serde_json::to_value(message.into_message())?;
 ```
 
-The result is a standard `createSurface` message with `version: "1.0"`.
+The result is a standard `createSurface` message with `version: "1.0"`. This low-level API can also construct standard `UpdateComponents` messages for protocol producers. It is separate from the high-level static `Application` template lifecycle.

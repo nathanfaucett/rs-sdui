@@ -1,10 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use a2ui::{Component, CreateSurface};
+use a2ui::CreateSurface;
 
 use crate::ApplicationError;
 
-pub fn validate(view: &CreateSurface) -> Result<(), ApplicationError> {
+pub fn validate(
+    view: &CreateSurface,
+    references: &[(String, String)],
+) -> Result<(), ApplicationError> {
     let components = view.components.as_deref().unwrap_or_default();
     let mut ids = BTreeSet::new();
 
@@ -18,7 +21,7 @@ pub fn validate(view: &CreateSurface) -> Result<(), ApplicationError> {
 
         if !is_identifier(id) {
             return Err(ApplicationError::InvalidView(format!(
-                "component id {id:?} does not follow UAX #31"
+                "component id {id:?} is not a valid UAX #31 identifier"
             )));
         }
         if !is_identifier(name) || name == "Surface" {
@@ -52,30 +55,14 @@ pub fn validate(view: &CreateSurface) -> Result<(), ApplicationError> {
             "the view needs exactly one component with id \"root\"".to_owned(),
         ));
     }
+    for (source, target) in references {
+        if !ids.contains(source.as_str()) || !ids.contains(target.as_str()) {
+            return Err(ApplicationError::InvalidView(format!(
+                "component reference {source:?} -> {target:?} does not resolve"
+            )));
+        }
+    }
     Ok(())
-}
-
-pub fn changed_components(previous: &CreateSurface, next: &CreateSurface) -> Vec<Component> {
-    let previous = previous
-        .components
-        .as_deref()
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|component| component.id().map(|id| (id, component)))
-        .collect::<BTreeMap<_, _>>();
-
-    next.components
-        .as_deref()
-        .unwrap_or_default()
-        .iter()
-        .filter(|component| {
-            component
-                .id()
-                .and_then(|id| previous.get(id))
-                .is_none_or(|previous| *previous != *component)
-        })
-        .cloned()
-        .collect()
 }
 
 fn is_identifier(value: &str) -> bool {

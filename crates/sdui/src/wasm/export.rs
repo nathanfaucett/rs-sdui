@@ -10,8 +10,8 @@ macro_rules! export_application {
         }
 
         #[::wasm_bindgen::prelude::wasm_bindgen]
-        pub fn initial_messages() -> Result<String, ::wasm_bindgen::JsValue> {
-            APPLICATION.with($crate::WasmApplication::initial_messages)
+        pub fn initial_messages(surface_id: &str) -> Result<String, ::wasm_bindgen::JsValue> {
+            APPLICATION.with(|application| application.initial_messages(surface_id))
         }
 
         #[::wasm_bindgen::prelude::wasm_bindgen]

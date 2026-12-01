@@ -13,7 +13,7 @@ struct Counter {
     count: i32,
 }
 
-fn view(_state: &Counter) -> Element {
+fn view() -> Element {
     column((
         text(Counter::paths().count()),
         button(
@@ -36,7 +36,7 @@ fn function_processor_forwards_actions_to_the_application() {
             "action": {
                 "name": "increment",
                 "surfaceId": "main",
-                "sourceComponentId": "root_1",
+                "sourceComponentId": "root_i1",
                 "timestamp": "2026-11-23T00:00:00Z",
                 "context": {}
             }
@@ -49,8 +49,9 @@ fn function_processor_forwards_actions_to_the_application() {
             panic!("an ordinary action must remain unhandled by function RPC");
         };
 
-        let mut app = Application::new("main", CATALOG_ID, Counter::default(), view);
-        app.start().expect("the application must start");
+        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), view)
+            .mount("main")
+            .expect("the application must mount");
         let updates = app.handle(action).await.expect("the action must succeed");
         assert_eq!(app.state().count, 1);
         assert_eq!(updates.len(), 1);

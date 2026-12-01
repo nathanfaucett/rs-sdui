@@ -11,7 +11,10 @@ mod view;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-pub use app::{application::Application, error::ApplicationError};
+pub use app::{
+    application::{Application, MountedApplication},
+    error::ApplicationError,
+};
 pub use sdui_derive::A2uiData;
 pub use state::{A2uiData, CollectionPath, StatePath};
 pub use view::{

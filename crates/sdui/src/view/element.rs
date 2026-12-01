@@ -25,6 +25,7 @@ pub struct Element {
 pub struct ElementParts {
     pub(crate) components: Vec<Component>,
     pub(crate) handlers: Vec<(String, EventHandler)>,
+    pub(crate) references: Vec<(String, String)>,
 }
 
 #[derive(Debug)]
@@ -137,6 +138,7 @@ impl Element {
         let mut parts = ElementParts {
             components: Vec::new(),
             handlers: Vec::new(),
+            references: Vec::new(),
         };
         flatten(self, "root", &mut parts);
         parts
@@ -253,27 +255,34 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
     component = component.property("id", path);
 
     let mut descendants = Vec::new();
+    let mut child_index = 0;
     for relation in relations {
         match relation {
             Relation::Child(property, child) => {
-                let index = descendants.len();
-                let child_path = format!("{path}_{index}");
+                // Byte-length prefixes keep paths with underscores unambiguous.
+                let child_path = format!("{path}_k{}_{property}", property.len());
                 component = component.property(property, child_path.clone());
+                output
+                    .references
+                    .push((path.to_owned(), child_path.clone()));
                 descendants.push((child, child_path));
             }
             Relation::Children(property, Children::Elements(children)) => {
                 let mut ids = Vec::with_capacity(children.len());
                 for child in children {
-                    let index = descendants.len();
-                    let child_path = format!("{path}_{index}");
+                    let child_path = format!("{path}_i{child_index}");
+                    child_index += 1;
                     ids.push(child_path.clone());
+                    output
+                        .references
+                        .push((path.to_owned(), child_path.clone()));
                     descendants.push((child, child_path));
                 }
                 component = component.property(property, Value::from(ChildList::Static(ids)));
             }
             Relation::Children(property, Children::Template(template)) => {
-                let index = descendants.len();
-                let child_path = format!("{path}_{index}");
+                let child_path = format!("{path}_i{child_index}");
+                child_index += 1;
                 component = component.property(
                     property,
                     Value::from(ChildList::Template(ChildTemplate::new(
@@ -281,15 +290,21 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
                         child_path.clone(),
                     ))),
                 );
+                output
+                    .references
+                    .push((path.to_owned(), child_path.clone()));
                 descendants.push((template.element, child_path));
             }
             Relation::ChildReferences(property, reference, children) => {
                 let mut entries = Vec::with_capacity(children.len());
                 for (mut entry, child) in children {
-                    let index = descendants.len();
-                    let child_path = format!("{path}_{index}");
+                    let child_path = format!("{path}_i{child_index}");
+                    child_index += 1;
                     entry.insert(reference.clone(), Value::String(child_path.clone()));
                     entries.push(Value::Object(entry));
+                    output
+                        .references
+                        .push((path.to_owned(), child_path.clone()));
                     descendants.push((child, child_path));
                 }
                 component = component.property(property, Value::Array(entries));

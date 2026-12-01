@@ -14,11 +14,14 @@ One todo application with configurable Rust application instances and the Svelte
 
 | Owner                | Responsibility                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------- |
-| `TodoApp`            | Todo state, pure actions, views, and standard A2UI messages                           |
+| `TodoApp`            | Todo state, fixed callbacks, a state-independent template, and data-only actions      |
+| Mount callers        | Explicit `main` surface identity for each native or WASM application mount            |
 | `@sdui/web`          | Processor connection, outbound validation, transports, and worker synchronization     |
-| Browser example      | Surface mounting, disposal, session controls, and recovery                            |
+| Browser example      | Renderer mounting, disposal, session controls, and recovery                           |
 | Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities |
 | Application          | Message processors, catalog registration, transport selection, and persistence        |
+
+The application definition contains no surface ID or component IDs. `src/application-worker.ts` supplies `surfaceId: "main"` to the WASM worker mount, and `rust/src/server.rs` supplies `"main"` to each native session mount. These mount callers are the only application surface-identity owners. Mount generates stable component IDs and fixed callbacks. The Svelte adapter consumes the processor-created `surface.id`; renderer and transport adapters never rewrite, namespace, or independently generate application surface identity.
 
 ## Instances and transport
 
@@ -32,13 +35,13 @@ Instances with the same backend and session ID share one application runtime and
 
 Backend changes apply immediately. Session ID changes apply on blur when the ID is valid. These changes dispose the old renderer and create a fresh processor. **Remove** closes the connection and disposes the renderer.
 
-The example mounts Svelte Basic directly. Transport, worker names, WebSocket URLs, session routing, and Rust startup are identical for every instance.
+The example mounts Svelte Basic directly. Transport, worker names, WebSocket URLs, session routing, and mount configuration are identical for every instance.
 
 ## Message flow and recovery
 
-`src/application-worker.ts` supplies the generated WASM module to `startApplicationWorker`. The worker helper initializes one application per SharedWorker, serializes actions and async effects, broadcasts standard messages, and sends `Application::snapshot()` to late connections.
+`src/application-worker.ts` supplies the generated WASM module and explicit surface ID to `startApplicationWorker`. The worker helper mounts one application per SharedWorker, serializes actions and async effects, broadcasts standard messages, and sends `MountedApplication::snapshot()` to late connections.
 
-`rust/src/server.rs` provides the same behavior for native WebSocket sessions. It stores one started `Application` per session ID, serializes actions through a session lock, and broadcasts ordered standard messages. The session ID is in `/ws?session=<id>`; no custom A2UI fields or envelopes are used.
+`rust/src/server.rs` provides the same behavior for native WebSocket sessions. It stores one `MountedApplication` per session ID, serializes actions through a session lock, and broadcasts ordered standard messages. The session ID is in `/ws?session=<id>`; it routes sessions but does not replace the mount-owned surface ID. No custom A2UI fields or envelopes are used.
 
 **Go offline** closes only that instance and preserves its stale UI and processor. Changes made by other instances are missed. **Go online** disposes that old renderer and processor, then creates fresh instances before receiving a full snapshot. Never apply a snapshot to the old processor because it rejects a duplicate `createSurface`. Do not blindly replay outbound actions because effects may already have run.
 
@@ -48,7 +51,7 @@ Server sessions remain in memory until the server stops. SharedWorker state last
 
 ## Todo behavior
 
-The todo view implements add, edit, complete/reopen, delete, filter, and clear completed. The initial `createSurface` contains the complete Todo tree, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control conditional rendering. Actions emit only `updateDataModel`; they never replace component definitions.
+The static todo template implements add, edit, complete/reopen, delete, filter, and clear completed. The initial `createSurface` contains the complete Todo tree, generated component IDs, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control visibility, and standard bindings and functions update values, validation, formatting, and list membership without changing component definitions. Actions use fixed callbacks and emit only `updateDataModel`; they never emit application-driven `updateComponents`. Reconnect snapshots reuse byte-equivalent component definitions with current data.
 
 Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
 

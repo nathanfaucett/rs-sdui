@@ -67,6 +67,7 @@ pub struct SduiExecutor<S> {
     factory: SessionFactory<S>,
     identity: Identity,
     catalog_id: Arc<str>,
+    surface_id: Arc<str>,
 }
 
 impl<S> Clone for SduiExecutor<S> {
@@ -78,6 +79,7 @@ impl<S> Clone for SduiExecutor<S> {
             factory: Arc::clone(&self.factory),
             identity: self.identity.clone(),
             catalog_id: Arc::clone(&self.catalog_id),
+            surface_id: Arc::clone(&self.surface_id),
         }
     }
 }
@@ -86,20 +88,27 @@ impl<S> fmt::Debug for SduiExecutor<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SduiExecutor")
             .field("catalog_id", &self.catalog_id)
+            .field("surface_id", &self.surface_id)
             .finish_non_exhaustive()
     }
 }
 
 impl<S: Serialize + Send + Sync + 'static> SduiExecutor<S> {
-    pub fn new<F>(catalog_id: impl Into<String>, factory: F) -> Self
+    pub fn new<F>(catalog_id: impl Into<String>, surface_id: impl Into<String>, factory: F) -> Self
     where
         F: Fn() -> (Application<S>, RendererMessageProcessor) + Send + Sync + 'static,
     {
-        Self::with_store(catalog_id, factory, InMemorySessionStore::default())
+        Self::with_store(
+            catalog_id,
+            surface_id,
+            factory,
+            InMemorySessionStore::default(),
+        )
     }
 
     pub fn with_store<F>(
         catalog_id: impl Into<String>,
+        surface_id: impl Into<String>,
         factory: F,
         store: impl SessionStore<S>,
     ) -> Self
@@ -113,6 +122,7 @@ impl<S: Serialize + Send + Sync + 'static> SduiExecutor<S> {
             factory: Arc::new(factory),
             identity: Identity::default(),
             catalog_id: Arc::from(catalog_id.into()),
+            surface_id: Arc::from(surface_id.into()),
         }
     }
 
@@ -211,17 +221,24 @@ impl<S: Serialize + Send + Sync + 'static> SduiExecutor<S> {
     pub async fn queue_renderer_function(
         &self,
         key: &SessionKey,
-        surface_id: Option<String>,
         function_call_id: &str,
         call: FunctionCall,
         timeout: Option<Duration>,
     ) -> Result<PendingFunctionCall, A2AError> {
-        let runtime = self.store.get_or_create(key, &self.factory).await?;
+        let runtime = self
+            .store
+            .get_or_create(key, &self.surface_id, &self.factory)
+            .await?;
         let mut runtime = runtime.lock().await;
         let (message, pending) = runtime
             .processor
             .renderer_function_calls()
-            .call(function_call_id, surface_id, call, timeout)
+            .call(
+                function_call_id,
+                Some(self.surface_id.to_string()),
+                call,
+                timeout,
+            )
             .map_err(|error| A2AError::invalid_params(error.to_string()))?;
         runtime.outbox.push_back(message);
         if let Err(error) = self.store.save(key, &runtime).await {
@@ -506,6 +523,7 @@ impl<S: Serialize + Send + Sync + 'static> AgentExecutor for SduiExecutor<S> {
         let factory = Arc::clone(&self.factory);
         let identity = self.identity.clone();
         let catalog_id = Arc::clone(&self.catalog_id);
+        let surface_id = Arc::clone(&self.surface_id);
         let key = self.execution_key(&ctx);
         Box::pin(
             stream::once(async move {
@@ -522,6 +540,7 @@ impl<S: Serialize + Send + Sync + 'static> AgentExecutor for SduiExecutor<S> {
                     identity,
                     Arc::clone(&execution),
                     catalog_id,
+                    surface_id,
                     ctx,
                 )
                 .await;
@@ -552,6 +571,7 @@ impl<S: Serialize + Send + Sync + 'static> AgentExecutor for SduiExecutor<S> {
         let executions = Arc::clone(&self.executions);
         let factory = Arc::clone(&self.factory);
         let identity = self.identity.clone();
+        let surface_id = Arc::clone(&self.surface_id);
         let key = self.execution_key(&ctx);
         Box::pin(stream::once(async move {
             let execution = execution_for(&executions, key.clone());
@@ -559,7 +579,15 @@ impl<S: Serialize + Send + Sync + 'static> AgentExecutor for SduiExecutor<S> {
             let outcome = if execution.is_started() {
                 execution.wait_finished().await
             } else {
-                match cancel_buffered(store, factory, identity, Arc::clone(&execution), &ctx).await
+                match cancel_buffered(
+                    store,
+                    factory,
+                    identity,
+                    surface_id,
+                    Arc::clone(&execution),
+                    &ctx,
+                )
+                .await
                 {
                     Ok(outcome) => outcome,
                     Err(error) => {
@@ -1049,6 +1077,7 @@ async fn execute_runtime<S: Serialize + Send + Sync + 'static>(
     identity: Identity,
     execution: Arc<TaskExecution>,
     catalog_id: Arc<str>,
+    surface_id: Arc<str>,
     ctx: ExecutorContext,
 ) -> ExecutionResult {
     if execution.outcome().is_some() {
@@ -1061,7 +1090,7 @@ async fn execute_runtime<S: Serialize + Send + Sync + 'static>(
         Ok(key) => key,
         Err(error) => return ExecutionResult::error(&ctx, &error),
     };
-    let runtime = match store.get_or_create(&key, &factory).await {
+    let runtime = match store.get_or_create(&key, &surface_id, &factory).await {
         Ok(runtime) => runtime,
         Err(error) => return ExecutionResult::error(&ctx, &error),
     };
@@ -1152,6 +1181,7 @@ async fn cancel_buffered<S: Serialize + Send + Sync + 'static>(
     store: Arc<dyn SessionStore<S>>,
     factory: SessionFactory<S>,
     identity: Identity,
+    surface_id: Arc<str>,
     execution: Arc<TaskExecution>,
     ctx: &ExecutorContext,
 ) -> Result<ExecutionOutcome, A2AError> {
@@ -1159,7 +1189,7 @@ async fn cancel_buffered<S: Serialize + Send + Sync + 'static>(
         return Ok(outcome);
     }
     let key = session_key(&identity, ctx)?;
-    let runtime = store.get_or_create(&key, &factory).await?;
+    let runtime = store.get_or_create(&key, &surface_id, &factory).await?;
     let mut runtime = runtime.lock().await;
     if let Some(outcome) = execution.outcome() {
         drop(runtime);

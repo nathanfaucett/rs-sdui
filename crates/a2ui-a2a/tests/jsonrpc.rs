@@ -31,6 +31,7 @@ use sdui_browser_example::{TodoApp, application};
 use tokio::{join, net::TcpListener, sync::Notify, task::JoinHandle, time::timeout};
 
 const CONTEXT_ID: &str = "jsonrpc-context";
+const SURFACE_ID: &str = "a2a.jsonrpc";
 const BASIC_CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 const FUNCTION_CATALOG_ID: &str = "test:functions";
 
@@ -52,6 +53,13 @@ fn catalogs() -> CatalogSet {
         Catalog::from_json(include_str!("../../sdui/tests/function/test_catalog.json")).unwrap(),
     ])
     .unwrap()
+}
+
+fn counted_application(evaluations: Arc<AtomicUsize>) -> sdui::Application<TodoApp> {
+    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move || {
+        evaluations.fetch_add(1, Ordering::SeqCst);
+        TodoApp::view()
+    })
 }
 
 fn processor() -> RendererMessageProcessor {
@@ -133,7 +141,7 @@ fn action_message_titled(
         action: ActionEvent {
             name: "add_todo".into(),
             user_message: None,
-            surface_id: "main".into(),
+            surface_id: SURFACE_ID.into(),
             source_component_id,
             timestamp: "2026-01-01T00:00:00Z".into(),
             context: serde_json::Map::from_iter([("title".into(), title.into().into())]),
@@ -146,7 +154,7 @@ fn function_message() -> RendererToAgentMessage {
     RendererToAgentMessage::CallAgentFunction(a2ui::CallAgentFunctionMessage {
         version: ProtocolVersion::V1_0,
         call_agent_function: CallAgentFunction::new(
-            "main",
+            SURFACE_ID,
             "call-jsonrpc",
             FunctionCall::new("shared")
                 .catalog_id(FUNCTION_CATALOG_ID)
@@ -213,7 +221,8 @@ where
 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, factory).with_identity_resolver(resolver);
+    let executor =
+        SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, factory).with_identity_resolver(resolver);
     let extension = executor.agent_extension().unwrap();
     let agent_capabilities = AgentCapabilities {
         streaming: Some(true),
@@ -353,7 +362,6 @@ async fn jsonrpc_renderer_function_round_trip_and_recovery_skips_replay() {
     let pending = executor
         .queue_renderer_function(
             &SessionKey::new(Some("alice"), None, CONTEXT_ID),
-            Some("main".into()),
             "renderer-call-jsonrpc",
             FunctionCall::new("shared")
                 .catalog_id(FUNCTION_CATALOG_ID)
@@ -365,13 +373,22 @@ async fn jsonrpc_renderer_function_round_trip_and_recovery_skips_replay() {
     let client = client(endpoint);
 
     let initial = client.start(CONTEXT_ID).await.unwrap();
-    assert!(decode_task(&initial).messages.iter().any(|message| {
-        matches!(
-            message,
+    let initial_messages = decode_task(&initial).messages;
+    let call = initial_messages
+        .iter()
+        .find_map(|message| match message {
             AgentToRendererMessage::CallRendererFunction(call)
-                if call.call_renderer_function.function_call_id() == "renderer-call-jsonrpc"
-        )
-    }));
+                if call.call_renderer_function.function_call_id() == "renderer-call-jsonrpc" =>
+            {
+                Some(call)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        call.call_renderer_function.surface_id_ref(),
+        Some(SURFACE_ID)
+    );
 
     let response = FunctionResponse::success("renderer-call-jsonrpc", "Hello JSON-RPC")
         .into_renderer_message();
@@ -410,7 +427,6 @@ async fn jsonrpc_cancel_stops_blocked_work_and_notifies_subscribers() {
     let pending = executor
         .queue_renderer_function(
             &SessionKey::new(Some("alice"), None, CONTEXT_ID),
-            Some("main".into()),
             "renderer-call-cancel",
             FunctionCall::new("shared")
                 .catalog_id(FUNCTION_CATALOG_ID)
@@ -701,13 +717,20 @@ async fn jsonrpc_identity_and_tenant_isolate_task_history() {
 
 #[tokio::test]
 async fn jsonrpc_application_round_trip_and_recovery() {
-    let (server, endpoint, _executor) = serve_application().await;
+    let evaluations = Arc::new(AtomicUsize::new(0));
+    let (server, endpoint, _executor) = serve_application_with_factory({
+        let evaluations = Arc::clone(&evaluations);
+        move || (counted_application(Arc::clone(&evaluations)), processor())
+    })
+    .await;
     let client = client(endpoint);
     let initial = client.start(CONTEXT_ID).await.unwrap();
     let initial_messages = decode_task(&initial).messages;
     let AgentToRendererMessage::CreateSurface(surface) = &initial_messages[0] else {
         panic!("expected initial createSurface")
     };
+    assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
+    let initial_components = surface.create_surface.components.clone();
     let add_component = surface
         .create_surface
         .components
@@ -732,13 +755,20 @@ async fn jsonrpc_application_round_trip_and_recovery() {
         )
         .await
         .unwrap();
-    assert!(decode_task(&after_action).messages.iter().any(|message| {
+    let action_messages = decode_task(&after_action).messages;
+    assert!(action_messages.iter().any(|message| {
         matches!(
             message,
             AgentToRendererMessage::UpdateDataModel(update)
-                if update.update_data_model.path.as_deref() == Some("/nextId")
+                if update.update_data_model.surface_id == SURFACE_ID
+                    && update.update_data_model.path.as_deref() == Some("/nextId")
         )
     }));
+    assert!(
+        action_messages
+            .iter()
+            .all(|message| !matches!(message, AgentToRendererMessage::UpdateComponents(_)))
+    );
 
     let after_call = client
         .send(CONTEXT_ID, &[function_message()], None)
@@ -754,13 +784,19 @@ async fn jsonrpc_application_round_trip_and_recovery() {
 
     let recovered = client.snapshot(CONTEXT_ID).await.unwrap();
     assert!(recovered.errors.is_empty());
+    let recovered_surfaces = recovered
+        .messages
+        .iter()
+        .filter_map(|message| match message {
+            AgentToRendererMessage::CreateSurface(surface) => Some(surface),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(recovered_surfaces.len(), 1);
+    assert_eq!(recovered_surfaces[0].create_surface.surface_id, SURFACE_ID);
     assert_eq!(
-        recovered
-            .messages
-            .iter()
-            .filter(|message| matches!(message, AgentToRendererMessage::CreateSurface(_)))
-            .count(),
-        1
+        recovered_surfaces[0].create_surface.components,
+        initial_components
     );
     assert!(
         recovered
@@ -772,6 +808,7 @@ async fn jsonrpc_application_round_trip_and_recovery() {
     let recovered_again = client.snapshot(CONTEXT_ID).await.unwrap();
     assert!(recovered_again.errors.is_empty());
     assert_eq!(recovered_again.messages, recovered.messages);
+    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
 
     server.abort();
 }

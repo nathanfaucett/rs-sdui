@@ -14,7 +14,7 @@
     "server": "cargo run -p sdui-browser-example --bin server",
     "precheck": "pnpm run build:packages && pnpm run build:wasm",
     "check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
-    "test": "pnpm run build:packages && node --conditions=browser --import ../../packages/a2ui-svelte-basic/test/register-svelte.js --import ../../packages/a2ui-svelte-basic/test/dom.js --test test/*.test.js",
+    "test": "pnpm run build:packages && pnpm run build:wasm && node --conditions=browser --import ../../packages/a2ui-svelte-basic/test/register-svelte.js --import ../../packages/a2ui-svelte-basic/test/dom.js --test test/*.test.js",
     "format": "biome format --write ."
   },
   "dependencies": {

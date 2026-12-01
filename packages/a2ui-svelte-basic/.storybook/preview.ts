@@ -3,6 +3,29 @@ import "../stories/generated/catalog-order.js";
 import "../src/styles.css";
 
 const preview: Preview = {
+  globalTypes: {
+    theme: {
+      name: "Theme",
+      description: "Global color theme",
+      defaultValue: "light",
+      toolbar: {
+        icon: "circlehollow",
+        items: ["light", "dark"],
+        showName: true,
+      },
+    },
+  },
+  decorators: [
+    (Story, context) => {
+      const root = document.documentElement;
+      root.classList.toggle("dark", context.globals.theme === "dark");
+      for (const element of [root, document.body]) {
+        element.style.backgroundColor = "var(--background)";
+        element.style.color = "var(--foreground)";
+      }
+      return Story();
+    },
+  ],
   parameters: {
     options: {
       storySort: (a = { title: "" }, b = { title: "" }) => {

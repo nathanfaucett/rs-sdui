@@ -24,6 +24,7 @@ use tokio::time::timeout;
 
 const BASIC_CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 const CONTEXT_ID: &str = "custom-task-store";
+const SURFACE_ID: &str = "a2a.task-store";
 
 struct RecordingTaskStore {
     inner: InMemoryTaskStore,
@@ -129,8 +130,10 @@ fn processor() -> RendererMessageProcessor {
 }
 
 fn handler(factory: impl TaskStoreFactory) -> SduiRequestHandler<TodoApp> {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, || (application(), processor()))
-        .with_identity_resolver(|_, _| Ok(SessionIdentity::new("alice", Some("tenant-a"))));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
+        (application(), processor())
+    })
+    .with_identity_resolver(|_, _| Ok(SessionIdentity::new("alice", Some("tenant-a"))));
     SduiRequestHandler::with_task_store_factory(executor, AgentCapabilities::default(), factory)
 }
 

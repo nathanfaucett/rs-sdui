@@ -109,6 +109,7 @@ pub trait SessionStore<S>: Send + Sync + 'static {
     async fn get_or_create(
         &self,
         key: &SessionKey,
+        surface_id: &str,
         factory: &SessionFactory<S>,
     ) -> Result<SessionHandle<S>, A2AError>;
 
@@ -149,13 +150,14 @@ impl<S: Serialize + Send + Sync + 'static> SessionStore<S> for InMemorySessionSt
     async fn get_or_create(
         &self,
         key: &SessionKey,
+        surface_id: &str,
         factory: &SessionFactory<S>,
     ) -> Result<SessionHandle<S>, A2AError> {
         let mut sessions = self.sessions.lock().await;
         if let Some(session) = sessions.get(key) {
             return Ok(Arc::clone(session));
         }
-        let session = Arc::new(Mutex::new(Session::from_factory(factory, "main")?));
+        let session = Arc::new(Mutex::new(Session::from_factory(factory, surface_id)?));
         sessions.insert(key.clone(), Arc::clone(&session));
         drop(sessions);
         Ok(session)

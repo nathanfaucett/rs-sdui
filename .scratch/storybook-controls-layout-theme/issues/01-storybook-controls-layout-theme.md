@@ -1,14 +1,14 @@
 # 01-storybook-controls-layout-theme.md
 
-**Status:** ready-for-agent
+**Status:** closed
 
 **What to build:** Modify `scripts/generate-stories.ts` to generate proper controls from schemas instead of generic `object` controls for string, enum, number, and boolean types.
 
 **Blocked by:** None
 
-- [ ] Modify `scripts/generate-stories.ts` to generate proper controls from schemas
-- [ ] Ensure controls match schema types (text, select, number, boolean)
-- [ ] Update test expectations to reflect new control types
+- [x] Modify `scripts/generate-stories.ts` to generate proper controls from schemas
+- [x] Ensure controls match schema types (text, select, number, boolean)
+- [x] Update test expectations to reflect new control types
 
 ## User Stories
 

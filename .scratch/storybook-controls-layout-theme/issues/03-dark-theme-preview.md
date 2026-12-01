@@ -1,14 +1,14 @@
 # 03-dark-theme-preview.md
 
-**Status:** ready-for-agent
+**Status:** closed
 
 **What to build:** Add global dark theme support to the preview environment through a theme toggle that applies `.dark` class to the document root and applies CSS variables for background/foreground.
 
 **Blocked by:** None
 
-- [ ] Modify `.storybook/preview.ts` to add a theme toggle
-- [ ] Apply `.dark` class to the document root for dark mode
-- [ ] Apply CSS variables for background/foreground in dark mode
+- [x] Modify `.storybook/preview.ts` to add a theme toggle
+- [x] Apply `.dark` class to the document root for dark mode
+- [x] Apply CSS variables for background/foreground in dark mode
 
 ## User Stories
 

@@ -1,14 +1,14 @@
 # 02-image-view-layout.md
 
-**Status:** ready-for-agent
+**Status:** closed
 
 **What to build:** Add explicit width/height constraints to ImageView component and use object-fit classes to ensure proper sizing in centered preview.
 
 **Blocked by:** None
 
-- [ ] Add explicit width/height constraints to ImageView component
-- [ ] Add object-fit classes to ensure proper sizing
-- [ ] Verify media components render at proper sizes in preview
+- [x] Add explicit width/height constraints to ImageView component
+- [x] Add object-fit classes to ensure proper sizing
+- [x] Verify media components render at proper sizes in preview
 
 ## User Stories
 

@@ -1,14 +1,14 @@
 # 05-update-test-expectations.md
 
-**Status:** ready-for-agent
+**Status:** closed
 
 **What to build:** Update test expectations for control types and layout in generated stories to reflect the new schema-specific control generation.
 
 **Blocked by:** 01: Modify generate-stories.ts to generate proper controls from schemas
 
-- [ ] Update test expectations for control types in generated stories
-- [ ] Update test expectations for layout behavior in generated stories
-- [ ] Verify tests pass with new control types
+- [x] Update test expectations for control types in generated stories
+- [x] Update test expectations for layout behavior in generated stories
+- [x] Verify tests pass with new control types
 
 ## User Stories
 

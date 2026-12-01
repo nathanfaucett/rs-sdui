@@ -100,6 +100,7 @@ export const basicStoryFixtures: Readonly<Record<string, StoryFixture>> = {
     properties: { child: "cardContent" },
   },
   Tabs: {
+    layout: "fullscreen",
     properties: {
       tabs: [
         { title: "Overview", child: "overviewPanel" },
@@ -116,6 +117,7 @@ export const basicStoryFixtures: Readonly<Record<string, StoryFixture>> = {
     ],
   },
   Modal: {
+    layout: "fullscreen",
     properties: { trigger: "openModal", content: "modalContent" },
     supportingComponents: [
       {

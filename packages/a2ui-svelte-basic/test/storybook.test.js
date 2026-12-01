@@ -217,8 +217,10 @@ test("layout fixtures establish dimensions with built-in layouts and A2UI recipe
   const row = stories.find((story) => story.componentName === "Row");
   const column = stories.find((story) => story.componentName === "Column");
   const divider = stories.find((story) => story.componentName === "Divider");
-  assert.ok(row && column && divider);
-  for (const story of [row, column, divider]) {
+  const tabs = stories.find((story) => story.componentName === "Tabs");
+  const modal = stories.find((story) => story.componentName === "Modal");
+  assert.ok(row && column && divider && tabs && modal);
+  for (const story of [row, column, divider, tabs, modal]) {
     assert.match(
       story.source,
       /parameters: \{ controls: \{ expanded: true \}, layout: "fullscreen" \}/

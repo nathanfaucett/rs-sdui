@@ -13,6 +13,10 @@ pnpm add -D zod@4.6.7
 
 Zod 4 is an optional peer and is required only by authoring and Node-only generation code. The root renderer and runtime-catalog entries do not load it. To use the ready-made Basic views and styles, follow `@sdui/a2ui-svelte-basic/README.md`.
 
+## External publication
+
+**Release blocker:** External publication requires an official `@a2ui/web_core` release with period-separated component-ID grammar: nonempty UAX #31 or ASCII-digit segments. The workspace patch does not flow to published consumers. Clean package publication against unpatched `0.16.1` is unsupported.
+
 ## Ownership
 
 | Owner | Responsibility |

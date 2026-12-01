@@ -10,4 +10,7 @@ minimumReleaseAgeExclude:
   - "@a2ui/web_core@0.16.1"
   - '@lucide/svelte@1.81.0'
 patchedDependencies:
+  # RELEASE BLOCKER: External publication requires an official SDK release with
+  # period-separated component-ID grammar. This patch does not flow to consumers;
+  # clean package publication against unpatched 0.16.1 is unsupported.
   '@a2ui/web_core@0.16.1': patches/@a2ui__web_core@0.16.1.patch

@@ -9,3 +9,5 @@ minimumReleaseAgeExclude:
 
   - "@a2ui/web_core@0.16.1"
   - '@lucide/svelte@1.81.0'
+patchedDependencies:
+  '@a2ui/web_core@0.16.1': patches/@a2ui__web_core@0.16.1.patch

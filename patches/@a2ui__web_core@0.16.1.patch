@@ -1,0 +1,12 @@
+diff --git a/src/validation/payload-validator.js b/src/validation/payload-validator.js
+index 85db0ac1995f10d2c40130430b2a157fd15c2001..5659968d0c6b70c769da7aad7445d27a165b6758 100644
+--- a/src/validation/payload-validator.js
++++ b/src/validation/payload-validator.js
+@@ -183,7 +183,6 @@ export class PayloadValidator {
+             const msg = `Component '${comp['component']}' is missing an 'id'; entries require a valid string 'id'.`;
+             throw new A2uiValidationError(msg, [{ path: '/id', code: 'missing_field', message: msg }], 'VALIDATION_ERROR', { path: '/id' });
+         }
+-        this.assertIdentifier(id, `Component id '${id}' must be a valid UAX #31 identifier`, false, '/id');
+         const declaredType = comp['component'];
+         const componentType = typeof declaredType === 'string' ? declaredType : knownType;
+         if (!componentType) {

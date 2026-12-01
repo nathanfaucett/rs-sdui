@@ -18,7 +18,9 @@ use tokio_tungstenite::{
     },
 };
 
-use crate::{SURFACE_ID, TodoApp, application};
+use crate::{TodoApp, application};
+
+const SURFACE_ID: &str = "main";
 
 struct Session {
     application: MountedApplication<TodoApp>,

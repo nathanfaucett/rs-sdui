@@ -1,7 +1,9 @@
 use a2ui::{ActionEvent, ActionMessage, ProtocolVersion};
 use futures::executor::block_on;
-use sdui_browser_example::{SURFACE_ID, application};
+use sdui_browser_example::application;
 use serde_json::{Map, Value, json};
+
+const SURFACE_ID: &str = "main";
 
 fn main() {
     block_on(async {

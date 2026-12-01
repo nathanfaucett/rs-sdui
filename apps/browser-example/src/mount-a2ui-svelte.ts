@@ -8,10 +8,10 @@ import type { MountedA2ui } from "./mount-types.js";
 /** Mounts one Svelte Basic renderer and a fresh processor for one transport session. */
 export function mountSvelteA2ui(
   target: HTMLElement,
-  surfaceId: string,
   transport: Transport
 ): MountedA2ui<ViewComponent> {
   let disposed = false;
+  let mountedSurfaceId: string | undefined;
   let unmountSurface: (() => void) | undefined;
   const clearSurface = () => {
     const unmountCurrent = unmountSurface;
@@ -28,9 +28,10 @@ export function mountSvelteA2ui(
     });
 
     processor.onSurfaceCreated((surface) => {
-      if (disposed || surface.id !== surfaceId) return;
+      if (disposed) return;
 
       clearSurface();
+      mountedSurfaceId = surface.id;
       const app = mount(A2uiSurface, { target, props: { surface } });
       unmountSurface = () => {
         void unmount(app);
@@ -38,7 +39,9 @@ export function mountSvelteA2ui(
     });
 
     processor.onSurfaceDeleted((deletedSurfaceId) => {
-      if (!disposed && deletedSurfaceId === surfaceId) clearSurface();
+      if (disposed || deletedSurfaceId !== mountedSurfaceId) return;
+      clearSurface();
+      mountedSurfaceId = undefined;
     });
     return processor;
   });
@@ -48,6 +51,7 @@ export function mountSvelteA2ui(
     dispose() {
       if (disposed) return;
       disposed = true;
+      mountedSurfaceId = undefined;
       clearSurface();
       mounted.processor.dispose();
     },

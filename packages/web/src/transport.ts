@@ -43,7 +43,6 @@ export interface Transport {
 
 export interface LocalStreamOptions {
   messages: readonly AgentToRendererMessage[];
-  surfaceId: string;
   handleAction(message: ActionMessage): AgentToRendererMessage[];
 }
 
@@ -95,12 +94,11 @@ export class LocalStreamTransport implements Transport {
   private readonly initialMessages: readonly AgentToRendererMessage[];
   private stream: AgentMessageStream | undefined;
   private surfaceCreated: boolean = false;
-  private readonly surfaceId: string;
+  private surfaceId: string | undefined;
 
   constructor(options: LocalStreamOptions) {
     this.handleAction = options.handleAction;
     this.initialMessages = options.messages;
-    this.surfaceId = options.surfaceId;
   }
 
   connect(): Connection {
@@ -114,6 +112,7 @@ export class LocalStreamTransport implements Transport {
       this.activeStream?.abort();
       this.activeStream = undefined;
       this.surfaceCreated = false;
+      this.surfaceId = undefined;
       if (error === undefined) {
         stream.close();
       } else {
@@ -159,11 +158,14 @@ export class LocalStreamTransport implements Transport {
 
     try {
       if (this.surfaceCreated) {
-        stream.publish({
-          version: "1.0",
-          deleteSurface: { surfaceId: this.surfaceId },
-        });
+        if (this.surfaceId !== undefined) {
+          stream.publish({
+            version: "1.0",
+            deleteSurface: { surfaceId: this.surfaceId },
+          });
+        }
         this.surfaceCreated = false;
+        this.surfaceId = undefined;
       }
 
       for (const message of this.initialMessages) {
@@ -171,7 +173,10 @@ export class LocalStreamTransport implements Transport {
         await Promise.resolve();
         currentStream.signal.throwIfAborted();
         stream.publish(message);
-        if ("createSurface" in message) this.surfaceCreated = true;
+        if ("createSurface" in message) {
+          this.surfaceCreated = true;
+          this.surfaceId = message.createSurface.surfaceId;
+        }
       }
     } catch (error) {
       if (!currentStream.signal.aborted) throw error;

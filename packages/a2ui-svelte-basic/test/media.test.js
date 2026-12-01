@@ -19,6 +19,7 @@ test("Image implements every fit and size variant with reactive safe URLs", asyn
   assert.equal(image.getAttribute("alt"), "A photo");
   assert.match(image.className, /object-fill/);
   assert.match(image.className, /max-w-full/);
+  assert.match(image.className, /size-64/);
   assert.equal(image.style.getPropertyValue("--a2ui-weight"), "2");
 
   const fits = {
@@ -35,23 +36,30 @@ test("Image implements every fit and size variant with reactive safe URLs", asyn
   }
 
   const variants = {
-    icon: "size-6",
-    avatar: "rounded-full",
-    smallFeature: "max-w-24",
-    mediumFeature: "max-w-full",
-    largeFeature: "max-h-96",
-    header: "h-48",
+    icon: ["size-6"],
+    avatar: ["rounded-full", "size-10"],
+    smallFeature: ["max-w-24", "size-24"],
+    mediumFeature: ["max-w-full", "size-64"],
+    largeFeature: ["max-h-96", "size-96"],
+    header: ["h-48", "w-full"],
   };
-  for (const [variant, className] of Object.entries(variants)) {
+  for (const [variant, classNames] of Object.entries(variants)) {
     app.update({ url: "/images/photo.png", fit: "cover", variant });
     flushSync();
-    assert.match(image.className, new RegExp(className));
+    for (const className of classNames) {
+      assert.match(image.className, new RegExp(className));
+    }
   }
 
   app.update({
     url: "javascript:alert(1)",
     description: "Ignored by the explicit empty label",
-    accessibility: { label: "", description: "More detail", hidden: true, live: "polite" },
+    accessibility: {
+      label: "",
+      description: "More detail",
+      hidden: true,
+      live: "polite",
+    },
   });
   flushSync();
   assert.equal(image.hasAttribute("src"), false);
@@ -69,7 +77,11 @@ test("Video sanitizes media and poster URLs and updates accessibility", async (t
       url: "  https://example.com/movie.mp4  ",
       posterUrl: " /poster.png ",
       weight: 3,
-      accessibility: { label: "Demo", description: "A short demo", live: "polite" },
+      accessibility: {
+        label: "Demo",
+        description: "A short demo",
+        live: "polite",
+      },
     },
   });
   const video = document.querySelector("[data-a2ui-video]");
@@ -117,7 +129,11 @@ test("AudioPlayer exposes descriptions, label overrides, and safe URLs", async (
   assert.equal(audio[0].getAttribute("src"), "/audio.mp3");
   assert.equal(audio[0].controls, true);
 
-  first.update({ url: "javascript:alert(1)", description: "", accessibility: { hidden: true } });
+  first.update({
+    url: "javascript:alert(1)",
+    description: "",
+    accessibility: { hidden: true },
+  });
   flushSync();
   assert.equal(audio[0].hasAttribute("src"), false);
   assert.equal(audio[0].hasAttribute("aria-labelledby"), false);

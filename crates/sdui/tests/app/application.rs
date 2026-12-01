@@ -90,9 +90,9 @@ fn template_children_emit_standard_references_and_keep_handlers() {
         .mount("main")
         .unwrap();
 
-        let start = serde_json::to_value(messages).unwrap();
+        let initial = serde_json::to_value(messages).unwrap();
         assert_eq!(
-            start[0]["createSurface"]["components"],
+            initial[0]["createSurface"]["components"],
             json!([
                 {
                     "id": "root",

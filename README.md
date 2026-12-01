@@ -22,11 +22,11 @@ Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does
 
 ## TypeScript packages
 
-| Package     | Purpose                                                                                         |
-| ----------- | ----------------------------------------------------------------------------------------------- |
-| `@sdui/web` | Renderer-independent processor connections, async transports, and SharedWorker synchronization. |
-| `@sdui/a2ui-svelte` | Svelte 5 surfaces, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. Applications retain processors and transports. |
-| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles. |
+| Package                   | Purpose                                                                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@sdui/web`               | Renderer-independent processor connections, async transports, and SharedWorker synchronization.                                                     |
+| `@sdui/a2ui-svelte`       | Svelte 5 surfaces, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. Applications retain processors and transports. |
+| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles.                                  |
 
 Reusable TypeScript, WASM, and npm packages live under `packages/`. See the [`@sdui/web` guide](packages/web/README.md) for transport, worker, and reconnection APIs.
 
@@ -40,7 +40,7 @@ Deployable and demo applications live under `apps/`.
 
 ## Application quick start
 
-Use owned Rust state and reusable view functions. Standard events and their state transitions are declared together in the view. No application trait, message enum, reducer, action registry, or action-conversion impl is required.
+Use owned Rust state and reusable static view templates. A template receives no current state, surface ID, or component ID. Standard events and their fixed state transitions are declared together in the template. No application trait, message enum, reducer, action registry, or action-conversion impl is required.
 
 ```rust
 use a2ui::{ActionMessage, DataBinding, Event};
@@ -57,7 +57,7 @@ fn value_label(path: DataBinding) -> impl Into<Element> + 'static {
     Text::new(path)
 }
 
-fn counter_view(_state: &Counter) -> Element {
+fn counter_view() -> Element {
     Column::new((
         value_label(Counter::paths().value()),
         Button::new(
@@ -70,20 +70,20 @@ fn counter_view(_state: &Counter) -> Element {
     .into()
 }
 
-let mut app = Application::new(
-    "counter",
+let (mut app, initial_messages) = Application::new(
     basic::CATALOG_ID,
     Counter::default(),
     counter_view,
-);
-
-let initial_messages = app.start()?;
+)
+.mount("counter")?;
 let action: ActionMessage = serde_json::from_str(&incoming_json)?;
 let update_messages = app.handle(action).await?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-The view is a pure description. The runtime generates component IDs, flattens the tree into the standard A2UI list, creates the surface, and serializes state as its root data model.
+`Application::new` stores the catalog, initial state, and template without deployment identity. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic period-separated component IDs, extracts and validates fixed callbacks, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
+
+Static components still support dynamic data. Typed bindings, standard expressions and functions, validation, formatting, data-bound visibility, and `Template` list membership change renderer-evaluated values without changing component definitions.
 
 Incrementing this counter emits only the changed state:
 
@@ -100,7 +100,7 @@ Incrementing this counter emits only the changed state:
 ]
 ```
 
-No component update is needed because the existing text binding reads the new value.
+No component update is needed because the existing text binding reads the new value. Every high-level application action emits only data-model updates. Standard `a2ui::UpdateComponents` support remains available to low-level protocol producers, transports, and renderers; it is not an application-template rendering mechanism.
 
 Serialize each returned `AgentToRendererMessage` in order. Send it through a local call, WebSocket, SSE, HTTP, or another application-owned transport. The Rust application runtime has no transport dependency.
 

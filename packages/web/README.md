@@ -6,7 +6,7 @@ This package does not mount components, create renderer elements, or depend on a
 
 ## Transport
 
-Every connection exposes inbound messages as an `AsyncIterable` and accepts standard outbound renderer messages:
+Every connection exposes inbound messages as an `AsyncIterable` and accepts standard outbound renderer messages. Worker names and transport URLs route sessions; they do not own or rewrite A2UI surface identity:
 
 ```ts
 import { SharedWorkerTransport } from "@sdui/web";
@@ -101,17 +101,17 @@ const { processor, connection, done } = connectMessageProcessor(
 );
 ```
 
-Keep `unifiedOutbound: true` when actions must use the transport. The helper does not select catalogs, processor options, or a renderer. Call it with a fresh processor and transport connection after every disconnect. `done` rejects when the transport stream or processor fails.
+Keep `unifiedOutbound: true` when actions must use the transport. The helper does not select catalogs, processor options, a renderer, or surface identity. Renderer adapters consume the surface created by the official processor, including its `surface.id`; they must not require a duplicate configured application surface ID or rewrite the incoming ID. Call the helper with a fresh processor and transport connection after every disconnect. `done` rejects when the transport stream or processor fails.
 
 ## SharedWorker application
 
-`@sdui/web/worker` owns initialization, action serialization, ordered broadcasts, late-client snapshots, and port cleanup. Supply the generated WASM module:
+`@sdui/web/worker` owns initialization, action serialization, ordered broadcasts, late-client snapshots, and port cleanup. Supply the generated WASM module and the explicit surface ID owned by this mount:
 
 ```ts
 import { startApplicationWorker } from "@sdui/web/worker";
 import init, * as application from "./pkg/browser";
 
-startApplicationWorker({ application, initialize: init });
+startApplicationWorker({ application, initialize: init, surfaceId: "main" });
 ```
 
 The `sdui` Rust crate owns the `wasm_bindgen` lifecycle glue on WASM targets. Declare the application constructor and state type in the WASM crate:
@@ -120,7 +120,9 @@ The `sdui` Rust crate owns the `wasm_bindgen` lifecycle glue on WASM targets. De
 sdui::export_application!(crate::application, crate::TodoApp);
 ```
 
-The invoking Rust crate must depend directly on `wasm-bindgen`. The macro exports `initial_messages()`, `snapshot_messages()`, and async `handle_action(input)`. These functions exchange JSON strings containing only standard A2UI messages. TypeScript owns worker synchronization; Rust owns application execution and FFI.
+The invoking Rust crate must depend directly on `wasm-bindgen`. The macro exports `initial_messages(surface_id)`, `snapshot_messages()`, and async `handle_action(input)`. The worker passes its configured `surfaceId` to the one-shot Rust mount before any initial messages or snapshots are generated. The unmounted application contains no surface ID or component IDs. These functions exchange JSON strings containing only standard A2UI messages. TypeScript owns worker synchronization; Rust owns application execution and FFI. Neither layer rewrites surface identity in renderer or transport adapters.
+
+The mounted application has fixed generated components and callbacks. Actions emit only `updateDataModel`, while snapshots reuse those components with current data. Standard `updateComponents` messages still pass through transports and processors for low-level A2UI protocol producers; high-level static applications do not emit them.
 
 ## Reconnection
 

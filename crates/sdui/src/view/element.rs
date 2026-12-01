@@ -259,7 +259,8 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
     for relation in relations {
         match relation {
             Relation::Child(property, child) => {
-                let child_path = format!("{path}.{property}");
+                // Byte-length prefixes keep paths with underscores unambiguous.
+                let child_path = format!("{path}_k{}_{property}", property.len());
                 component = component.property(property, child_path.clone());
                 output
                     .references
@@ -269,7 +270,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
             Relation::Children(property, Children::Elements(children)) => {
                 let mut ids = Vec::with_capacity(children.len());
                 for child in children {
-                    let child_path = format!("{path}.{child_index}");
+                    let child_path = format!("{path}_i{child_index}");
                     child_index += 1;
                     ids.push(child_path.clone());
                     output
@@ -280,7 +281,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
                 component = component.property(property, Value::from(ChildList::Static(ids)));
             }
             Relation::Children(property, Children::Template(template)) => {
-                let child_path = format!("{path}.{child_index}");
+                let child_path = format!("{path}_i{child_index}");
                 child_index += 1;
                 component = component.property(
                     property,
@@ -297,7 +298,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
             Relation::ChildReferences(property, reference, children) => {
                 let mut entries = Vec::with_capacity(children.len());
                 for (mut entry, child) in children {
-                    let child_path = format!("{path}.{child_index}");
+                    let child_path = format!("{path}_i{child_index}");
                     child_index += 1;
                     entry.insert(reference.clone(), Value::String(child_path.clone()));
                     entries.push(Value::Object(entry));

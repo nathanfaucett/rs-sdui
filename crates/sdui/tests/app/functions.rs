@@ -36,7 +36,7 @@ fn function_processor_forwards_actions_to_the_application() {
             "action": {
                 "name": "increment",
                 "surfaceId": "main",
-                "sourceComponentId": "root.1",
+                "sourceComponentId": "root_i1",
                 "timestamp": "2026-11-23T00:00:00Z",
                 "context": {}
             }

@@ -8,7 +8,7 @@ Derive `A2uiData` on state, nested structs, and scalar enums. Structs provide `T
 
 An unmounted `Application` owns initial state, a catalog, and a state-independent view template. The template receives no current state, surface ID, or component ID. State must implement `Serialize` and produce a JSON object. Use `#[serde(skip)]` for clients or other non-data fields.
 
-The mount caller owns surface identity and passes it to `Application::mount(surface_id)`. Mount consumes the definition and evaluates the template once. It generates deterministic, unique, period-separated component IDs from child keys where available and child indices otherwise, extracts and validates fixed callbacks, discovers bindings, validates the complete surface, and returns a `MountedApplication` with its initial `createSurface` message. The reserved A2UI `root` component ID is a mount implementation detail, not application-selected surface identity. Later actions and snapshots reuse the fixed components and callbacks without evaluating the template again.
+The mount caller owns surface identity and passes it to `Application::mount(surface_id)`. Mount consumes the definition and evaluates the template once. It generates deterministic, unique, UAX #31-compatible component IDs from unambiguous child keys where available and child indices otherwise, extracts and validates fixed callbacks, discovers bindings, validates the complete surface, and returns a `MountedApplication` with its initial `createSurface` message. The reserved A2UI `root` component ID is a mount implementation detail, not application-selected surface identity. Later actions and snapshots reuse the fixed components and callbacks without evaluating the template again.
 
 Static component definitions do not make the rendered interface static. Typed bindings and standard expressions and functions support changing text and values, validation, formatting, and visibility. `Template` supports data-bound list membership. These features change renderer-evaluated data, not the mounted component tree.
 
@@ -57,20 +57,20 @@ A2UI represents the tree as a flat component list with generated ID references. 
         {
           "id": "root",
           "component": "Column",
-          "children": ["root.0", "root.1"]
+          "children": ["root_i0", "root_i1"]
         },
         {
-          "id": "root.0",
+          "id": "root_i0",
           "component": "Text",
           "text": { "@path": "/value" }
         },
         {
-          "id": "root.1",
+          "id": "root_i1",
           "component": "Button",
-          "child": "root.1.child",
+          "child": "root_i1_k5_child",
           "action": { "event": { "name": "increment" } }
         },
-        { "id": "root.1.child", "component": "Text", "text": "Increment" }
+        { "id": "root_i1_k5_child", "component": "Text", "text": "Increment" }
       ],
       "dataModel": { "value": 0 }
     }

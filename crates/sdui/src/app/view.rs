@@ -19,9 +19,9 @@ pub fn validate(
             ApplicationError::InvalidView(format!("component {id:?} needs a string component type"))
         })?;
 
-        if !is_component_id(id) {
+        if !is_identifier(id) {
             return Err(ApplicationError::InvalidView(format!(
-                "component id {id:?} is not a period-separated UAX #31 identifier"
+                "component id {id:?} is not a valid UAX #31 identifier"
             )));
         }
         if !is_identifier(name) || name == "Surface" {
@@ -63,13 +63,6 @@ pub fn validate(
         }
     }
     Ok(())
-}
-
-fn is_component_id(value: &str) -> bool {
-    value.split('.').all(|segment| {
-        !segment.is_empty()
-            && (is_identifier(segment) || segment.bytes().all(|byte| byte.is_ascii_digit()))
-    })
 }
 
 fn is_identifier(value: &str) -> bool {

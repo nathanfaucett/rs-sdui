@@ -4,9 +4,6 @@ Renderer-independent processor connections, browser transports, and SharedWorker
 
 This package does not mount components, create renderer elements, or depend on a UI framework. Use React, Svelte, Lit, native elements, or another A2UI-compatible renderer. The browser example mounts `@sdui/a2ui-svelte-basic`; other applications own their renderer adapters.
 
-## External publication
-
-**Release blocker:** External publication requires an official `@a2ui/web_core` release with period-separated component-ID grammar: nonempty UAX #31 or ASCII-digit segments. The workspace patch does not flow to published consumers. Clean package publication against unpatched `0.16.1` is unsupported.
 
 ## Transport
 

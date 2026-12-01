@@ -97,12 +97,12 @@ fn template_children_emit_standard_references_and_keep_handlers() {
                 {
                     "id": "root",
                     "component": "Column",
-                    "children": {"componentId": "root.0", "path": "/items"}
+                    "children": {"componentId": "root_i0", "path": "/items"}
                 },
                 {
-                    "id": "root.0",
+                    "id": "root_i0",
                     "component": "Button",
-                    "child": "root.0.child",
+                    "child": "root_i0_k5_child",
                     "action": {
                         "event": {
                             "name": "clear",
@@ -111,14 +111,17 @@ fn template_children_emit_standard_references_and_keep_handlers() {
                     }
                 },
                 {
-                    "id": "root.0.child",
+                    "id": "root_i0_k5_child",
                     "component": "Text",
                     "text": {"@path": "label"}
                 }
             ])
         );
 
-        let updates = app.handle(action("root.0", "clear", "main")).await.unwrap();
+        let updates = app
+            .handle(action("root_i0", "clear", "main"))
+            .await
+            .unwrap();
         assert_eq!(updates, Vec::new());
     });
 }
@@ -128,7 +131,7 @@ fn components_render_state_and_actions() {
     block_on(async {
         let mut app = mounted_counter();
         let updates = app
-            .handle(action("root.1", "increment", "main"))
+            .handle(action("root_i1", "increment", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 1);
@@ -145,7 +148,7 @@ fn components_render_state_and_actions() {
             .unwrap_err();
         assert_eq!(app.state().count, 1);
         assert_eq!(
-            app.handle(action("root.1", "increment", "other"))
+            app.handle(action("root_i1", "increment", "other"))
                 .await
                 .unwrap_err(),
             ApplicationError::UnexpectedSurface {
@@ -155,7 +158,7 @@ fn components_render_state_and_actions() {
         );
 
         // A no-op still repairs input changes made only inside the renderer.
-        let updates = app.handle(action("root.2", "noop", "main")).await.unwrap();
+        let updates = app.handle(action("root_i2", "noop", "main")).await.unwrap();
         assert_eq!(updates.len(), 1);
         assert!(matches!(
             &updates[0],
@@ -186,7 +189,7 @@ fn event_names_are_scoped_by_surface_and_source_component() {
         let initial = serde_json::to_value(messages).unwrap();
         assert_eq!(
             initial[0]["createSurface"]["components"][0]["children"],
-            json!(["root.0", "root.1"])
+            json!(["root_i0", "root_i1"])
         );
         assert_eq!(
             initial[0]["createSurface"]["components"][1]["action"],
@@ -197,11 +200,11 @@ fn event_names_are_scoped_by_surface_and_source_component() {
             json!({"event": {"name": "select"}})
         );
 
-        app.handle(action("root.0", "select", "main"))
+        app.handle(action("root_i0", "select", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 1);
-        app.handle(action("root.1", "select", "main"))
+        app.handle(action("root_i1", "select", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 2);
@@ -245,7 +248,7 @@ fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
     block_on(async {
         let (mut app, messages) = detail().mount("main").unwrap();
         let initial = serde_json::to_value(&messages[0]).unwrap();
-        let updates = app.handle(action("root.1", "hide", "main")).await.unwrap();
+        let updates = app.handle(action("root_i1", "hide", "main")).await.unwrap();
         assert_eq!(updates.len(), 1);
         assert!(matches!(
             &updates[0],
@@ -298,12 +301,12 @@ fn async_effects_apply_io_results_and_failed_effects_roll_back() {
         .mount("main")
         .unwrap();
 
-        assert_send(app.handle(action("root.1", "load", "main")))
+        assert_send(app.handle(action("root_i1", "load", "main")))
             .await
             .unwrap();
         assert_eq!(app.state().count, 42);
         let components = serde_json::to_value(app.snapshot()).unwrap();
-        app.handle(action("root.2", "fail", "main"))
+        app.handle(action("root_i2", "fail", "main"))
             .await
             .unwrap_err();
         assert_eq!(app.state().count, 42);
@@ -368,18 +371,18 @@ fn action_and_next_state_failures_preserve_fixed_runtime_behavior() {
         .unwrap();
         let initial = serde_json::to_value(app.snapshot()).unwrap();
 
-        app.handle(action("root.0", "action_failure", "main"))
+        app.handle(action("root_i0", "action_failure", "main"))
             .await
             .unwrap_err();
         assert_eq!(app.state().value, 0);
-        app.handle(action("root.1", "serialization_failure", "main"))
+        app.handle(action("root_i1", "serialization_failure", "main"))
             .await
             .unwrap_err();
         assert_eq!(app.state().value, 0);
         assert!(!app.state().fail_serialization);
         assert_eq!(serde_json::to_value(app.snapshot()).unwrap(), initial);
 
-        app.handle(action("root.2", "increment", "main"))
+        app.handle(action("root_i2", "increment", "main"))
             .await
             .unwrap();
         assert_eq!(app.state().value, 1);

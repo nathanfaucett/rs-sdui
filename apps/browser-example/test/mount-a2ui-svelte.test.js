@@ -14,17 +14,17 @@ function todoSnapshot(title, surfaceId = "main") {
       surfaceId,
       catalogId: CATALOG_ID,
       components: [
-        { id: "root", component: "Column", children: ["root.0", "root.1"] },
-        { id: "root.0", component: "Text", text: { "@path": "/draft" } },
+        { id: "root", component: "Column", children: ["root_i0", "root_i1"] },
+        { id: "root_i0", component: "Text", text: { "@path": "/draft" } },
         {
-          id: "root.1",
+          id: "root_i1",
           component: "Button",
-          child: "root.1.child",
+          child: "root_i1_k5_child",
           action: {
             event: { name: "add_todo", context: { title: { "@path": "/draft" } } },
           },
         },
-        { id: "root.1.child", component: "Text", text: "Add task" },
+        { id: "root_i1_k5_child", component: "Text", text: "Add task" },
       ],
       dataModel: { draft: title, todos: [], filter: "all", nextId: 1 },
     },
@@ -70,7 +70,7 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
   assert.equal(sent[0].version, "1.0");
   assert.equal(sent[0].action.name, "add_todo");
   assert.equal(sent[0].action.surfaceId, "mount.selected");
-  assert.equal(sent[0].action.sourceComponentId, "root.1");
+  assert.equal(sent[0].action.sourceComponentId, "root_i1");
   assert.deepEqual(sent[0].action.context, { title: "Learn A2UI" });
 
   stream.publish({

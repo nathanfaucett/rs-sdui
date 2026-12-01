@@ -20,9 +20,6 @@ pnpm add -D zod@4.6.7
 
 The browser root entry does not require Zod 4.
 
-## External publication
-
-**Release blocker:** External publication requires an official `@a2ui/web_core` release with period-separated component-ID grammar: nonempty UAX #31 or ASCII-digit segments. The workspace patch does not flow to published consumers. Clean package publication against unpatched `0.16.1` is unsupported.
 
 ## Cascade layer and theme
 

@@ -56,12 +56,12 @@ fn generated_components_render_nested_standard_a2ui_messages() {
                 "surfaceId": "booking",
                 "catalogId": v1::CATALOG_ID,
                 "components": [
-                    {"id": "root", "component": "Column", "children": ["root.0", "root.1"]},
-                    {"id": "root.0", "component": "Text", "text": {"@path": "/trip/name"}},
+                    {"id": "root", "component": "Column", "children": ["root_i0", "root_i1"]},
+                    {"id": "root_i0", "component": "Text", "text": {"@path": "/trip/name"}},
                     {
-                        "id": "root.1",
+                        "id": "root_i1",
                         "component": "Button",
-                        "child": "root.1.child",
+                        "child": "root_i1_k5_child",
                         "action": {
                             "event": {
                                 "name": "confirm_booking",
@@ -70,7 +70,7 @@ fn generated_components_render_nested_standard_a2ui_messages() {
                         },
                         "variant": "primary"
                     },
-                    {"id": "root.1.child", "component": "Text", "text": "Confirm booking"}
+                    {"id": "root_i1_k5_child", "component": "Text", "text": "Confirm booking"}
                 ],
                 "dataModel": {
                     "trip": {"name": "Berlin to San Francisco"},
@@ -143,8 +143,8 @@ fn generated_tabs_reference_nested_children_without_positional_id_assumptions() 
         .as_str()
         .expect("second tab must reference a child");
     assert_ne!(first_id, second_id);
-    assert!(first_id.starts_with(&format!("{tabs_id}.")));
-    assert!(second_id.starts_with(&format!("{tabs_id}.")));
+    assert!(first_id.starts_with(&format!("{tabs_id}_")));
+    assert!(second_id.starts_with(&format!("{tabs_id}_")));
     assert_eq!(by_id[first_id]["text"], "First tab content");
 
     let nested = by_id[second_id];
@@ -226,9 +226,9 @@ fn generated_functions_work_as_component_inputs() {
                 "surfaceId": "functions",
                 "catalogId": v1::CATALOG_ID,
                 "components": [
-                    {"id": "root", "component": "Column", "children": ["root.0", "root.1"]},
+                    {"id": "root", "component": "Column", "children": ["root_i0", "root_i1"]},
                     {
-                        "id": "root.0",
+                        "id": "root_i0",
                         "component": "Text",
                         "text": {
                             "@call": "formatString",
@@ -237,9 +237,9 @@ fn generated_functions_work_as_component_inputs() {
                         }
                     },
                     {
-                        "id": "root.1",
+                        "id": "root_i1",
                         "component": "Button",
-                        "child": "root.1.child",
+                        "child": "root_i1_k5_child",
                         "action": {
                             "functionCall": {
                                 "@call": "openUrl",
@@ -248,7 +248,7 @@ fn generated_functions_work_as_component_inputs() {
                             }
                         }
                     },
-                    {"id": "root.1.child", "component": "Text", "text": "Open booking"}
+                    {"id": "root_i1_k5_child", "component": "Text", "text": "Open booking"}
                 ]
             }
         })

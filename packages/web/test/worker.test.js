@@ -102,7 +102,7 @@ test("worker supplies mount identity before snapshots and serialized actions", a
     action: {
       name: "update",
       surfaceId: SURFACE_ID,
-      sourceComponentId: "root.0",
+      sourceComponentId: "root_i0",
       timestamp: "2026-11-30T00:00:00Z",
       context: {},
     },

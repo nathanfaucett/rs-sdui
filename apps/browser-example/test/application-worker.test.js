@@ -71,7 +71,7 @@ test("real WASM worker startup preserves mount identity and the static applicati
     (component) => component.action?.event?.name === "add_todo"
   );
   assert.ok(addButton, "the generated tree contains the add action");
-  assert.match(addButton.id, /^root\./);
+  assert.match(addButton.id, /^root_/);
 
   const second = new MockPort();
   workerScope.onconnect({ ports: [second] });

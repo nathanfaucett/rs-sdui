@@ -81,7 +81,7 @@ let update_messages = app.handle(action).await?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`Application::new` stores the catalog, initial state, and template without deployment identity. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic period-separated component IDs, extracts and validates fixed callbacks, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
+`Application::new` stores the catalog, initial state, and template without deployment identity. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic UAX #31-compatible component IDs, extracts and validates fixed callbacks, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
 
 Static components still support dynamic data. Typed bindings, standard expressions and functions, validation, formatting, data-bound visibility, and `Template` list membership change renderer-evaluated values without changing component definitions.
 

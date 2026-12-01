@@ -10,7 +10,7 @@
 - [x] Separate unmounted and mounted types make action handling and snapshots unavailable before a successful mount.
 - [x] Mount consumes the unmounted definition and returns a mounted runtime only after complete template, callback, binding, state, and message validation succeeds.
 - [x] Mount invokes supplied view and nested component functions exactly once, walks the tree once, generates IDs, extracts typed callbacks and fixed binding metadata, serializes initial state, and emits one standard `createSurface`.
-- [x] Generated component IDs are deterministic, unique within the surface, and period-separated using existing child keys or child indices; no random UUID dependency is introduced.
+- [x] Generated component IDs are deterministic, unique within the surface, and UAX #31-compatible using unambiguous child keys or child indices; no random UUID dependency or SDK patch is introduced.
 - [x] The A2UI-required reserved `root` component ID remains a mount implementation detail, and all generated child, template, and action source references resolve correctly.
 - [x] Invalid callback state types, duplicate handlers, invalid templates, and invalid initial state fail mount without publishing a partial surface.
 - [x] The mount-supplied surface ID is used for initial messages, action validation, data updates, snapshots, renderer-function context owned by the application, and close.

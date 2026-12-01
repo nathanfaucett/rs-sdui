@@ -162,9 +162,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-patchedDependencies:
-  '@a2ui/web_core@0.16.1': 8ca646a8b4b1187f206864f3d401dc19e3da05d7a6269ef224c33554d7b4b943
-
 importers:
 
   .:
@@ -180,7 +177,7 @@ importers:
     dependencies:
       '@a2ui/web_core':
         specifier: 0.16.1
-        version: 0.16.1(patch_hash=8ca646a8b4b1187f206864f3d401dc19e3da05d7a6269ef224c33554d7b4b943)
+        version: 0.16.1
       '@lucide/svelte':
         specifier: 1.81.0
         version: 1.81.0(svelte@5.59.2)
@@ -226,7 +223,7 @@ importers:
     devDependencies:
       '@a2ui/web_core':
         specifier: 0.16.1
-        version: 0.16.1(patch_hash=8ca646a8b4b1187f206864f3d401dc19e3da05d7a6269ef224c33554d7b4b943)
+        version: 0.16.1
       '@sveltejs/package':
         specifier: ^2.5.8
         version: 2.5.8(svelte@5.59.2)(typescript@5.9.3)
@@ -269,7 +266,7 @@ importers:
     devDependencies:
       '@a2ui/web_core':
         specifier: 0.16.1
-        version: 0.16.1(patch_hash=8ca646a8b4b1187f206864f3d401dc19e3da05d7a6269ef224c33554d7b4b943)
+        version: 0.16.1
       '@storybook/svelte-vite':
         specifier: 10.6.9
         version: 10.6.9(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.3.8(@types/node@26.6.6)))(storybook@10.6.9(react@19.3.1))(svelte@5.59.2)(vite@8.3.8(@types/node@26.6.6))
@@ -317,7 +314,7 @@ importers:
     devDependencies:
       '@a2ui/web_core':
         specifier: 0.16.1
-        version: 0.16.1(patch_hash=8ca646a8b4b1187f206864f3d401dc19e3da05d7a6269ef224c33554d7b4b943)
+        version: 0.16.1
 
 packages:
 
@@ -2116,7 +2113,7 @@ packages:
 
 snapshots:
 
-  '@a2ui/web_core@0.16.1(patch_hash=8ca646a8b4b1187f206864f3d401dc19e3da05d7a6269ef224c33554d7b4b943)':
+  '@a2ui/web_core@0.16.1':
     dependencies:
       '@lit/context': 1.1.6
       '@preact/signals-core': 1.14.5

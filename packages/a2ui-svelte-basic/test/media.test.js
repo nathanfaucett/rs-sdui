@@ -19,7 +19,9 @@ test("Image implements every fit and size variant with reactive safe URLs", asyn
   assert.equal(image.getAttribute("alt"), "A photo");
   assert.match(image.className, /object-fill/);
   assert.match(image.className, /max-w-full/);
-  assert.match(image.className, /size-64/);
+  assert.match(image.className, /w-64/);
+  assert.match(image.className, /h-auto/);
+  assert.doesNotMatch(image.className, /size-64/);
   assert.equal(image.style.getPropertyValue("--a2ui-weight"), "2");
 
   const fits = {
@@ -38,9 +40,9 @@ test("Image implements every fit and size variant with reactive safe URLs", asyn
   const variants = {
     icon: ["size-6"],
     avatar: ["rounded-full", "size-10"],
-    smallFeature: ["max-w-24", "size-24"],
-    mediumFeature: ["max-w-full", "size-64"],
-    largeFeature: ["max-h-96", "size-96"],
+    smallFeature: ["max-w-24", "w-24", "h-auto"],
+    mediumFeature: ["max-w-full", "w-64", "h-auto"],
+    largeFeature: ["max-h-96", "w-96", "h-auto"],
     header: ["h-48", "w-full"],
   };
   for (const [variant, classNames] of Object.entries(variants)) {

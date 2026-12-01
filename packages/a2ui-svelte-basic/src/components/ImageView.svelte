@@ -20,9 +20,9 @@ const fitClasses = {
 const variantClasses = {
   icon: "size-6",
   avatar: "size-10 rounded-full",
-  smallFeature: "size-24 max-w-24",
-  mediumFeature: "size-64 max-w-full",
-  largeFeature: "size-96 max-h-96",
+  smallFeature: "h-auto w-24 max-w-24",
+  mediumFeature: "h-auto w-64 max-w-full",
+  largeFeature: "h-auto w-96 max-h-96",
   header: "h-48 w-full",
 } as const;
 let safeUrl = $derived(sanitizeMediaUrl(url));

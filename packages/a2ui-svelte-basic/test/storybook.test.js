@@ -66,7 +66,7 @@ test("every enum value generates one single-property story, including union memb
     for (const [property, values] of Object.entries(properties)) {
       for (const value of values) {
         assert.ok(
-          story.source.includes(`args: { ...baseArgs, ${property}: ${JSON.stringify(value)} },`),
+          story.source.includes(`args: { ...baseArgs, ${property}: ${JSON.stringify(value)}`),
           `${componentName}.${property}: ${value}`
         );
       }

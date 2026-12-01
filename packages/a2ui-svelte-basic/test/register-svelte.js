@@ -4,7 +4,7 @@ import { compile, compileModule } from "svelte/compiler";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier.endsWith(".js") && context.parentURL?.includes("/src/")) {
+    if (specifier.endsWith(".js") && /^\.{1,2}\//.test(specifier)) {
       const source = new URL(specifier.replace(/\.js$/, ".ts"), context.parentURL);
       if (existsSync(source)) return { url: source.href, shortCircuit: true };
     }

@@ -1,3 +1,4 @@
+import { DataModel } from "@a2ui/web_core";
 import type { CatalogComponent } from "@sdui/a2ui-svelte/authoring";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { z } from "zod";
@@ -293,6 +294,38 @@ function serialize(value: unknown, depth = 0): string {
   return JSON.stringify(value);
 }
 
+function bindingPath(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const path = (value as Record<string, unknown>)["@path"];
+  return typeof path === "string" ? path : undefined;
+}
+
+function controlArgsFor(
+  properties: Record<string, unknown>,
+  dataModel: Record<string, unknown>
+): Record<string, unknown> {
+  const model = new DataModel(dataModel);
+  const args = Object.fromEntries(
+    Object.entries(properties).map(([property, value]) => {
+      const path = bindingPath(value);
+      return [property, path === undefined ? value : model.get(path)];
+    })
+  );
+  model.dispose();
+  return args;
+}
+
+function controlArgsSource(
+  properties: Record<string, unknown>,
+  dataModel: Record<string, unknown>,
+  exclude?: string
+): string {
+  return Object.entries(controlArgsFor(properties, dataModel))
+    .filter(([property]) => property !== exclude && bindingPath(properties[property]) !== undefined)
+    .map(([property, value]) => `, ${propertyKey(property)}: ${JSON.stringify(value)}`)
+    .join("");
+}
+
 function controlFor(schema: JsonSchema): Record<string, unknown> {
   if (schema.enum) {
     return { control: "select", options: schema.enum };
@@ -453,20 +486,21 @@ function parseSupportingComponent(
 }
 
 function generateStory(component: CatalogComponent, fixture: StoryFixture): GeneratedStory {
-  const baseArgs = parseProperties(component, fixture.properties);
+  const baseProperties = parseProperties(component, fixture.properties);
+  const dataModel = fixture.dataModel ?? {};
+  const baseArgs = controlArgsFor(baseProperties, dataModel);
   const supportingComponents = supportingComponentsFor(
     component.name,
-    baseArgs,
+    baseProperties,
     fixture.supportingComponents
   );
-  const dataModel = fixture.dataModel ?? {};
   const variantHarness = Object.fromEntries(
     Object.entries(fixture.variants ?? {}).map(([property, recipes]) => [
       property,
       Object.fromEntries(
         Object.entries(recipes).map(([value, recipe]) => {
           const properties = parseProperties(component, {
-            ...baseArgs,
+            ...baseProperties,
             [property]: value,
           });
           return [
@@ -500,7 +534,12 @@ function generateStory(component: CatalogComponent, fixture: StoryFixture): Gene
   });
   const variantStories = variants.map(({ property, value }) => {
     const exportName = `${pascalCase(property)}${pascalCase(String(value))}`;
-    return `export const ${exportName}: Story = {\n  name: ${JSON.stringify(`${property}: ${String(value)}`)},\n  args: { ...baseArgs, ${propertyKey(property)}: ${JSON.stringify(value)} },\n};`;
+    const recipe = fixture.variants?.[property]?.[String(value)];
+    const recipeArgs =
+      recipe?.dataModel === undefined
+        ? ""
+        : controlArgsSource({ ...baseProperties, [property]: value }, recipe.dataModel, property);
+    return `export const ${exportName}: Story = {\n  name: ${JSON.stringify(`${property}: ${String(value)}`)},\n  args: { ...baseArgs, ${propertyKey(property)}: ${JSON.stringify(value)}${recipeArgs} },\n};`;
   });
   const examples = (fixture.examples ?? []).map((example) => {
     const exportName = pascalCase(example.name);
@@ -512,9 +551,10 @@ function generateStory(component: CatalogComponent, fixture: StoryFixture): Gene
     const inheritedSupporting = example.supportingComponents ?? fixture.supportingComponents;
     const supporting = supportingComponentsFor(component.name, properties, inheritedSupporting);
     const exampleDataModel = example.dataModel ?? fixture.dataModel ?? {};
+    const args = controlArgsFor(properties, exampleDataModel);
     return {
-      declarations: `const ${variableName}SupportingComponents: readonly Record<string, unknown>[] = ${serialize(supporting)};\nconst ${variableName}DataModel: Record<string, unknown> = ${serialize(exampleDataModel)};`,
-      source: `export const ${exportName}: Story = {\n  name: ${JSON.stringify(example.name)},\n  args: ${serialize(properties, 1)},\n  parameters: { harness: { supportingComponents: ${variableName}SupportingComponents, dataModel: ${variableName}DataModel } },\n};`,
+      declarations: `const ${variableName}Properties: Record<string, unknown> = ${serialize(properties)};\nconst ${variableName}Args: Record<string, unknown> = ${serialize(args)};\nconst ${variableName}SupportingComponents: readonly Record<string, unknown>[] = ${serialize(supporting)};\nconst ${variableName}DataModel: Record<string, unknown> = ${serialize(exampleDataModel)};`,
+      source: `export const ${exportName}: Story = {\n  name: ${JSON.stringify(example.name)},\n  args: { ...${variableName}Args },\n  parameters: { harness: { properties: ${variableName}Properties, supportingComponents: ${variableName}SupportingComponents, dataModel: ${variableName}DataModel } },\n};`,
     };
   });
   const stories = [
@@ -523,6 +563,7 @@ function generateStory(component: CatalogComponent, fixture: StoryFixture): Gene
     ...examples.map((example) => example.source),
   ].join("\n\n");
   const source = `// Generated by generate:stories. Do not edit.
+import { DataModel } from "@a2ui/web_core";
 import type { Meta, StoryObj } from "@storybook/svelte-vite";
 import type { ComponentProps } from "svelte";
 import { action } from "storybook/actions";
@@ -531,6 +572,7 @@ import SurfaceHarness from "../SurfaceHarness.svelte";
 type HarnessProps = ComponentProps<typeof SurfaceHarness> & Record<string, unknown>;
 
 const emitAction = action("a2ui");
+const baseProperties: Record<string, unknown> = ${serialize(baseProperties)};
 const baseArgs: Record<string, unknown> = ${serialize(baseArgs)};
 const supportingComponents: readonly Record<string, unknown>[] = ${serialize(supportingComponents)};
 const dataModel: Record<string, unknown> = ${serialize(dataModel)};
@@ -538,27 +580,44 @@ ${examples.map((example) => example.declarations).join("\n")}
 
 type HarnessRecipe = {
   componentId: string;
+  properties: Record<string, unknown>;
   supportingComponents: readonly Record<string, unknown>[];
   dataModel: Record<string, unknown>;
 };
+const bindingPath = (value: unknown): string | undefined => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const path = (value as Record<string, unknown>)["@path"];
+  return typeof path === "string" ? path : undefined;
+};
+
 const variantHarness: Record<string, Record<string, Partial<HarnessRecipe>>> = ${serialize(variantHarness)};
 const harnessForArgs = (
   args: Record<string, unknown>,
   storyHarness: Partial<HarnessRecipe> = {}
 ): HarnessRecipe => {
-  let harness: HarnessRecipe = { componentId: ${JSON.stringify(fixture.componentId ?? "root")}, supportingComponents, dataModel };
+  let harness: HarnessRecipe = { componentId: ${JSON.stringify(fixture.componentId ?? "root")}, properties: baseProperties, supportingComponents, dataModel };
   for (const [property, recipes] of Object.entries(variantHarness)) {
     const recipe = recipes[String(args[property])];
     if (recipe) harness = { ...harness, ...recipe };
   }
-  return { ...harness, ...storyHarness };
+  harness = { ...harness, ...storyHarness };
+  const model = new DataModel(harness.dataModel);
+  const properties = { ...harness.properties, ...args };
+  for (const [property, value] of Object.entries(harness.properties)) {
+    const path = bindingPath(value);
+    if (path === undefined) continue;
+    properties[property] = value;
+    if (Object.hasOwn(args, property)) model.set(path, args[property]);
+  }
+  const controlledDataModel = model.get<Record<string, unknown>>("/");
+  model.dispose();
+  return { ...harness, properties, dataModel: controlledDataModel };
 };
 
 const renderSurface = (args: Record<string, unknown>, storyHarness: Partial<HarnessRecipe> = {}) => ({
   Component: SurfaceHarness,
   props: {
     component: ${JSON.stringify(component.name)},
-    properties: args,
     onAction: emitAction,
     ...harnessForArgs(args, storyHarness),
   },

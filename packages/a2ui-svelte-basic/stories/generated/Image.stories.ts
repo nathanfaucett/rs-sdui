@@ -49,11 +49,11 @@ const meta: Meta<HarnessProps> = {
   title: "Basic/Image",
   argTypes: {
     url: {
-      control: "object",
+      control: "text",
       description: "The URL of the image to display."
     },
     description: {
-      control: "object",
+      control: "text",
       description: "Accessibility text for the image."
     },
     fit: {

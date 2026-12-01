@@ -121,7 +121,7 @@ test("Text stories apply schema defaults and expose schema-derived Controls", ()
   assert.match(text.source, /export const VariantCaption: Story =/);
   assert.match(text.source, /export const VariantBody: Story =/);
   assert.equal(text.source.match(/export const \w+: Story =/g)?.length, 3);
-  assert.match(text.source, /text: \{\s*control: "object",\s*description:/);
+  assert.match(text.source, /text: \{\s*control: "text",\s*description:/);
   assert.match(
     text.source,
     /variant: \{\s*control: "select",\s*options: \["caption", "body"\],\s*description: "A hint for the base text style\."/
@@ -167,8 +167,8 @@ test("TextField stories bind their value to the data model", () => {
   assert.match(textField.source, /number: \{\s*dataModel: \{\s*name: "42"/);
   assert.match(textField.source, /\.\.\.harnessForArgs\(args, storyHarness\)/);
 
-  assert.match(textField.source, /label: \{\s*control: "object",\s*description:/);
-  assert.match(textField.source, /value: \{\s*control: "object",\s*description:/);
+  assert.match(textField.source, /label: \{\s*control: "text",\s*description:/);
+  assert.match(textField.source, /value: \{\s*control: "text",\s*description:/);
   assert.match(textField.source, /weight: \{\s*control: "number"/);
   assert.match(textField.source, /options: \["longText", "number", "shortText", "obscured"\]/);
   assert.equal(textField.source.match(/export const \w+: Story =/g)?.length, 6);
@@ -290,15 +290,21 @@ test("all schema property categories expose Controls without internal harness ar
   const choicePicker = stories.find((story) => story.componentName === "ChoicePicker");
   const slider = stories.find((story) => story.componentName === "Slider");
   const dateTime = stories.find((story) => story.componentName === "DateTimeInput");
+  const checkBox = stories.find((story) => story.componentName === "CheckBox");
   const icon = stories.find((story) => story.componentName === "Icon");
-  assert.ok(choicePicker && slider && dateTime && icon);
+  assert.ok(choicePicker && slider && dateTime && checkBox && icon);
   assert.match(choicePicker.source, /options: \{\s*control: "object",\s*description:/);
   assert.match(choicePicker.source, /filterable: \{\s*control: "boolean",\s*description:/);
   assert.match(slider.source, /min: \{\s*control: "number",\s*description:/);
+  assert.match(slider.source, /value: \{\s*control: "number",\s*description:/);
+  assert.match(checkBox.source, /value: \{\s*control: "boolean",\s*description:/);
   assert.match(slider.source, /steps: \{\s*control: \{\s*type: "number",\s*min: 1\s*\}/);
   assert.match(dateTime.source, /enableDate: \{\s*control: "boolean",\s*description:/);
   assert.match(dateTime.source, /enableTime: \{\s*control: "boolean",\s*description:/);
-  assert.match(icon.source, /name: \{\s*control: "object",\s*description:/);
+  assert.match(
+    icon.source,
+    /name: \{\s*control: "select",\s*options: \["accountCircle", "add", "arrowBack"/
+  );
   for (const story of stories) {
     const argTypes = story.source.split("argTypes:")[1]?.split("parameters:")[0];
     assert.ok(argTypes, story.componentName);

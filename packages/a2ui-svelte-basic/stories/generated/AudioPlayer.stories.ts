@@ -47,11 +47,11 @@ const meta: Meta<HarnessProps> = {
   title: "Basic/AudioPlayer",
   argTypes: {
     url: {
-      control: "object",
+      control: "text",
       description: "The URL of the audio to be played."
     },
     description: {
-      control: "object",
+      control: "text",
       description: "A description of the audio, such as a title or summary."
     },
     weight: {

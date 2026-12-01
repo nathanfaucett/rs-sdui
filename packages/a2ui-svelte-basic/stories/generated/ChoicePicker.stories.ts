@@ -87,7 +87,7 @@ const meta: Meta<HarnessProps> = {
       control: "object"
     },
     label: {
-      control: "object",
+      control: "text",
       description: "The label for the group of options."
     },
     variant: {

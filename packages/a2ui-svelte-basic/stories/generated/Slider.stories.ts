@@ -68,7 +68,7 @@ const meta: Meta<HarnessProps> = {
       control: "object"
     },
     label: {
-      control: "object",
+      control: "text",
       description: "The label for the slider."
     },
     min: {
@@ -80,7 +80,7 @@ const meta: Meta<HarnessProps> = {
       description: "The maximum value of the slider."
     },
     value: {
-      control: "object",
+      control: "number",
       description: "The current value of the slider."
     },
     steps: {

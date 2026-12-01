@@ -47,11 +47,11 @@ const meta: Meta<HarnessProps> = {
   title: "Basic/Video",
   argTypes: {
     url: {
-      control: "object",
+      control: "text",
       description: "The URL of the video to display."
     },
     posterUrl: {
-      control: "object",
+      control: "text",
       description: "The URL of the poster image to display before the video plays."
     },
     weight: {

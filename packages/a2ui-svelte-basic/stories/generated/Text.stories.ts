@@ -47,7 +47,7 @@ const meta: Meta<HarnessProps> = {
   title: "Basic/Text",
   argTypes: {
     text: {
-      control: "object",
+      control: "text",
       description: "The text content to display. While simple Markdown formatting is supported (i.e. without HTML, images, or links), utilizing dedicated UI components is generally preferred for a richer and more structured presentation."
     },
     variant: {

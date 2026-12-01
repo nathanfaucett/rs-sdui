@@ -74,7 +74,7 @@ const meta: Meta<HarnessProps> = {
       control: "object"
     },
     value: {
-      control: "object",
+      control: "text",
       description: "The selected date and/or time value in ISO 8601 format. If not yet set, initialize with an empty string."
     },
     enableDate: {
@@ -86,15 +86,15 @@ const meta: Meta<HarnessProps> = {
       description: "If true, allows the user to select a time."
     },
     min: {
-      control: "object",
+      control: "text",
       description: "The minimum allowed date/time in ISO 8601 format."
     },
     max: {
-      control: "object",
+      control: "text",
       description: "The maximum allowed date/time in ISO 8601 format."
     },
     label: {
-      control: "object",
+      control: "text",
       description: "The text label for the input field."
     },
     weight: {

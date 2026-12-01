@@ -295,6 +295,14 @@ function controlFor(schema: JsonSchema): Record<string, unknown> {
   if (schema.enum) {
     return { control: "select", options: schema.enum };
   }
+  const literal = [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].find(
+    (candidate) =>
+      candidate.type === "string" ||
+      candidate.type === "number" ||
+      candidate.type === "integer" ||
+      candidate.type === "boolean"
+  );
+  if (literal) return controlFor(literal);
   if (schema.anyOf || schema.oneOf || schema.type === "object" || schema.type === "array") {
     return { control: "object" };
   }

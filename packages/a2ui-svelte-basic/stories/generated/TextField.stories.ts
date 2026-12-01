@@ -80,15 +80,15 @@ const meta: Meta<HarnessProps> = {
       control: "object"
     },
     label: {
-      control: "object",
+      control: "text",
       description: "The text label for the input field."
     },
     value: {
-      control: "object",
+      control: "text",
       description: "The value of the text field."
     },
     placeholder: {
-      control: "object",
+      control: "text",
       description: "The placeholder text for the input field."
     },
     variant: {

@@ -65,11 +65,11 @@ const meta: Meta<HarnessProps> = {
       control: "object"
     },
     label: {
-      control: "object",
+      control: "text",
       description: "The text to display next to the checkbox."
     },
     value: {
-      control: "object",
+      control: "boolean",
       description: "The current state of the checkbox (true for checked, false for unchecked)."
     },
     weight: {

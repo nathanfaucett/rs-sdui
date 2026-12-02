@@ -119,7 +119,7 @@ let help = Button::new(
 );
 ```
 
-Use renderer functions for formatting, checks, and local actions. Use `Event` transitions for authoritative application state. Use agent functions for discrete backend operations without an LLM turn.
+Use renderer functions for formatting, checks, and local actions. During this migration, use `Event` transitions for temporary element-scoped behavior and the catalog commands below for authoritative behavior independent of elements. Other agent functions remain available for discrete backend operations without an LLM turn.
 
 The optional `sdui::function` module validates complete function calls offline against the official common schema and each catalog. `AgentFunctions::register` deserializes resolved arguments into a Rust type and validates the return JSON. `RendererFunctionCalls` correlates `functionCallId`, validates results, and supports optional timeouts, explicit cancellation, surface cancellation, and disposal. No executor or transport is selected.
 
@@ -144,6 +144,31 @@ match processor.process(renderer_message).await {
 ```
 
 Complex catalog schema shapes without a small safe Rust mapping accept `serde_json::Value`; the generator does not invent replacement semantics. Generated conversions respect the declared return type, caller permissions, and user-activation requirements. Raw `FunctionCall` remains the low-level escape hatch. Multiple catalogs can be used on one surface with the standard `@catalogId` and `catalogId` fields.
+
+### Application commands
+
+An application-owned catalog function with `returnType: "void"` and `allowedCallers: "rendererOrAgent"` declares an authoritative application command. The generator emits its ordinary view function builder, a `*Args` Rust type from the same argument schema, and typed `*Function::register` and `*Function::register_effect` methods. Application code does not duplicate the argument struct or attach the command to a component ID.
+
+Enable the `function` feature, supply the catalogs before registration, and register behavior independently of the fallback view:
+
+```rust,ignore
+let catalogs = sdui::function::CatalogSet::from_json(include_str!("catalog.json"))?;
+let mut application = Application::new(counter::CATALOG_ID, Counter::default(), view)
+    .with_catalogs(catalogs);
+counter::functions::IncrementFunction::register(
+    &mut application,
+    |state: &Counter, args: counter::functions::IncrementArgs| Counter {
+        count: state.count + args.amount,
+    },
+)?;
+let (mut application, initial_messages) = application.mount("counter")?;
+```
+
+A fallback button uses `counter::functions::increment(1)` as its standard function-call action. The renderer sends that action as a standard `callAgentFunction`; a native caller can send the same message without a source component. Pass either that message or a temporary element-scoped action to `MountedApplication::handle_message`. The existing `handle(ActionMessage)` API remains operational during this migration.
+
+Calls are validated against the selected catalog and deserialized into the generated argument type before the transition runs. A successful command commits the next state, emits path-scoped `updateDataModel` messages, and then emits its correlated `agentFunctionResponse` with `value: null`. `state()` and `snapshot()` expose the committed state. Validation, transition, effect, and next-state serialization failures emit no updates, preserve the previous state, and return a correlated standard function error.
+
+`handle_message` borrows the mounted application mutably for the complete call, so direct callers serialize command execution within that session. Session transports must preserve their existing per-session queues. Commands are not retried. State commits are atomic, but completed external effects cannot be rolled back when a later step fails. These rules add no message fields, retries, custom envelopes, or renderer requirements.
 
 ## Author a surface without the runtime
 

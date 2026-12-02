@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/a2ui/command-catalog.json",
+  "protocolVersion": "1.0",
+  "catalogId": "test:catalog",
+  "functions": {
+    "increment": {
+      "type": "object",
+      "description": "Increments the counter.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "increment"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "type": "integer"
+            }
+          },
+          "required": ["amount"],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call", "args"]
+    },
+    "setCount": {
+      "type": "object",
+      "description": "Sets the counter without a fallback component.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "setCount"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "integer"
+            }
+          },
+          "required": ["value"],
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call", "args"]
+    },
+    "failTransition": {
+      "type": "object",
+      "description": "Rejects a transition.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "failTransition"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call"]
+    },
+    "failEffect": {
+      "type": "object",
+      "description": "Rejects an effect.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "failEffect"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call"]
+    },
+    "failSerialization": {
+      "type": "object",
+      "description": "Returns state that cannot be serialized.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "failSerialization"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call"]
+    },
+    "load": {
+      "type": "object",
+      "description": "Loads a counter through an effect.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "load"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call"]
+    }
+  },
+  "$defs": {
+    "anyFunction": {
+      "oneOf": [
+        {
+          "$ref": "#/functions/increment"
+        },
+        {
+          "$ref": "#/functions/setCount"
+        },
+        {
+          "$ref": "#/functions/failTransition"
+        },
+        {
+          "$ref": "#/functions/failEffect"
+        },
+        {
+          "$ref": "#/functions/failSerialization"
+        },
+        {
+          "$ref": "#/functions/load"
+        }
+      ]
+    }
+  }
+}

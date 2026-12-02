@@ -40,12 +40,15 @@ Deployable and demo applications live under `apps/`.
 
 ## Application quick start
 
-Use owned Rust state and reusable static view templates. A template receives no current state, surface ID, or component ID. Standard events and their fixed state transitions are declared together in the template. No application trait, message enum, reducer, action registry, or action-conversion impl is required.
+Use owned Rust state, generated catalog commands, and reusable static view templates. A template receives no current state, surface ID, or component ID. Catalog functions declare authoritative behavior independently of the components that call them. No application trait, message enum, reducer, or action-conversion impl is required.
 
 ```rust
-use a2ui::{ActionMessage, DataBinding, Event};
-use crate::generated::basic::{self, Button, Column, Text};
-use sdui::{A2uiData, Application, Element, EventExt};
+use a2ui::{DataBinding, RendererToAgentMessage};
+use crate::generated::{
+    basic::{self, Button, Column, Text},
+    counter,
+};
+use sdui::{A2uiData, Application, Element, function::CatalogSet};
 use serde::Serialize;
 
 #[derive(A2uiData, Clone, Default, Serialize)]
@@ -60,32 +63,35 @@ fn value_label(path: DataBinding) -> impl Into<Element> + 'static {
 fn counter_view() -> Element {
     Column::new((
         value_label(Counter::paths().value()),
-        Button::new(
-            Text::new("Increment"),
-            Event::new("increment").on(|state: &Counter, _action| Counter {
-                value: state.value + 1,
-            }),
-        ),
+        Button::new(Text::new("Increment"), counter::functions::increment(1)),
     ))
     .into()
 }
 
-let (mut app, initial_messages) = Application::new(
+let catalogs = CatalogSet::from_json(include_str!("catalogs/counter.json"))?;
+let mut definition = Application::new(
     basic::CATALOG_ID,
     Counter::default(),
     counter_view,
 )
-.mount("counter")?;
-let action: ActionMessage = serde_json::from_str(&incoming_json)?;
-let update_messages = app.handle(action).await?;
+.with_catalogs(catalogs);
+counter::functions::IncrementFunction::register(
+    &mut definition,
+    |state: &Counter, args: counter::functions::IncrementArgs| Counter {
+        value: state.value + args.amount,
+    },
+)?;
+let (mut app, initial_messages) = definition.mount("counter")?;
+let message: RendererToAgentMessage = serde_json::from_str(&incoming_json)?;
+let update_messages = app.handle_message(message).await?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`Application::new` stores the catalog, initial state, and template without deployment identity. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic UAX #31-compatible component IDs, extracts and validates fixed callbacks, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
+`Application::new` stores the surface catalog, initial state, and template without deployment identity. `with_catalogs` supplies command schemas, and generated registration attaches typed Rust behavior without a component ID. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic UAX #31-compatible component IDs, discovers bindings, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
 
 Static components still support dynamic data. Typed bindings, standard expressions and functions, validation, formatting, data-bound visibility, and `Template` list membership change renderer-evaluated values without changing component definitions.
 
-Incrementing this counter emits only the changed state:
+A component-free `callAgentFunction` for `increment` with `functionCallId: "increment-1"` emits the changed state and then its correlated success response:
 
 ```json
 [
@@ -96,15 +102,22 @@ Incrementing this counter emits only the changed state:
       "path": "/value",
       "value": 1
     }
+  },
+  {
+    "version": "1.0",
+    "agentFunctionResponse": {
+      "functionCallId": "increment-1",
+      "value": null
+    }
   }
 ]
 ```
 
-No component update is needed because the existing text binding reads the new value. Every high-level application action emits only data-model updates. Standard `a2ui::UpdateComponents` support remains available to low-level protocol producers, transports, and renderers; it is not an application-template rendering mechanism.
+No component update is needed because the existing text binding reads the new value. High-level application commands emit only data-model updates and their standard function responses. Standard `a2ui::UpdateComponents` and `a2ui::Event` support remain available to low-level protocol producers, transports, and renderers; standard events do not execute high-level state transitions.
 
 Serialize each returned `AgentToRendererMessage` in order. Send it through a local call, WebSocket, SSE, HTTP, or another application-owned transport. The Rust application runtime has no transport dependency.
 
-See the [`sdui` application guide](crates/sdui/README.md) for typed paths, events, effects, the complete JSON tree, emission and rollback rules, catalog functions, and authoring without the runtime.
+See the [`sdui` application guide](crates/sdui/README.md) for typed paths, commands, effects, the complete JSON tree, emission and rollback rules, catalog functions, and standard event authoring without the runtime.
 
 ## Generate helpers for your catalogs
 
@@ -115,6 +128,7 @@ Add `a2ui`, `sdui`, and `serde_json` as dependencies, and `sdui-codegen` as a bu
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     sdui_codegen::generate(&[
         sdui_codegen::Catalog::new("basic", "catalogs/basic.json"),
+        sdui_codegen::Catalog::new("counter", "catalogs/counter.json"),
         sdui_codegen::Catalog::new("travel", "catalogs/travel.json"),
     ])
 }

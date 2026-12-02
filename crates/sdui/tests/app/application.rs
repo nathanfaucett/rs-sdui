@@ -1,52 +1,64 @@
 use std::{collections::BTreeMap, io};
 
 use a2ui::{
-    ActionEvent, ActionMessage, AgentToRendererMessage, DataBinding, Event, ProtocolVersion,
+    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction,
+    CallAgentFunctionMessage, DataBinding, Event, FunctionCall, FunctionResult, ProtocolVersion,
+    RendererToAgentMessage,
 };
 use futures::{
     executor::block_on,
     io::{AsyncReadExt, Cursor},
 };
 use sdui::{
-    A2uiData, Application, ApplicationError, Effect, Element, EventExt, MountedApplication,
-    Template,
+    A2uiData, Application, Effect, Element, MountedApplication, Template, function::CatalogSet,
 };
-use serde::{
-    Serialize, Serializer,
-    ser::{Error as _, SerializeStruct},
-};
-use serde_json::{Map, json};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 
 use crate::support::{CATALOG_ID, button, column, text};
 
+#[allow(
+    dead_code,
+    reason = "generated catalogs include helpers unused by this test"
+)]
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/a2ui_catalogs.rs"));
+}
+use generated::commands;
+
 #[derive(A2uiData, Clone, Debug, Default, Serialize)]
 struct Counter {
-    count: i32,
+    count: i64,
 }
 
-/// A reusable component: typed props in, a declarative view out.
-fn counter_label() -> impl Into<Element> + 'static {
-    text(Counter::paths().count())
+fn catalogs() -> CatalogSet {
+    CatalogSet::from_json(include_str!("command_catalog.json")).expect("command catalog")
 }
 
 fn counter_view() -> Element {
     column((
-        counter_label(),
-        button(
-            text("Increment"),
-            Event::new("increment").on(|state: &Counter, _| Counter {
-                count: state.count + 1,
-            }),
-        ),
-        button(
-            text("Noop"),
-            Event::new("noop").on(|state: &Counter, _| Counter { count: state.count }),
-        ),
+        text(Counter::paths().count()),
+        button(text("Increment"), commands::functions::increment(1)),
+        button(text("Restore"), commands::functions::set_count(1)),
     ))
 }
 
 fn counter() -> Application<Counter> {
-    Application::new(CATALOG_ID, Counter::default(), counter_view)
+    let mut application =
+        Application::new(CATALOG_ID, Counter::default(), counter_view).with_catalogs(catalogs());
+    commands::functions::IncrementFunction::register(
+        &mut application,
+        |state: &Counter, args: commands::functions::IncrementArgs| Counter {
+            count: state.count + args.amount,
+        },
+    )
+    .expect("increment registration");
+    commands::functions::SetCountFunction::register(
+        &mut application,
+        |_: &Counter, args: commands::functions::SetCountArgs| Counter { count: args.value },
+    )
+    .expect("setCount registration");
+    application
 }
 
 fn mounted_counter() -> MountedApplication<Counter> {
@@ -66,152 +78,97 @@ struct ListItem {
 }
 
 #[test]
-fn template_children_emit_standard_references_and_keep_handlers() {
-    block_on(async {
-        let initial = ListState {
-            items: vec![ListItem {
-                id: 7,
-                label: "First".to_owned(),
-            }],
-        };
-        let (mut app, messages) = Application::new(CATALOG_ID, initial, || {
-            column(Template::new(
-                ListState::paths().items(),
-                button(
-                    text(DataBinding::new("label")),
-                    Event::new("clear")
-                        .context("id", DataBinding::new("id"))
-                        .on(|state: &ListState, _| ListState {
-                            items: state.items.clone(),
-                        }),
-                ),
-            ))
-        })
-        .mount("main")
-        .unwrap();
+fn template_children_emit_standard_references_and_relative_event_context() {
+    let initial = ListState {
+        items: vec![ListItem {
+            id: 7,
+            label: "First".to_owned(),
+        }],
+    };
+    let (_app, messages) = Application::new(CATALOG_ID, initial, || {
+        column(Template::new(
+            ListState::paths().items(),
+            button(
+                text(DataBinding::new("label")),
+                Event::new("clear").context("id", DataBinding::new("id")),
+            ),
+        ))
+    })
+    .mount("main")
+    .unwrap();
 
-        let initial = serde_json::to_value(messages).unwrap();
-        assert_eq!(
-            initial[0]["createSurface"]["components"],
-            json!([
-                {
-                    "id": "root",
-                    "component": "Column",
-                    "children": {"componentId": "root_i0", "path": "/items"}
-                },
-                {
-                    "id": "root_i0",
-                    "component": "Button",
-                    "child": "root_i0_k5_child",
-                    "action": {
-                        "event": {
-                            "name": "clear",
-                            "context": {"id": {"@path": "id"}}
-                        }
+    let initial = serde_json::to_value(messages).unwrap();
+    assert_eq!(
+        initial[0]["createSurface"]["components"],
+        json!([
+            {
+                "id": "root",
+                "component": "Column",
+                "children": {"componentId": "root_i0", "path": "/items"}
+            },
+            {
+                "id": "root_i0",
+                "component": "Button",
+                "child": "root_i0_k5_child",
+                "action": {
+                    "event": {
+                        "name": "clear",
+                        "context": {"id": {"@path": "id"}}
                     }
-                },
-                {
-                    "id": "root_i0_k5_child",
-                    "component": "Text",
-                    "text": {"@path": "label"}
                 }
-            ])
-        );
-
-        let updates = app
-            .handle(action("root_i0", "clear", "main"))
-            .await
-            .unwrap();
-        assert_eq!(updates, Vec::new());
-    });
+            },
+            {
+                "id": "root_i0_k5_child",
+                "component": "Text",
+                "text": {"@path": "label"}
+            }
+        ])
+    );
 }
 
 #[test]
-fn components_render_state_and_actions() {
+fn components_render_state_and_commands() {
     block_on(async {
         let mut app = mounted_counter();
-        let updates = app
-            .handle(action("root_i1", "increment", "main"))
+        let messages = app
+            .handle_message(call("main", "increment", "increment"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 1);
-        assert_eq!(updates.len(), 1);
+        assert_eq!(messages.len(), 2, "{messages:?}");
         assert!(matches!(
-            &updates[0],
+            &messages[0],
             AgentToRendererMessage::UpdateDataModel(message)
                 if message.update_data_model.path.as_deref() == Some("/count")
                     && message.update_data_model.value == json!(1)
         ));
 
-        app.handle(action("root", "unknown", "main"))
+        let messages = app
+            .handle_message(call("main", "unknown", "unknown"))
             .await
-            .unwrap_err();
+            .unwrap();
+        assert_error(&messages, "UNKNOWN_FUNCTION");
         assert_eq!(app.state().count, 1);
-        assert_eq!(
-            app.handle(action("root_i1", "increment", "other"))
-                .await
-                .unwrap_err(),
-            ApplicationError::UnexpectedSurface {
-                expected: "main".to_owned(),
-                actual: "other".to_owned(),
-            }
-        );
+
+        let messages = app
+            .handle_message(call("other", "wrong-surface", "increment"))
+            .await
+            .unwrap();
+        assert_error(&messages, "INVALID_FUNCTION_CALL");
+        assert_eq!(app.state().count, 1);
 
         // A no-op still repairs input changes made only inside the renderer.
-        let updates = app.handle(action("root_i2", "noop", "main")).await.unwrap();
-        assert_eq!(updates.len(), 1);
+        let messages = app
+            .handle_message(call("main", "restore", "setCount"))
+            .await
+            .unwrap();
+        assert_eq!(messages.len(), 2, "{messages:?}");
         assert!(matches!(
-            &updates[0],
+            &messages[0],
             AgentToRendererMessage::UpdateDataModel(message)
                 if message.update_data_model.path.as_deref() == Some("/count")
                     && message.update_data_model.value == json!(1)
         ));
-    });
-}
-
-#[test]
-fn event_names_are_scoped_by_surface_and_source_component() {
-    block_on(async {
-        let (mut app, messages) = Application::new(CATALOG_ID, Counter::default(), || {
-            column((
-                button(
-                    text("First"),
-                    Event::new("select").on(|_: &Counter, _| Counter { count: 1 }),
-                ),
-                button(
-                    text("Second"),
-                    Event::new("select").on(|_: &Counter, _| Counter { count: 2 }),
-                ),
-            ))
-        })
-        .mount("main")
-        .unwrap();
-        let initial = serde_json::to_value(messages).unwrap();
-        assert_eq!(
-            initial[0]["createSurface"]["components"][0]["children"],
-            json!(["root_i0", "root_i1"])
-        );
-        assert_eq!(
-            initial[0]["createSurface"]["components"][1]["action"],
-            json!({"event": {"name": "select"}})
-        );
-        assert_eq!(
-            initial[0]["createSurface"]["components"][3]["action"],
-            json!({"event": {"name": "select"}})
-        );
-
-        app.handle(action("root_i0", "select", "main"))
-            .await
-            .unwrap();
-        assert_eq!(app.state().count, 1);
-        app.handle(action("root_i1", "select", "main"))
-            .await
-            .unwrap();
-        assert_eq!(app.state().count, 2);
-        app.handle(action("root", "select", "main"))
-            .await
-            .expect_err("a matching name from the wrong component must fail");
-        assert_eq!(app.state().count, 2);
     });
 }
 
@@ -220,38 +177,38 @@ struct Detail {
     detail_hidden: bool,
 }
 
-fn detail() -> Application<Detail> {
-    Application::new(
-        CATALOG_ID,
-        Detail {
-            detail_hidden: false,
-        },
-        || {
-            column((
-                text("Detail").property(
-                    "@accessibility",
-                    json!({"hidden": Detail::paths().detail_hidden()}),
-                ),
-                button(
-                    text("Hide detail"),
-                    Event::new("hide").on(|_: &Detail, _| Detail {
-                        detail_hidden: true,
-                    }),
-                ),
-            ))
-        },
-    )
-}
-
 #[test]
 fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
     block_on(async {
-        let (mut app, messages) = detail().mount("main").unwrap();
+        let mut application = Application::new(
+            CATALOG_ID,
+            Detail {
+                detail_hidden: false,
+            },
+            || {
+                column((
+                    text("Detail").property(
+                        "@accessibility",
+                        json!({"hidden": Detail::paths().detail_hidden()}),
+                    ),
+                    button(text("Hide detail"), commands::functions::mutate()),
+                ))
+            },
+        )
+        .with_catalogs(catalogs());
+        commands::functions::MutateFunction::register(&mut application, |_: &Detail, _| Detail {
+            detail_hidden: true,
+        })
+        .unwrap();
+        let (mut app, messages) = application.mount("main").unwrap();
         let initial = serde_json::to_value(&messages[0]).unwrap();
-        let updates = app.handle(action("root_i1", "hide", "main")).await.unwrap();
-        assert_eq!(updates.len(), 1);
+        let messages = app
+            .handle_message(call("main", "hide", "mutate"))
+            .await
+            .unwrap();
+        assert_eq!(messages.len(), 2, "{messages:?}");
         assert!(matches!(
-            &updates[0],
+            &messages[0],
             AgentToRendererMessage::UpdateDataModel(message)
                 if message.update_data_model.path.as_deref() == Some("/detail_hidden")
         ));
@@ -272,149 +229,46 @@ fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
 fn async_effects_apply_io_results_and_failed_effects_roll_back() {
     block_on(async {
         let input = Cursor::new(b"42".to_vec());
-        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), move || {
-            let input = input.clone();
+        let mut application = Application::new(CATALOG_ID, Counter::default(), || {
             column((
-                counter_label(),
-                button(
-                    text("Load"),
-                    Event::new("load").on_effect(move |_, _| {
-                        let mut input = input.clone();
-                        Effect::new(async move {
-                            let mut value = String::new();
-                            input.read_to_string(&mut value).await?;
-                            let count = value.parse()?;
-                            Ok(Counter { count })
-                        })
-                    }),
-                ),
-                button(
-                    text("Fail"),
-                    Event::new("fail").on_effect(|_, _| {
-                        Effect::<Counter>::new(async {
-                            Err(io::Error::other("injected effect failure").into())
-                        })
-                    }),
-                ),
+                button(text("Load"), commands::functions::load()),
+                button(text("Fail"), commands::functions::fail_effect()),
             ))
         })
-        .mount("main")
+        .with_catalogs(catalogs());
+        commands::functions::LoadFunction::register_effect(&mut application, move |_, _| {
+            let mut input = input.clone();
+            Effect::new(async move {
+                let mut value = String::new();
+                input.read_to_string(&mut value).await?;
+                let count = value.parse()?;
+                Ok(Counter { count })
+            })
+        })
         .unwrap();
+        commands::functions::FailEffectFunction::register_effect(&mut application, |_, _| {
+            Effect::<Counter>::new(async {
+                Err(io::Error::other("injected effect failure").into())
+            })
+        })
+        .unwrap();
+        let (mut app, _) = application.mount("main").unwrap();
 
-        assert_send(app.handle(action("root_i1", "load", "main")))
+        assert_send(app.handle_message(call("main", "load", "load")))
             .await
             .unwrap();
         assert_eq!(app.state().count, 42);
         let components = serde_json::to_value(app.snapshot()).unwrap();
-        app.handle(action("root_i2", "fail", "main"))
+        let messages = app
+            .handle_message(call("main", "fail", "failEffect"))
             .await
-            .unwrap_err();
+            .unwrap();
+        assert_error(&messages, "EXECUTION_ERROR");
         assert_eq!(app.state().count, 42);
         assert_eq!(
             serde_json::to_value(app.snapshot()).unwrap()["createSurface"]["components"],
             components["createSurface"]["components"]
         );
-    });
-}
-
-#[derive(Debug)]
-struct FallibleState {
-    value: i32,
-    fail_serialization: bool,
-}
-
-impl Serialize for FallibleState {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.fail_serialization {
-            return Err(S::Error::custom("injected serialization failure"));
-        }
-        let mut state = serializer.serialize_struct("FallibleState", 1)?;
-        state.serialize_field("value", &self.value)?;
-        state.end()
-    }
-}
-
-#[test]
-fn action_and_next_state_failures_preserve_fixed_runtime_behavior() {
-    block_on(async {
-        let initial = FallibleState {
-            value: 0,
-            fail_serialization: false,
-        };
-        let (mut app, _) = Application::new(CATALOG_ID, initial, || {
-            column((
-                button(
-                    text("Action failure"),
-                    Event::new("action_failure").on(
-                        |_: &FallibleState, _| -> Result<FallibleState, sdui::BoxError> {
-                            Err("injected action failure".into())
-                        },
-                    ),
-                ),
-                button(
-                    text("Serialization failure"),
-                    Event::new("serialization_failure").on(|_: &FallibleState, _| FallibleState {
-                        value: 99,
-                        fail_serialization: true,
-                    }),
-                ),
-                button(
-                    text("Increment"),
-                    Event::new("increment").on(|state: &FallibleState, _| FallibleState {
-                        value: state.value + 1,
-                        fail_serialization: false,
-                    }),
-                ),
-            ))
-        })
-        .mount("main")
-        .unwrap();
-        let initial = serde_json::to_value(app.snapshot()).unwrap();
-
-        app.handle(action("root_i0", "action_failure", "main"))
-            .await
-            .unwrap_err();
-        assert_eq!(app.state().value, 0);
-        app.handle(action("root_i1", "serialization_failure", "main"))
-            .await
-            .unwrap_err();
-        assert_eq!(app.state().value, 0);
-        assert!(!app.state().fail_serialization);
-        assert_eq!(serde_json::to_value(app.snapshot()).unwrap(), initial);
-
-        app.handle(action("root_i2", "increment", "main"))
-            .await
-            .unwrap();
-        assert_eq!(app.state().value, 1);
-    });
-}
-
-#[test]
-fn key_removal_replaces_the_smallest_parent_object() {
-    block_on(async {
-        let initial = MapState {
-            profile: BTreeMap::from([("age".to_owned(), 1), ("name".to_owned(), 2)]),
-        };
-        let (mut app, _) = Application::new(CATALOG_ID, initial, || {
-            button(
-                text("Remove age"),
-                Event::new("remove").on(|state: &MapState, _| {
-                    let mut profile = state.profile.clone();
-                    profile.remove("age");
-                    MapState { profile }
-                }),
-            )
-        })
-        .mount("main")
-        .unwrap();
-        let updates = app.handle(action("root", "remove", "main")).await.unwrap();
-        assert_eq!(updates.len(), 1);
-        assert!(matches!(
-            &updates[0],
-            AgentToRendererMessage::UpdateDataModel(message)
-                if message.update_data_model.path.as_deref() == Some("/profile")
-                    && message.update_data_model.value == json!({"name": 2})
-        ));
     });
 }
 
@@ -424,29 +278,108 @@ struct MapState {
 }
 
 #[test]
-fn unchanged_unbound_state_emits_no_messages() {
+fn key_removal_replaces_the_smallest_parent_object() {
     block_on(async {
-        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), || {
-            button(
-                text("Noop"),
-                Event::new("noop").on(|state: &Counter, _| Counter { count: state.count }),
-            )
+        let initial = MapState {
+            profile: BTreeMap::from([("age".to_owned(), 1), ("name".to_owned(), 2)]),
+        };
+        let mut application = Application::new(CATALOG_ID, initial, || {
+            button(text("Remove age"), commands::functions::mutate())
         })
-        .mount("main")
+        .with_catalogs(catalogs());
+        commands::functions::MutateFunction::register(&mut application, |state: &MapState, _| {
+            let mut profile = state.profile.clone();
+            profile.remove("age");
+            MapState { profile }
+        })
         .unwrap();
-        let updates = app.handle(action("root", "noop", "main")).await.unwrap();
-        assert_eq!(updates, Vec::new());
+        let (mut app, _) = application.mount("main").unwrap();
+        let messages = app
+            .handle_message(call("main", "remove", "mutate"))
+            .await
+            .unwrap();
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert!(matches!(
+            &messages[0],
+            AgentToRendererMessage::UpdateDataModel(message)
+                if message.update_data_model.path.as_deref() == Some("/profile")
+                    && message.update_data_model.value == json!({"name": 2})
+        ));
     });
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-const fn assert_send<T: Send>(value: T) -> T {
-    value
+#[test]
+fn unchanged_unbound_state_emits_only_a_success_response() {
+    block_on(async {
+        let mut application = Application::new(CATALOG_ID, Counter::default(), || {
+            button(text("Noop"), commands::functions::mutate())
+        })
+        .with_catalogs(catalogs());
+        commands::functions::MutateFunction::register(&mut application, |state: &Counter, _| {
+            Counter { count: state.count }
+        })
+        .unwrap();
+        let (mut app, _) = application.mount("main").unwrap();
+        let messages = app
+            .handle_message(call("main", "noop", "mutate"))
+            .await
+            .unwrap();
+        assert_eq!(messages.len(), 1);
+        assert!(matches!(
+            &messages[0],
+            AgentToRendererMessage::AgentFunctionResponse(response)
+                if response.agent_function_response.result() == &FunctionResult::Value(Value::Null)
+        ));
+    });
 }
 
-#[cfg(target_arch = "wasm32")]
-const fn assert_send<T>(value: T) -> T {
-    value
+#[test]
+fn standard_events_have_no_high_level_state_handler() {
+    block_on(async {
+        let (mut app, messages) = Application::new(CATALOG_ID, Counter::default(), || {
+            button(text("Event"), Event::new("notify"))
+        })
+        .mount("main")
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(messages).unwrap()[0]["createSurface"]["components"][0]["action"],
+            json!({"event": {"name": "notify"}})
+        );
+
+        let messages = app
+            .handle_message(RendererToAgentMessage::Action(action(
+                "root", "notify", "main",
+            )))
+            .await
+            .expect("standard events remain valid renderer messages");
+        assert_eq!(messages, Vec::new());
+        assert_eq!(app.state().count, 0);
+    });
+}
+
+fn assert_error(messages: &[AgentToRendererMessage], code: &str) {
+    assert_eq!(messages.len(), 1);
+    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
+        panic!("errors must not include updates");
+    };
+    assert!(matches!(
+        response.agent_function_response.result(),
+        FunctionResult::Error(error) if error.code == code
+    ));
+}
+
+fn call(surface_id: &str, id: &str, name: &str) -> RendererToAgentMessage {
+    let mut function = FunctionCall::new(name).catalog_id(CATALOG_ID);
+    match name {
+        "increment" => function = function.arg("amount", 1),
+        "setCount" => function = function.arg("value", 1),
+        _ => {}
+    }
+    RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
+        version: ProtocolVersion::V1_0,
+        call_agent_function: CallAgentFunction::new(surface_id, id, function)
+            .expect("explicit catalog"),
+    })
 }
 
 fn action(source_component_id: &str, name: &str, surface_id: &str) -> ActionMessage {
@@ -462,4 +395,14 @@ fn action(source_component_id: &str, name: &str, surface_id: &str) -> ActionMess
             metadata: None,
         },
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const fn assert_send<T: Send>(value: T) -> T {
+    value
+}
+
+#[cfg(target_arch = "wasm32")]
+const fn assert_send<T>(value: T) -> T {
+    value
 }

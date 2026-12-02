@@ -12,7 +12,7 @@ Use this file during review. These durable rules preserve the workspace architec
 - Keep `packages/web` renderer-independent. Applications choose and mount their own renderer.
 - Keep every transport tree-shakable. Use side-effect-free modules and transport-specific subpath exports. Keep SDK-dependent adapters out of the root entry point and declare their SDKs as optional peer dependencies.
 - Use generated catalog builders and typed state bindings. Application code must not manually construct component IDs, data paths, component lists, or surfaces.
-- Declarative events return the next state. Put I/O and other side effects in effects.
+- Catalog command transitions return the next state. Put I/O and other side effects in command effects.
 - Use official A2UI SDKs and existing maintained libraries instead of implementing their behavior again.
 
 ## Browser code

@@ -1,5 +1,5 @@
-use a2ui::{Component, DynamicString};
-use sdui::{Element, IntoChildren, ViewAction};
+use a2ui::{Action, Component, DynamicString};
+use sdui::{Element, IntoChildren};
 
 pub const CATALOG_ID: &str = "test:catalog";
 
@@ -8,7 +8,7 @@ pub fn text(value: impl Into<DynamicString>) -> Element {
     Element::new(Component::new("", "Text")).property("text", value)
 }
 
-pub fn button(child: impl Into<Element>, action: impl Into<ViewAction>) -> Element {
+pub fn button(child: impl Into<Element>, action: impl Into<Action>) -> Element {
     Element::new(Component::new("", "Button"))
         .child("child", child)
         .action("action", action)

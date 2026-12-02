@@ -21,7 +21,6 @@ pub use view::{
     action::{ActionResult, BoxError, IntoActionResult},
     effect::Effect,
     element::{Children, Element, IntoChildren, SurfaceExt, Template},
-    event::{EventExt, EventHandler, ViewAction},
     platform::{MaybeSend, MaybeSync},
 };
 #[cfg(target_arch = "wasm32")]

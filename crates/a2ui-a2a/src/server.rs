@@ -1063,18 +1063,6 @@ async fn process_messages<S: Serialize + Send + Sync + 'static>(
                             output.append(&mut messages);
                         }
                     }
-                    Dispatch::Unhandled(RendererToAgentMessage::Action(action)) => {
-                        tokio::select! {
-                            biased;
-                            () = execution.cancelled() => return true,
-                            result = runtime.application.handle(action) => {
-                                match result {
-                                    Ok(mut messages) => output.append(&mut messages),
-                                    Err(error) => tracing::warn!(error = %error, "A2UI action failed"),
-                                }
-                            }
-                        }
-                    }
                     Dispatch::Unhandled(RendererToAgentMessage::Error(error)) => {
                         tracing::warn!(error = ?error, "renderer reported an A2UI error");
                     }

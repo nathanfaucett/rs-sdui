@@ -12,7 +12,7 @@ use std::{
 use a2a::{Message, Part, Role, StreamResponse, Task, TaskState, TaskStatus};
 use a2a_server::{AgentExecutor, ExecutorContext, User};
 use a2ui::{
-    AgentToRendererMessage, CallAgentFunction, Event, FunctionCall, ProtocolVersion,
+    AgentToRendererMessage, CallAgentFunction, Component, FunctionCall, ProtocolVersion,
     RendererCapabilities, RendererCapability, RendererToAgentMessage,
 };
 use a2ui_a2a::{
@@ -20,17 +20,8 @@ use a2ui_a2a::{
     decode_task, renderer_data_part, renderer_metadata,
 };
 use futures::StreamExt;
-use sdui::{
-    EventExt,
-    function::{Catalog, CatalogSet, RendererMessageProcessor},
-};
-use sdui_todo::{
-    TodoApp, application,
-    basic::{
-        todo,
-        v1::{Button, Text},
-    },
-};
+use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
+use sdui_todo::{TodoApp, application, basic::todo};
 use tokio::{
     spawn,
     sync::{Mutex, Notify},
@@ -67,10 +58,7 @@ fn counted_application(
         TodoApp::view()
     })
     .with_catalogs(catalogs);
-    todo::functions::AddTodoFunction::register(&mut application, |state, args| {
-        state.add_title(&args.title)
-    })
-    .expect("addTodo registration");
+    sdui_todo::register_commands(&mut application);
     application
 }
 
@@ -87,10 +75,7 @@ fn counted_factory(
 
 fn invalid_application() -> sdui::Application<TodoApp> {
     sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), || {
-        Button::new(
-            Text::new("Invalid"),
-            Event::new("invalid").on(|state: &String, _| state.clone()),
-        )
+        sdui::Element::new(Component::new("", "Not a component"))
     })
 }
 

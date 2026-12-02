@@ -48,6 +48,23 @@
       },
       "required": ["@call", "args"]
     },
+    "mutate": {
+      "type": "object",
+      "description": "Mutates test-specific state without arguments.",
+      "returnType": "void",
+      "allowedCallers": "rendererOrAgent",
+      "properties": {
+        "@call": {
+          "const": "mutate"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "unevaluatedProperties": false
+        }
+      },
+      "required": ["@call"]
+    },
     "failTransition": {
       "type": "object",
       "description": "Rejects a transition.",
@@ -125,6 +142,9 @@
         },
         {
           "$ref": "#/functions/setCount"
+        },
+        {
+          "$ref": "#/functions/mutate"
         },
         {
           "$ref": "#/functions/failTransition"

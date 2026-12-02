@@ -3,36 +3,63 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use a2ui::{ActionEvent, ActionMessage, Component, DynamicString, Event, ProtocolVersion};
+use a2ui::{
+    Action, AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, Component,
+    DynamicString, FunctionCall, FunctionResult, ProtocolVersion, RendererToAgentMessage,
+};
 use futures::executor::block_on;
-use sdui::{A2uiData, Application, ApplicationError, Element, EventExt, IntoChildren, ViewAction};
+use sdui::{
+    A2uiData, Application, ApplicationError, Element, IntoChildren, MaybeSend, MaybeSync,
+    function::CatalogSet,
+};
 use serde::Serialize;
-use serde_json::{Map, json};
+use serde_json::json;
 
 const CATALOG_ID: &str = "test:catalog";
 
+#[allow(
+    dead_code,
+    reason = "generated catalogs include helpers unused by this test"
+)]
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/a2ui_catalogs.rs"));
+}
+use generated::commands;
+
 #[derive(A2uiData, Debug, Default, Serialize)]
 struct Counter {
-    count: i32,
+    count: i64,
 }
 
 fn counter_view() -> Element {
     column((
         text(Counter::paths().count()),
-        button(
-            text("Increment"),
-            Event::new("increment").on(|state: &Counter, _| Counter {
-                count: state.count + 1,
-            }),
-        ),
+        button(text("Increment"), commands::functions::increment(1)),
     ))
+}
+
+fn counter_application(
+    view: impl Fn() -> Element + MaybeSend + MaybeSync + 'static,
+) -> Application<Counter> {
+    let catalogs =
+        CatalogSet::from_json(include_str!("app/command_catalog.json")).expect("command catalog");
+    let mut application =
+        Application::new(CATALOG_ID, Counter::default(), view).with_catalogs(catalogs);
+    commands::functions::IncrementFunction::register(
+        &mut application,
+        |state: &Counter, args: commands::functions::IncrementArgs| Counter {
+            count: state.count + args.amount,
+        },
+    )
+    .expect("increment registration");
+    application
 }
 
 #[test]
 fn mount_uses_caller_identity_and_materializes_the_template_once() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let template_evaluations = Arc::clone(&evaluations);
-    let (app, messages) = Application::new(CATALOG_ID, Counter::default(), move || {
+    let (app, messages) = counter_application(move || {
         template_evaluations.fetch_add(1, Ordering::SeqCst);
         counter_view()
     })
@@ -63,7 +90,13 @@ fn mount_uses_caller_identity_and_materializes_the_template_once() {
                         "id": "root_i1",
                         "component": "Button",
                         "child": "root_i1_k5_child",
-                        "action": {"event": {"name": "increment"}}
+                        "action": {
+                            "functionCall": {
+                                "@call": "increment",
+                                "catalogId": CATALOG_ID,
+                                "args": {"amount": 1}
+                            }
+                        }
                     },
                     {"id": "root_i1_k5_child", "component": "Text", "text": "Increment"}
                 ],
@@ -74,47 +107,46 @@ fn mount_uses_caller_identity_and_materializes_the_template_once() {
 }
 
 #[test]
-fn actions_execute_fixed_callbacks_without_reevaluating_the_template() {
+fn commands_execute_without_reevaluating_the_template() {
     block_on(async {
         let evaluations = Arc::new(AtomicUsize::new(0));
         let template_evaluations = Arc::clone(&evaluations);
-        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), move || {
+        let (mut app, _) = counter_application(move || {
             template_evaluations.fetch_add(1, Ordering::SeqCst);
             counter_view()
         })
         .mount("mounted.counter")
         .unwrap();
 
-        let updates = app
-            .handle(action("root_i1", "increment", "mounted.counter"))
+        let messages = app
+            .handle_message(command("mounted.counter", "increment", "increment"))
             .await
             .unwrap();
         assert_eq!(app.state().count, 1);
+        assert_eq!(messages.len(), 2);
         assert_eq!(
-            serde_json::to_value(updates).unwrap(),
-            json!([{
+            serde_json::to_value(&messages[0]).unwrap(),
+            json!({
                 "version": "1.0",
                 "updateDataModel": {
                     "surfaceId": "mounted.counter",
                     "path": "/count",
                     "value": 1
                 }
-            }])
+            })
         );
 
-        app.handle(action("root_i1", "missing", "mounted.counter"))
+        let messages = app
+            .handle_message(command("mounted.counter", "missing", "missing"))
             .await
-            .unwrap_err();
+            .unwrap();
+        assert_error(&messages, "UNKNOWN_FUNCTION");
         assert_eq!(app.state().count, 1);
-        assert_eq!(
-            app.handle(action("root_i1", "increment", "other"))
-                .await
-                .unwrap_err(),
-            ApplicationError::UnexpectedSurface {
-                expected: "mounted.counter".to_owned(),
-                actual: "other".to_owned(),
-            }
-        );
+        let messages = app
+            .handle_message(command("other", "wrong-surface", "increment"))
+            .await
+            .unwrap();
+        assert_error(&messages, "INVALID_FUNCTION_CALL");
         assert_eq!(app.state().count, 1);
         assert_eq!(evaluations.load(Ordering::SeqCst), 1);
     });
@@ -125,7 +157,7 @@ fn snapshots_reuse_fixed_components_with_current_data() {
     block_on(async {
         let evaluations = Arc::new(AtomicUsize::new(0));
         let template_evaluations = Arc::clone(&evaluations);
-        let (mut app, messages) = Application::new(CATALOG_ID, Counter::default(), move || {
+        let (mut app, messages) = counter_application(move || {
             template_evaluations.fetch_add(1, Ordering::SeqCst);
             counter_view()
         })
@@ -134,7 +166,7 @@ fn snapshots_reuse_fixed_components_with_current_data() {
         let initial = messages.into_iter().next().unwrap();
         assert_eq!(app.snapshot(), initial);
 
-        app.handle(action("root_i1", "increment", "mounted.counter"))
+        app.handle_message(command("mounted.counter", "increment", "increment"))
             .await
             .unwrap();
         let initial = serde_json::to_value(initial).unwrap();
@@ -152,7 +184,7 @@ fn snapshots_reuse_fixed_components_with_current_data() {
 fn close_uses_mount_identity_and_a_fresh_mount_materializes_once_again() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let first_evaluations = Arc::clone(&evaluations);
-    let (first, first_messages) = Application::new(CATALOG_ID, Counter::default(), move || {
+    let (first, first_messages) = counter_application(move || {
         first_evaluations.fetch_add(1, Ordering::SeqCst);
         counter_view()
     })
@@ -170,7 +202,7 @@ fn close_uses_mount_identity_and_a_fresh_mount_materializes_once_again() {
     assert_eq!(evaluations.load(Ordering::SeqCst), 1);
 
     let second_evaluations = Arc::clone(&evaluations);
-    let (_second, second_messages) = Application::new(CATALOG_ID, Counter::default(), move || {
+    let (_second, second_messages) = counter_application(move || {
         second_evaluations.fetch_add(1, Ordering::SeqCst);
         counter_view()
     })
@@ -195,7 +227,7 @@ fn nested_template_functions_also_run_only_during_mount() {
         let nested_evaluations = Arc::new(AtomicUsize::new(0));
         let root_counts = Arc::clone(&root_evaluations);
         let nested_counts = Arc::clone(&nested_evaluations);
-        let (mut app, _) = Application::new(CATALOG_ID, Counter::default(), move || {
+        let (mut app, _) = counter_application(move || {
             root_counts.fetch_add(1, Ordering::SeqCst);
             let nested_counts = Arc::clone(&nested_counts);
             let nested = move || {
@@ -204,23 +236,20 @@ fn nested_template_functions_also_run_only_during_mount() {
             };
             column((
                 nested(),
-                button(
-                    text("Increment"),
-                    Event::new("increment").on(|state: &Counter, _| Counter {
-                        count: state.count + 1,
-                    }),
-                ),
+                button(text("Increment"), commands::functions::increment(1)),
             ))
         })
         .mount("main")
         .unwrap();
 
-        app.handle(action("root_i1", "increment", "main"))
+        app.handle_message(command("main", "increment", "increment"))
             .await
             .unwrap();
-        app.handle(action("root_i1", "unknown", "main"))
+        let messages = app
+            .handle_message(command("main", "unknown", "unknown"))
             .await
-            .unwrap_err();
+            .unwrap();
+        assert_error(&messages, "UNKNOWN_FUNCTION");
         let _ = app.state();
         let _ = app.snapshot();
         let _ = app.close();
@@ -261,53 +290,6 @@ fn generated_ids_are_uax31_and_unambiguous_for_underscore_keys() {
     );
 }
 
-#[derive(Debug, Serialize)]
-struct OtherState {
-    value: i32,
-}
-
-#[test]
-fn mount_rejects_a_callback_for_another_state_type() {
-    let error = Application::new(CATALOG_ID, Counter::default(), || {
-        button(
-            text("Invalid"),
-            Event::new("invalid").on(|_: &OtherState, _| OtherState { value: 1 }),
-        )
-    })
-    .mount("main")
-    .unwrap_err();
-    assert!(matches!(
-        error,
-        ApplicationError::InvalidView(message)
-            if message.contains("handler for another state type")
-    ));
-}
-
-#[test]
-fn mount_rejects_duplicate_handlers_before_publishing_a_surface() {
-    let error = Application::new(CATALOG_ID, Counter::default(), || {
-        button(text("Duplicate"), Event::new("duplicate"))
-            .action(
-                "firstAction",
-                Event::new("duplicate").on(|state: &Counter, _| Counter {
-                    count: state.count + 1,
-                }),
-            )
-            .action(
-                "secondAction",
-                Event::new("duplicate").on(|state: &Counter, _| Counter {
-                    count: state.count + 2,
-                }),
-            )
-    })
-    .mount("main")
-    .unwrap_err();
-    assert!(matches!(
-        error,
-        ApplicationError::InvalidView(message) if message.contains("duplicate handlers")
-    ));
-}
-
 #[test]
 fn mount_rejects_invalid_templates_and_initial_state() {
     let template_error = Application::new(CATALOG_ID, Counter::default(), || {
@@ -323,19 +305,27 @@ fn mount_rejects_invalid_templates_and_initial_state() {
     assert!(matches!(state_error, ApplicationError::InvalidState(_)));
 }
 
-fn action(source_component_id: &str, name: &str, surface_id: &str) -> ActionMessage {
-    ActionMessage {
-        version: ProtocolVersion::V1_0,
-        action: ActionEvent {
-            name: name.to_owned(),
-            user_message: None,
-            surface_id: surface_id.to_owned(),
-            source_component_id: source_component_id.to_owned(),
-            timestamp: "2026-11-30T00:00:00Z".to_owned(),
-            context: Map::new(),
-            metadata: None,
-        },
+fn command(surface_id: &str, id: &str, name: &str) -> RendererToAgentMessage {
+    let mut call = FunctionCall::new(name).catalog_id(CATALOG_ID);
+    if name == "increment" {
+        call = call.arg("amount", 1);
     }
+    RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
+        version: ProtocolVersion::V1_0,
+        call_agent_function: CallAgentFunction::new(surface_id, id, call)
+            .expect("explicit catalog"),
+    })
+}
+
+fn assert_error(messages: &[AgentToRendererMessage], code: &str) {
+    assert_eq!(messages.len(), 1);
+    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
+        panic!("errors must not include updates");
+    };
+    assert!(matches!(
+        response.agent_function_response.result(),
+        FunctionResult::Error(error) if error.code == code
+    ));
 }
 
 fn text(value: impl Into<DynamicString>) -> Element {
@@ -343,7 +333,7 @@ fn text(value: impl Into<DynamicString>) -> Element {
     Element::new(Component::new("", "Text")).property("text", value)
 }
 
-fn button(child: impl Into<Element>, action: impl Into<ViewAction>) -> Element {
+fn button(child: impl Into<Element>, action: impl Into<Action>) -> Element {
     Element::new(Component::new("", "Button"))
         .child("child", child)
         .action("action", action)

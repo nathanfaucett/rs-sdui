@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use a2ui::{CheckRule, DataModel, DynamicString, Event, FunctionCall};
 use sdui::A2uiData;
-use sdui::{Element, EventExt, SurfaceExt};
+use sdui::{Element, SurfaceExt};
 use sdui_todo::basic::v1::{self, Button, ButtonVariant, Column, Tabs, TabsTab, Text};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -21,9 +21,7 @@ struct Booking {
 fn confirm_button() -> impl Into<Element> + 'static {
     Button::new(
         Text::new("Confirm booking"),
-        Event::new("confirm_booking")
-            .context("price", Booking::paths().price())
-            .on(|(): &(), _| ()),
+        Event::new("confirm_booking").context("price", Booking::paths().price()),
     )
     .variant(ButtonVariant::Primary)
 }

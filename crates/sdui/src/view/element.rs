@@ -8,8 +8,6 @@ use serde_json::{Map, Value};
 
 use a2ui::{Action, ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
 
-use crate::{EventHandler, ViewAction};
-
 /// A catalog component and its nested children.
 ///
 /// Flattening assigns the required `root` ID and deterministic child IDs.
@@ -17,14 +15,12 @@ use crate::{EventHandler, ViewAction};
 pub struct Element {
     component: Component,
     relations: Vec<Relation>,
-    handlers: Vec<EventHandler>,
 }
 
-/// The standard wire components and source-scoped Rust handlers produced by a view.
+/// The standard wire components and component references produced by a view.
 #[derive(Debug)]
 pub struct ElementParts {
     pub(crate) components: Vec<Component>,
-    pub(crate) handlers: Vec<(String, EventHandler)>,
     pub(crate) references: Vec<(String, String)>,
 }
 
@@ -70,7 +66,6 @@ impl Element {
         Self {
             component,
             relations: Vec::new(),
-            handlers: Vec::new(),
         }
     }
 
@@ -80,20 +75,11 @@ impl Element {
         self
     }
 
-    /// Sets a standard action and retains its optional Rust-only handler.
-    pub fn action(mut self, property: impl Into<String>, action: impl Into<ViewAction>) -> Self {
-        match action.into() {
-            ViewAction::Standard(action) => {
-                self.component = self.component.property(property, Value::from(action));
-            }
-            ViewAction::Handled(handler) => {
-                let event = handler.event().clone();
-                self.component = self
-                    .component
-                    .property(property, Value::from(Action::Event(event)));
-                self.handlers.push(handler);
-            }
-        }
+    /// Sets a standard A2UI event or function-call action.
+    pub fn action(mut self, property: impl Into<String>, action: impl Into<Action>) -> Self {
+        self.component = self
+            .component
+            .property(property, Value::from(action.into()));
         self
     }
 
@@ -128,16 +114,15 @@ impl Element {
         self
     }
 
-    /// Produces the standard flat A2UI component list and discards Rust handlers.
+    /// Produces the standard flat A2UI component list.
     pub(crate) fn into_components(self) -> Vec<Component> {
         self.into_parts().components
     }
 
-    /// Splits standard wire data from Rust-only event handlers.
+    /// Splits standard wire components from their validation references.
     pub(crate) fn into_parts(self) -> ElementParts {
         let mut parts = ElementParts {
             components: Vec::new(),
-            handlers: Vec::new(),
             references: Vec::new(),
         };
         flatten(self, "root", &mut parts);
@@ -245,13 +230,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
     let Element {
         mut component,
         relations,
-        handlers,
     } = element;
-    output.handlers.extend(
-        handlers
-            .into_iter()
-            .map(|handler| (path.to_owned(), handler)),
-    );
     component = component.property("id", path);
 
     let mut descendants = Vec::new();

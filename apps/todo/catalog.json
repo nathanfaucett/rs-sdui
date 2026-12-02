@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "todo:commands",
+  "protocolVersion": "1.0",
+  "title": "Todo application commands",
+  "catalogId": "todo:commands",
+  "components": {},
+  "functions": {
+    "addTodo": {
+      "type": "object",
+      "description": "Adds one Todo with a non-empty title.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "addTodo"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "$ref": "common_types.json#/$defs/DynamicString"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    }
+  },
+  "$defs": {
+    "anyFunction": {
+      "oneOf": [
+        {
+          "$ref": "#/functions/addTodo"
+        }
+      ]
+    }
+  }
+}

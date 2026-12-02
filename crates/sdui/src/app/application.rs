@@ -5,9 +5,14 @@ use std::{
 
 use crate::view::action::Handler;
 use crate::{Element, MaybeSend, MaybeSync};
-use a2ui::{ActionMessage, AgentToRendererMessage, CreateSurface, DataModel, DeleteSurface};
 #[cfg(feature = "function")]
-use a2ui::{CallAgentFunctionMessage, FunctionResponse, RendererToAgentMessage};
+use a2ui::CallAgentFunctionMessage;
+#[cfg(not(feature = "function"))]
+use a2ui::FunctionError;
+use a2ui::{
+    ActionMessage, AgentToRendererMessage, CreateSurface, DataModel, DeleteSurface,
+    FunctionResponse, RendererToAgentMessage,
+};
 use serde::Serialize;
 
 use crate::ApplicationError;
@@ -218,12 +223,14 @@ impl<S> MountedApplication<S> {
 }
 
 impl<S: Serialize + 'static> MountedApplication<S> {
-    /// Handles a standard action or component-free application command.
+    /// Handles one standard renderer-to-agent message.
+    ///
+    /// Stale renderer-function responses and renderer errors have no application
+    /// state effect and return no messages, matching the standard processor.
     ///
     /// # Errors
     ///
-    /// Returns an error for a failed legacy action or an unsupported message variant.
-    #[cfg(feature = "function")]
+    /// Returns an error for a failed legacy action.
     #[allow(
         clippy::future_not_send,
         reason = "native handlers are Send when S is Send; WASM handlers are local"
@@ -234,10 +241,31 @@ impl<S: Serialize + 'static> MountedApplication<S> {
     ) -> Result<Vec<AgentToRendererMessage>, ApplicationError> {
         match message {
             RendererToAgentMessage::Action(action) => self.handle(action).await,
-            RendererToAgentMessage::CallAgentFunction(call) => Ok(self.handle_command(call).await),
-            _ => Err(ApplicationError::InvalidAction(
-                "the application accepts actions and callAgentFunction messages".to_owned(),
-            )),
+            RendererToAgentMessage::CallAgentFunction(call) => {
+                #[cfg(feature = "function")]
+                {
+                    Ok(self.handle_command(call).await)
+                }
+                #[cfg(not(feature = "function"))]
+                {
+                    let function_call_id = call.call_agent_function.function_call_id().to_owned();
+                    let name = &call.call_agent_function.call_function().name;
+                    Ok(vec![
+                        FunctionResponse::failure(
+                            function_call_id,
+                            FunctionError {
+                                code: "UNKNOWN_FUNCTION".to_owned(),
+                                message: format!(
+                                    "Function '{name}' is not registered in the selected catalog"
+                                ),
+                            },
+                        )
+                        .into_agent_message(),
+                    ])
+                }
+            }
+            RendererToAgentMessage::RendererFunctionResponse(_)
+            | RendererToAgentMessage::Error(_) => Ok(Vec::new()),
         }
     }
 

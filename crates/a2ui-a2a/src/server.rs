@@ -1043,9 +1043,26 @@ async fn process_messages<S: Serialize + Send + Sync + 'static>(
         tokio::select! {
             biased;
             () = execution.cancelled() => return true,
-            dispatch = runtime.processor.process(message) => {
+            dispatch = runtime.processor.process(message.clone()) => {
                 match dispatch {
-                    Dispatch::Handled(mut messages) => output.append(&mut messages),
+                    Dispatch::Handled(mut messages) => {
+                        if is_unknown_function(&messages) {
+                            // Application commands are registered on the mounted application,
+                            // not in the processor's independent agent-function registry.
+                            tokio::select! {
+                                biased;
+                                () = execution.cancelled() => return true,
+                                result = runtime.application.handle_message(message) => {
+                                    match result {
+                                        Ok(mut application_messages) => output.append(&mut application_messages),
+                                        Err(error) => tracing::warn!(error = %error, "A2UI application message failed"),
+                                    }
+                                }
+                            }
+                        } else {
+                            output.append(&mut messages);
+                        }
+                    }
                     Dispatch::Unhandled(RendererToAgentMessage::Action(action)) => {
                         tokio::select! {
                             biased;
@@ -1069,6 +1086,17 @@ async fn process_messages<S: Serialize + Send + Sync + 'static>(
         }
     }
     false
+}
+
+fn is_unknown_function(messages: &[AgentToRendererMessage]) -> bool {
+    matches!(
+        messages,
+        [AgentToRendererMessage::AgentFunctionResponse(response)]
+            if matches!(
+                response.agent_function_response.result(),
+                a2ui::FunctionResult::Error(error) if error.code == "UNKNOWN_FUNCTION"
+            )
+    )
 }
 
 async fn execute_runtime<S: Serialize + Send + Sync + 'static>(

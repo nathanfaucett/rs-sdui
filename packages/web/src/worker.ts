@@ -5,7 +5,7 @@ import type { AgentToRendererMessage, RendererToAgentMessage } from "@a2ui/web_c
 export interface WorkerApplication {
   initial_messages(surfaceId: string): string;
   snapshot_messages(): string;
-  handle_action(input: string): Promise<string>;
+  handle_message(input: string): Promise<string>;
 }
 
 export interface ApplicationWorkerOptions {
@@ -65,12 +65,11 @@ export function startApplicationWorker(options: ApplicationWorkerOptions): void 
 
     port.onmessage = (event: MessageEvent<unknown>) => {
       // The renderer adapter validates messages before this transport boundary.
-      if (!event.data || typeof event.data !== "object" || !("action" in event.data)) return;
       const message = event.data as RendererToAgentMessage;
 
       enqueue(async () => {
         await applicationReady;
-        const updates = decodeMessages(await application.handle_action(JSON.stringify(message)));
+        const updates = decodeMessages(await application.handle_message(JSON.stringify(message)));
         broadcast(updates);
       });
     };

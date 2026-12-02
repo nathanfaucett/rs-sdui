@@ -2,7 +2,7 @@ use std::io;
 
 use a2ui::{
     AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, FunctionCall,
-    FunctionResult, ProtocolVersion, RendererToAgentMessage,
+    FunctionResponse, FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
 use sdui::{A2uiData, Application, Effect, Element, function::CatalogSet};
@@ -10,7 +10,7 @@ use serde::{
     Serialize, Serializer,
     ser::{Error as _, SerializeStruct},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::support::{CATALOG_ID, button, column, text};
 
@@ -217,6 +217,47 @@ fn invalid_calls_return_correlated_errors_and_preserve_state() {
             .await
             .expect("wrong surfaces return standard responses");
         assert_error(&messages, "wrong-surface", "INVALID_FUNCTION_CALL");
+        assert_eq!(app.state().count, 0);
+        assert_eq!(
+            serde_json::to_value(app.snapshot()).expect("snapshot"),
+            initial
+        );
+    });
+}
+
+#[test]
+fn renderer_responses_and_errors_are_accepted_without_state_changes() {
+    block_on(async {
+        let (mut app, _) = application().mount("main").expect("mount");
+        let initial = serde_json::to_value(app.snapshot()).expect("initial snapshot");
+        let stale_response =
+            FunctionResponse::success("stale-response", Value::Null).into_renderer_message();
+        let messages = app
+            .handle_message(stale_response)
+            .await
+            .expect("stale responses follow standard ignore behavior");
+        assert_eq!(messages, Vec::new());
+        assert_eq!(app.state().count, 0);
+        assert_eq!(
+            serde_json::to_value(app.snapshot()).expect("snapshot"),
+            initial
+        );
+
+        let error = RendererToAgentMessage::Error(a2ui::ErrorMessage {
+            version: ProtocolVersion::V1_0,
+            error: a2ui::RendererError::Generic(a2ui::GenericError {
+                code: "EXPRESSION_ERROR".to_owned(),
+                message: "renderer expression failed".to_owned(),
+                surface_id: Some("main".to_owned()),
+                function_call_id: Some("stale-response".to_owned()),
+                additional: serde_json::Map::new(),
+            }),
+        });
+        let messages = app
+            .handle_message(error)
+            .await
+            .expect("standard renderer errors are accepted");
+        assert_eq!(messages, Vec::new());
         assert_eq!(app.state().count, 0);
         assert_eq!(
             serde_json::to_value(app.snapshot()).expect("snapshot"),

@@ -2,6 +2,7 @@ use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicString, Event};
 use sdui::{Element, EventExt, Template};
 use serde_json::json;
 
+use crate::basic::todo;
 use crate::basic::v1::{
     self, Button, ButtonVariant, Card, Column, List, Row, RowAlign, Text, TextField, TextVariant,
 };
@@ -55,14 +56,9 @@ fn composer() -> Row {
         TextField::new("New task", draft.clone())
             .placeholder("What needs to be done?")
             .checks([non_blank_title_if_present(draft.clone())]),
-        Button::new(
-            Text::new("+"),
-            Event::new("add_todo")
-                .context("title", draft)
-                .on(|state: &TodoApp, action| state.add(&action)),
-        )
-        .variant(ButtonVariant::Primary)
-        .checks([title_rule]),
+        Button::new(Text::new("+"), todo::functions::add_todo(draft))
+            .variant(ButtonVariant::Primary)
+            .checks([title_rule]),
     ))
     .align(RowAlign::Start)
 }

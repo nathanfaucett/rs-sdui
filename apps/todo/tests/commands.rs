@@ -63,6 +63,318 @@ fn direct_and_fallback_add_todo_calls_share_one_command_contract() {
     assert_success_after_updates(&messages, "fallback-add");
 }
 
+#[test]
+fn rename_todo_uses_standard_arguments_and_relative_fallback_bindings() {
+    let (mut app, _) = application().mount(SURFACE_ID).expect("mount Todo");
+    let messages = block_on(
+        app.handle_message(call(
+            "add-for-rename",
+            FunctionCall::new("addTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("title", "Original"),
+        )),
+    )
+    .expect("addTodo returns standard messages");
+    assert_success_after_updates(&messages, "add-for-rename");
+
+    let before = snapshot(&app);
+    let expected_fallback = json!({
+        "@call": "renameTodo",
+        "catalogId": todo::CATALOG_ID,
+        "args": {"id": {"@path": "id"}, "title": {"@path": "title"}}
+    });
+    assert!(
+        before["createSurface"]["components"]
+            .as_array()
+            .expect("Todo components")
+            .iter()
+            .any(|component| component.pointer("/action/functionCall") == Some(&expected_fallback))
+    );
+
+    let messages = block_on(
+        app.handle_message(call(
+            "rename",
+            FunctionCall::new("renameTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("id", 1)
+                .arg("title", "  Renamed task  "),
+        )),
+    )
+    .expect("renameTodo returns standard messages");
+    assert_success_after_updates(&messages, "rename");
+    assert_eq!(app.state().todos[0].title, "Renamed task");
+
+    let previous = snapshot(&app);
+    let messages = block_on(
+        app.handle_message(call(
+            "stale-rename",
+            FunctionCall::new("renameTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("id", 99)
+                .arg("title", "Stale"),
+        )),
+    )
+    .expect("stale rename returns a standard error");
+    assert_eq!(messages.len(), 1);
+    assert!(matches!(
+        messages[0],
+        AgentToRendererMessage::AgentFunctionResponse(_)
+    ));
+    assert_eq!(snapshot(&app), previous);
+}
+
+#[test]
+fn toggle_todo_completes_reopens_and_rejects_invalid_ids_atomically() {
+    let (mut app, _) = application().mount(SURFACE_ID).expect("mount Todo");
+    let messages = block_on(
+        app.handle_message(call(
+            "add-for-toggle",
+            FunctionCall::new("addTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("title", "Toggle me"),
+        )),
+    )
+    .expect("addTodo returns standard messages");
+    assert_success_after_updates(&messages, "add-for-toggle");
+
+    let expected_fallback = json!({
+        "@call": "toggleTodo",
+        "catalogId": todo::CATALOG_ID,
+        "args": {"id": {"@path": "id"}}
+    });
+    assert_eq!(
+        snapshot(&app)["createSurface"]["components"]
+            .as_array()
+            .expect("Todo components")
+            .iter()
+            .filter(
+                |component| component.pointer("/action/functionCall") == Some(&expected_fallback)
+            )
+            .count(),
+        2,
+        "Complete and Reopen share one command with relative item scope"
+    );
+
+    for (id, completed) in [("complete", true), ("reopen", false)] {
+        let messages = block_on(
+            app.handle_message(call(
+                id,
+                FunctionCall::new("toggleTodo")
+                    .catalog_id(todo::CATALOG_ID)
+                    .arg("id", 1),
+            )),
+        )
+        .expect("toggleTodo returns standard messages");
+        assert_success_after_updates(&messages, id);
+        assert_eq!(app.state().todos[0].completed, completed);
+    }
+
+    for (index, id) in [json!(-1), json!(1.5), json!(99)].into_iter().enumerate() {
+        let call_id = format!("invalid-toggle-{index}");
+        let previous = snapshot(&app);
+        let messages = block_on(
+            app.handle_message(call(
+                &call_id,
+                FunctionCall::new("toggleTodo")
+                    .catalog_id(todo::CATALOG_ID)
+                    .arg("id", id),
+            )),
+        )
+        .expect("invalid toggle returns a standard error");
+        assert_eq!(messages.len(), 1);
+        let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
+            panic!("invalid toggle must not emit data updates");
+        };
+        assert_eq!(response.agent_function_response.function_call_id(), call_id);
+        assert!(matches!(
+            response.agent_function_response.result(),
+            FunctionResult::Error(_)
+        ));
+        assert_eq!(snapshot(&app), previous);
+    }
+}
+
+#[test]
+fn delete_todo_removes_only_the_selected_item() {
+    let (mut app, _) = application().mount(SURFACE_ID).expect("mount Todo");
+    for (id, title) in [("add-first", "First"), ("add-second", "Second")] {
+        let messages = block_on(
+            app.handle_message(call(
+                id,
+                FunctionCall::new("addTodo")
+                    .catalog_id(todo::CATALOG_ID)
+                    .arg("title", title),
+            )),
+        )
+        .expect("addTodo returns standard messages");
+        assert_success_after_updates(&messages, id);
+    }
+
+    let expected_fallback = json!({
+        "@call": "deleteTodo",
+        "catalogId": todo::CATALOG_ID,
+        "args": {"id": {"@path": "id"}}
+    });
+    assert!(
+        snapshot(&app)["createSurface"]["components"]
+            .as_array()
+            .expect("Todo components")
+            .iter()
+            .any(|component| component.pointer("/action/functionCall") == Some(&expected_fallback))
+    );
+
+    let messages = block_on(
+        app.handle_message(call(
+            "delete",
+            FunctionCall::new("deleteTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("id", 1),
+        )),
+    )
+    .expect("deleteTodo returns standard messages");
+    assert_success_after_updates(&messages, "delete");
+    assert_eq!(app.state().todos.len(), 1);
+    assert_eq!(app.state().todos[0].id, 2);
+
+    let previous = snapshot(&app);
+    let messages = block_on(
+        app.handle_message(call(
+            "stale-delete",
+            FunctionCall::new("deleteTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("id", 1),
+        )),
+    )
+    .expect("stale delete returns a standard error");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(snapshot(&app), previous);
+}
+
+#[test]
+fn set_filter_uses_generated_enum_arguments_for_every_fallback_control() {
+    let (mut app, _) = application().mount(SURFACE_ID).expect("mount Todo");
+    let components = snapshot(&app);
+    for filter in ["all", "active", "completed"] {
+        let expected_fallback = json!({
+            "@call": "setFilter",
+            "catalogId": todo::CATALOG_ID,
+            "args": {"filter": filter}
+        });
+        assert!(
+            components["createSurface"]["components"]
+                .as_array()
+                .expect("Todo components")
+                .iter()
+                .any(|component| component.pointer("/action/functionCall")
+                    == Some(&expected_fallback))
+        );
+    }
+
+    for (filter, expected) in [
+        ("active", sdui_todo::Filter::active()),
+        ("completed", sdui_todo::Filter::completed()),
+        ("all", sdui_todo::Filter::all()),
+    ] {
+        let id = format!("filter-{filter}");
+        let messages = block_on(
+            app.handle_message(call(
+                &id,
+                FunctionCall::new("setFilter")
+                    .catalog_id(todo::CATALOG_ID)
+                    .arg("filter", filter),
+            )),
+        )
+        .expect("setFilter returns standard messages");
+        assert!(matches!(
+            messages.last(),
+            Some(AgentToRendererMessage::AgentFunctionResponse(_))
+        ));
+        assert_eq!(app.state().filter, expected);
+    }
+
+    let previous = snapshot(&app);
+    let messages = block_on(
+        app.handle_message(call(
+            "invalid-filter",
+            FunctionCall::new("setFilter")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("filter", "other"),
+        )),
+    )
+    .expect("invalid filter returns a standard error");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(snapshot(&app), previous);
+}
+
+#[test]
+fn clear_completed_preserves_active_todos_and_emits_standard_success() {
+    let (mut app, _) = application().mount(SURFACE_ID).expect("mount Todo");
+    for (id, title) in [("add-active", "Active"), ("add-done", "Done")] {
+        let messages = block_on(
+            app.handle_message(call(
+                id,
+                FunctionCall::new("addTodo")
+                    .catalog_id(todo::CATALOG_ID)
+                    .arg("title", title),
+            )),
+        )
+        .expect("addTodo returns standard messages");
+        assert_success_after_updates(&messages, id);
+    }
+    let messages = block_on(
+        app.handle_message(call(
+            "complete-second",
+            FunctionCall::new("toggleTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("id", 2),
+        )),
+    )
+    .expect("toggleTodo returns standard messages");
+    assert_success_after_updates(&messages, "complete-second");
+
+    let expected_fallback = json!({
+        "@call": "clearCompleted",
+        "catalogId": todo::CATALOG_ID
+    });
+    assert!(
+        snapshot(&app)["createSurface"]["components"]
+            .as_array()
+            .expect("Todo components")
+            .iter()
+            .any(|component| component.pointer("/action/functionCall") == Some(&expected_fallback))
+    );
+
+    let messages = block_on(app.handle_message(call(
+        "clear-completed",
+        FunctionCall::new("clearCompleted").catalog_id(todo::CATALOG_ID),
+    )))
+    .expect("clearCompleted returns standard messages");
+    assert_success_after_updates(&messages, "clear-completed");
+    assert_eq!(app.state().todos.len(), 1);
+    assert_eq!(app.state().todos[0].title, "Active");
+    assert!(!app.state().todos[0].completed);
+
+    let previous = snapshot(&app);
+    let messages = block_on(
+        app.handle_message(call(
+            "clear-with-argument",
+            FunctionCall::new("clearCompleted")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("unexpected", true),
+        )),
+    )
+    .expect("invalid clearCompleted returns a standard error");
+    assert_eq!(messages.len(), 1);
+    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
+        panic!("invalid clearCompleted must not emit updates");
+    };
+    assert!(matches!(
+        response.agent_function_response.result(),
+        FunctionResult::Error(_)
+    ));
+    assert_eq!(snapshot(&app), previous);
+}
+
 fn call(id: &str, function_call: FunctionCall) -> RendererToAgentMessage {
     RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
         version: ProtocolVersion::V1_0,

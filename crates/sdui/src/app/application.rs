@@ -1,17 +1,13 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-};
+use std::{collections::BTreeSet, fmt};
 
-use crate::view::action::Handler;
 use crate::{Element, MaybeSend, MaybeSync};
 #[cfg(feature = "function")]
 use a2ui::CallAgentFunctionMessage;
 #[cfg(not(feature = "function"))]
 use a2ui::FunctionError;
 use a2ui::{
-    ActionMessage, AgentToRendererMessage, CreateSurface, DataModel, DeleteSurface,
-    FunctionResponse, RendererToAgentMessage,
+    AgentToRendererMessage, CreateSurface, DataModel, DeleteSurface, FunctionResponse,
+    RendererToAgentMessage,
 };
 use serde::Serialize;
 
@@ -130,8 +126,8 @@ impl<S: Serialize + 'static> Application<S> {
     ///
     /// # Errors
     ///
-    /// Returns an error without initial messages when state, callbacks, or the
-    /// declarative template are invalid.
+    /// Returns an error without initial messages when state or the declarative
+    /// template is invalid.
     pub fn mount(
         self,
         surface_id: impl Into<String>,
@@ -145,22 +141,6 @@ impl<S: Serialize + 'static> Application<S> {
         } = self;
         let data_model = serialize_state(&state)?;
         let parts = view().into_parts();
-        let mut handlers = BTreeMap::new();
-        for (source_component_id, handler) in parts.handlers {
-            let (event, handler) = handler.into_handler::<S>().map_err(|event| {
-                ApplicationError::InvalidView(format!(
-                    "action {:?} has a handler for another state type",
-                    event.name
-                ))
-            })?;
-            let key = (source_component_id.clone(), event.name.clone());
-            if handlers.insert(key, handler).is_some() {
-                return Err(ApplicationError::InvalidView(format!(
-                    "action {:?} has duplicate handlers on component {source_component_id:?}",
-                    event.name
-                )));
-            }
-        }
         let surface = CreateSurface::new(surface_id, catalog_id)
             .components(parts.components)
             .data_model(data_model);
@@ -171,7 +151,6 @@ impl<S: Serialize + 'static> Application<S> {
             MountedApplication {
                 surface,
                 state,
-                handlers,
                 bindings,
                 #[cfg(feature = "function")]
                 commands,
@@ -181,14 +160,13 @@ impl<S: Serialize + 'static> Application<S> {
     }
 }
 
-/// A materialized application with fixed components and callbacks.
+/// A materialized application with fixed components and registered commands.
 ///
 /// Only state and A2UI data-model messages change after mount.
 #[must_use]
 pub struct MountedApplication<S> {
     surface: CreateSurface,
     state: S,
-    handlers: BTreeMap<(String, String), Handler<S>>,
     bindings: BTreeSet<String>,
     #[cfg(feature = "function")]
     commands: Option<CommandRegistry<S>>,
@@ -225,12 +203,14 @@ impl<S> MountedApplication<S> {
 impl<S: Serialize + 'static> MountedApplication<S> {
     /// Handles one standard renderer-to-agent message.
     ///
-    /// Stale renderer-function responses and renderer errors have no application
-    /// state effect and return no messages, matching the standard processor.
+    /// Standard events, stale renderer-function responses, and renderer errors
+    /// have no high-level state effect and return no messages. Authoritative
+    /// behavior is registered through catalog commands.
     ///
     /// # Errors
     ///
-    /// Returns an error for a failed legacy action.
+    /// No current standard message variant returns an application error.
+    /// Command failures use correlated standard function responses instead.
     #[allow(
         clippy::future_not_send,
         reason = "native handlers are Send when S is Send; WASM handlers are local"
@@ -240,7 +220,6 @@ impl<S: Serialize + 'static> MountedApplication<S> {
         message: RendererToAgentMessage,
     ) -> Result<Vec<AgentToRendererMessage>, ApplicationError> {
         match message {
-            RendererToAgentMessage::Action(action) => self.handle(action).await,
             RendererToAgentMessage::CallAgentFunction(call) => {
                 #[cfg(feature = "function")]
                 {
@@ -264,7 +243,8 @@ impl<S: Serialize + 'static> MountedApplication<S> {
                     ])
                 }
             }
-            RendererToAgentMessage::RendererFunctionResponse(_)
+            RendererToAgentMessage::Action(_)
+            | RendererToAgentMessage::RendererFunctionResponse(_)
             | RendererToAgentMessage::Error(_) => Ok(Vec::new()),
         }
     }
@@ -334,59 +314,6 @@ impl<S: Serialize + 'static> MountedApplication<S> {
         .collect();
         self.surface.data_model = Some(next_model);
         self.state = next_state;
-        Ok(messages)
-    }
-
-    /// Runs the fixed callback matching the action source component and event name.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error without committing state for a wrong surface, unknown or
-    /// failed action, or invalid next-state serialization.
-    #[allow(
-        clippy::future_not_send,
-        reason = "native handlers are Send when S is Send; WASM handlers are local"
-    )]
-    pub async fn handle(
-        &mut self,
-        message: ActionMessage,
-    ) -> Result<Vec<AgentToRendererMessage>, ApplicationError> {
-        let Self {
-            surface,
-            state,
-            handlers,
-            bindings,
-            ..
-        } = self;
-        if message.action.surface_id != surface.surface_id {
-            return Err(ApplicationError::UnexpectedSurface {
-                expected: surface.surface_id.clone(),
-                actual: message.action.surface_id,
-            });
-        }
-
-        let name = message.action.name.clone();
-        let source_component_id = message.action.source_component_id.clone();
-        let key = (source_component_id.clone(), name.clone());
-        let handler = handlers.get(&key).ok_or_else(|| {
-            ApplicationError::InvalidAction(format!(
-                "unknown action {name:?} from component {source_component_id:?}"
-            ))
-        })?;
-        let next_state = handler
-            .run(state, message.action)
-            .await
-            .map_err(|error| ApplicationError::InvalidAction(error.to_string()))?;
-        let next_model = serialize_state(&next_state)?;
-        let previous_model = surface.data_model.as_ref().ok_or_else(|| {
-            ApplicationError::InvalidState("the mounted surface has no data model".to_owned())
-        })?;
-        let messages = data::updates(&surface.surface_id, previous_model, &next_model, bindings)
-            .into_iter()
-            .map(a2ui::UpdateDataModel::into_message)
-            .collect();
-        surface.data_model = Some(next_model);
-        *state = next_state;
         Ok(messages)
     }
 }

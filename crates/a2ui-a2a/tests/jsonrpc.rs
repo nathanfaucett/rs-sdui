@@ -62,10 +62,7 @@ fn counted_application(evaluations: Arc<AtomicUsize>) -> sdui::Application<TodoA
         TodoApp::view()
     })
     .with_catalogs(catalogs);
-    todo::functions::AddTodoFunction::register(&mut application, |state, args| {
-        state.add_title(&args.title)
-    })
-    .expect("addTodo registration");
+    sdui_todo::register_commands(&mut application);
     application
 }
 

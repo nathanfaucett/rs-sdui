@@ -4,9 +4,8 @@ use std::sync::{
 };
 
 use a2ui::{
-    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction,
-    CallAgentFunctionMessage, FunctionCall, FunctionResult, ProtocolVersion,
-    RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, FunctionCall,
+    FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
 use sdui::function::CatalogSet;
@@ -14,7 +13,7 @@ use sdui_todo::{
     Filter, TodoApp, application,
     basic::{todo, v1},
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 const TEST_SURFACE_ID: &str = "todo.test";
 
@@ -68,21 +67,21 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
     )));
 
     dispatch_add(&mut app, "Build a todo list");
-    dispatch(&mut app, "toggle", json!({"id": 1}));
+    dispatch(&mut app, "toggleTodo", json!({"id": 1}));
     assert!(app.state().todos[0].completed);
 
     dispatch(
         &mut app,
-        "save",
+        "renameTodo",
         json!({"id": 2, "title": "Ship the todo list"}),
     );
     assert_eq!(app.state().todos[1].title, "Ship the todo list");
 
-    dispatch(&mut app, "delete", json!({"id": 1}));
+    dispatch(&mut app, "deleteTodo", json!({"id": 1}));
     assert_eq!(app.state().todos.len(), 1);
     assert_eq!(app.state().todos[0].id, 2);
     assert_eq!(app.state().next_id, 3);
-    dispatch_error(&mut app, "toggle", json!({"id": 1}));
+    dispatch_error(&mut app, "toggleTodo", json!({"id": 1}));
     assert!(!app.state().todos[0].completed);
 }
 
@@ -91,18 +90,18 @@ fn filters_and_clear_completed_preserve_active_tasks() {
     let mut app = mount();
     dispatch_add(&mut app, "Active task");
     dispatch_add(&mut app, "Completed task");
-    dispatch(&mut app, "toggle", json!({"id": 2}));
+    dispatch(&mut app, "toggleTodo", json!({"id": 2}));
 
-    dispatch(&mut app, "show_completed", json!({}));
+    dispatch(&mut app, "setFilter", json!({"filter": "completed"}));
     assert_eq!(app.state().filter, Filter::completed());
-    dispatch(&mut app, "clear_completed", json!({}));
+    dispatch(&mut app, "clearCompleted", json!({}));
     assert_eq!(app.state().todos.len(), 1);
     assert_eq!(app.state().todos[0].title, "Active task");
     assert!(!app.state().todos[0].completed);
 
-    dispatch(&mut app, "show_all", json!({}));
-    dispatch(&mut app, "toggle", json!({"id": 1}));
-    dispatch(&mut app, "show_active", json!({}));
+    dispatch(&mut app, "setFilter", json!({"filter": "all"}));
+    dispatch(&mut app, "toggleTodo", json!({"id": 1}));
+    dispatch(&mut app, "setFilter", json!({"filter": "active"}));
     assert_eq!(app.state().filter, Filter::active());
 }
 
@@ -114,7 +113,7 @@ fn empty_titles_roll_back_the_transition() {
 
     dispatch_add(&mut app, "Valid");
     let previous = app.state().clone();
-    dispatch_error(&mut app, "save", json!({"id": 1, "title": ""}));
+    dispatch_error(&mut app, "renameTodo", json!({"id": 1, "title": ""}));
     assert_eq!(app.state(), &previous);
 }
 
@@ -129,14 +128,11 @@ fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
         TodoApp::view()
     })
     .with_catalogs(catalogs);
-    todo::functions::AddTodoFunction::register(&mut application, |state, args| {
-        state.add_title(&args.title)
-    })
-    .expect("addTodo registration");
+    sdui_todo::register_commands(&mut application);
     let (mut app, _) = application.mount(TEST_SURFACE_ID).unwrap();
 
     dispatch_add(&mut app, "Static template");
-    dispatch_error(&mut app, "save", json!({"id": 1, "title": ""}));
+    dispatch_error(&mut app, "renameTodo", json!({"id": 1, "title": ""}));
     let snapshot = snapshot(&app);
     assert_eq!(app.state().todos[0].title, "Static template");
     assert!(snapshot["createSurface"]["components"].is_array());
@@ -154,24 +150,33 @@ fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
 fn dispatch(
     app: &mut sdui::MountedApplication<TodoApp>,
     name: &str,
-    context: Value,
+    args: Value,
 ) -> Vec<AgentToRendererMessage> {
     let before = snapshot(app);
-    let source_component_id = find_event(&before, name)
-        .unwrap_or_else(|| panic!("snapshot must contain event {name}"))
-        .to_owned();
-    let updates = block_on(app.handle(action(&source_component_id, name, context)))
-        .unwrap_or_else(|error| panic!("{name} must succeed: {error}"));
-    assert!(
-        updates
-            .iter()
-            .all(|message| { !matches!(message, AgentToRendererMessage::UpdateComponents(_)) })
-    );
+    let messages = block_on(app.handle_message(command_message(name, name, args)))
+        .unwrap_or_else(|error| panic!("{name} must return standard messages: {error}"));
+    assert_success(&messages);
     assert_eq!(
         before["createSurface"]["components"],
         snapshot(app)["createSurface"]["components"]
     );
-    updates
+    messages
+}
+
+fn assert_success(messages: &[AgentToRendererMessage]) {
+    let (response, updates) = messages.split_last().expect("response follows updates");
+    assert!(
+        updates
+            .iter()
+            .all(|message| matches!(message, AgentToRendererMessage::UpdateDataModel(_)))
+    );
+    let AgentToRendererMessage::AgentFunctionResponse(response) = response else {
+        panic!("command must end with agentFunctionResponse");
+    };
+    assert_eq!(
+        response.agent_function_response.result(),
+        &FunctionResult::Value(Value::Null)
+    );
 }
 
 fn dispatch_add(
@@ -230,17 +235,34 @@ fn add_call(title: &str) -> RendererToAgentMessage {
     })
 }
 
-fn dispatch_error(app: &mut sdui::MountedApplication<TodoApp>, name: &str, context: Value) {
+fn dispatch_error(app: &mut sdui::MountedApplication<TodoApp>, name: &str, args: Value) {
     let before = snapshot(app);
-    let source_component_id = find_event(&before, name)
-        .unwrap_or_else(|| panic!("snapshot must contain event {name}"))
-        .to_owned();
-    block_on(app.handle(action(&source_component_id, name, context)))
-        .expect_err("action must fail");
-    assert_eq!(
-        before["createSurface"]["components"],
-        snapshot(app)["createSurface"]["components"]
-    );
+    let messages = block_on(app.handle_message(command_message(name, name, args)))
+        .expect("command failures use standard responses");
+    assert_eq!(messages.len(), 1);
+    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
+        panic!("command failure must not emit data updates");
+    };
+    assert!(matches!(
+        response.agent_function_response.result(),
+        FunctionResult::Error(_)
+    ));
+    assert_eq!(snapshot(app), before);
+}
+
+fn command_message(id: &str, name: &str, args: Value) -> RendererToAgentMessage {
+    let mut call = FunctionCall::new(name).catalog_id(todo::CATALOG_ID);
+    let Value::Object(args) = args else {
+        panic!("command arguments must be an object");
+    };
+    for (name, value) in args {
+        call = call.arg(name, value);
+    }
+    RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
+        version: ProtocolVersion::V1_0,
+        call_agent_function: CallAgentFunction::new(TEST_SURFACE_ID, id, call)
+            .expect("command has an explicit catalog"),
+    })
 }
 
 fn snapshot(app: &sdui::MountedApplication<TodoApp>) -> Value {
@@ -252,35 +274,4 @@ fn mount() -> sdui::MountedApplication<TodoApp> {
         .mount(TEST_SURFACE_ID)
         .expect("initial view must be valid");
     app
-}
-
-fn find_event<'a>(surface: &'a Value, name: &str) -> Option<&'a str> {
-    surface["createSurface"]["components"]
-        .as_array()?
-        .iter()
-        .find(|component| {
-            component
-                .pointer("/action/event/name")
-                .and_then(Value::as_str)
-                == Some(name)
-        })
-        .and_then(|component| component["id"].as_str())
-}
-
-fn action(source_component_id: &str, name: &str, context: Value) -> ActionMessage {
-    ActionMessage {
-        version: ProtocolVersion::V1_0,
-        action: ActionEvent {
-            name: name.to_owned(),
-            user_message: None,
-            surface_id: TEST_SURFACE_ID.to_owned(),
-            source_component_id: source_component_id.to_owned(),
-            timestamp: "2026-11-22T00:00:00Z".to_owned(),
-            context: match context {
-                Value::Object(context) => context,
-                _ => Map::new(),
-            },
-            metadata: None,
-        },
-    }
 }

@@ -536,15 +536,17 @@ fn render_enum(name: &Ident, values: &[String]) -> Result<TokenStream, Box<dyn E
         .iter()
         .map(|value| Ok((type_ident(value)?, value)))
         .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
-    let variant_idents = variants.iter().map(|(ident, _)| ident);
+    let definitions = variants
+        .iter()
+        .map(|(ident, value)| quote!(#[serde(rename = #value)] #ident));
     let arms = variants
         .iter()
         .map(|(ident, value)| quote!(Self::#ident => #value));
 
     Ok(quote! {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Deserialize)]
         pub enum #name {
-            #(#variant_idents),*
+            #(#definitions),*
         }
 
         impl #name {
@@ -718,7 +720,7 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
     };
     let view_action_conversion = (!agent_only).then(|| {
         quote! {
-            impl From<#builder> for ::sdui::ViewAction {
+            impl From<#builder> for ::a2ui::Action {
                 fn from(value: #builder) -> Self {
                     ::a2ui::FunctionCall::from(value).into()
                 }
@@ -773,6 +775,11 @@ fn render_command_arguments(
     let rejects_unknown = args.get("unevaluatedProperties").and_then(Value::as_bool) == Some(false)
         || args.get("additionalProperties").and_then(Value::as_bool) == Some(false);
     if inputs.is_empty() && optional.is_empty() {
+        let error_support = rejects_unknown.then(|| {
+            quote!(
+                use ::serde::de::Error as _;
+            )
+        });
         let unknown_check = rejects_unknown.then(|| {
             quote! {
                 if !arguments.is_empty() {
@@ -790,12 +797,13 @@ fn render_command_arguments(
                 where
                     D: ::serde::Deserializer<'de>,
                 {
-                    use ::serde::de::Error as _;
+                    #error_support
                     let arguments = <::serde_json::Map<
                         String,
                         ::serde_json::Value,
                     > as ::serde::Deserialize>::deserialize(deserializer)?;
                     #unknown_check
+                    let _ = &arguments;
                     Ok(Self {})
                 }
             }
@@ -836,7 +844,7 @@ fn render_command_arguments(
 fn argument_type(kind: &PropertyKind) -> TokenStream {
     match kind {
         PropertyKind::DynamicString | PropertyKind::String => quote!(String),
-        PropertyKind::Number => quote!(f64),
+        PropertyKind::DynamicNumber | PropertyKind::Number => quote!(f64),
         PropertyKind::Integer => quote!(i64),
         PropertyKind::Boolean => quote!(bool),
         PropertyKind::Enum(name) => quote!(#name),
@@ -927,7 +935,7 @@ fn input_type(kind: &PropertyKind) -> TokenStream {
         PropertyKind::ChildList => quote!(impl ::sdui::IntoChildren),
         PropertyKind::Child => quote!(impl Into<::sdui::Element>),
         PropertyKind::ChildReferences(item, _) => quote!(impl IntoIterator<Item = #item>),
-        PropertyKind::Action => quote!(impl Into<::sdui::ViewAction>),
+        PropertyKind::Action => quote!(impl Into<::a2ui::Action>),
         PropertyKind::FunctionCall => quote!(impl Into<::a2ui::FunctionCall>),
         PropertyKind::DataBinding => quote!(impl Into<::a2ui::DataBinding>),
         PropertyKind::String => quote!(impl Into<String>),
@@ -1102,9 +1110,11 @@ mod tests {
                         "args": {
                             "type": "object",
                             "properties": {
-                                "title": {"$ref": "common_types.json#/$defs/DynamicString"}
+                                "title": {"$ref": "common_types.json#/$defs/DynamicString"},
+                                "id": {"$ref": "common_types.json#/$defs/DynamicNumber"},
+                                "filter": {"type": "string", "enum": ["all", "active"]}
                             },
-                            "required": ["title"],
+                            "required": ["title", "id", "filter"],
                             "unevaluatedProperties": false
                         }
                     },
@@ -1118,7 +1128,12 @@ mod tests {
             .to_string();
         let normalized = generated.split_whitespace().collect::<String>();
         assert!(normalized.contains("title:implInto<::a2ui::DynamicString>"));
+        assert!(normalized.contains("id:implInto<::a2ui::DynamicNumber>"));
         assert!(normalized.contains("pubtitle:String"));
+        assert!(normalized.contains("pubid:f64"));
+        assert!(normalized.contains("pubfilter:AddTodoFilter"));
+        assert!(generated.contains("pub enum AddTodoFilter"));
+        assert!(normalized.contains("::serde::Deserialize"));
         assert!(generated.contains("pub struct AddTodoArgs"));
     }
 

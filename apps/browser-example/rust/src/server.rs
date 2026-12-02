@@ -274,47 +274,32 @@ mod tests {
         assert_eq!(receive_response(&mut second, "direct-add").await, direct);
         assert_success(&direct, "direct-add");
 
-        let toggle = initial["createSurface"]["components"]
-            .as_array()
-            .expect("components")
-            .iter()
-            .find(|component| {
-                component
-                    .pointer("/action/event/name")
-                    .and_then(Value::as_str)
-                    == Some("toggle")
-            })
-            .expect("legacy toggle action")
-            .clone();
-        send(
-            &mut first,
-            &json!({
-                "version": "1.0",
-                "action": {
-                    "name": "toggle",
-                    "surfaceId": "main",
-                    "sourceComponentId": toggle["id"],
-                    "timestamp": "2026-12-02T00:00:00Z",
-                    "context": {"id": 1}
-                }
-            }),
-        )
-        .await;
-        let toggled = receive_until(&mut first, |message| {
-            message
-                .pointer("/updateDataModel/value/0/completed")
-                .and_then(Value::as_bool)
-                == Some(true)
-        })
-        .await;
-        let second_toggled = receive_until(&mut second, |message| {
-            message
-                .pointer("/updateDataModel/value/0/completed")
-                .and_then(Value::as_bool)
-                == Some(true)
-        })
-        .await;
-        assert_eq!(second_toggled, toggled);
+        for (id, name, args) in [
+            (
+                "rename",
+                "renameTodo",
+                json!({"id": 2, "title": "Native renamed"}),
+            ),
+            ("toggle", "toggleTodo", json!({"id": 1})),
+            (
+                "add-for-delete",
+                "addTodo",
+                json!({"title": "Native delete"}),
+            ),
+            (
+                "filter-completed",
+                "setFilter",
+                json!({"filter": "completed"}),
+            ),
+            ("clear-completed", "clearCompleted", json!({})),
+            ("filter-active", "setFilter", json!({"filter": "active"})),
+            ("delete", "deleteTodo", json!({"id": 3})),
+        ] {
+            send(&mut first, &todo_command(id, name, &args, "main")).await;
+            let messages = receive_response(&mut first, id).await;
+            assert_eq!(receive_response(&mut second, id).await, messages);
+            assert_success(&messages, id);
+        }
 
         let mut late = connect(address, "native-commands").await;
         let late_snapshot = receive(&mut late).await;
@@ -324,10 +309,7 @@ mod tests {
         );
         assert_eq!(
             late_snapshot["createSurface"]["dataModel"]["todos"],
-            json!([
-                {"id": 1, "title": "Native fallback", "completed": true},
-                {"id": 2, "title": "Native direct", "completed": false}
-            ])
+            json!([{"id": 2, "title": "Native renamed", "completed": false}])
         );
         assert!(late_snapshot.get("agentFunctionResponse").is_none());
         let unchanged_model = late_snapshot["createSurface"]["dataModel"].clone();
@@ -484,15 +466,19 @@ mod tests {
     }
 
     fn add_todo(id: &str, title: &str, surface_id: &str) -> Value {
+        todo_command(id, "addTodo", &json!({"title": title}), surface_id)
+    }
+
+    fn todo_command(id: &str, name: &str, args: &Value, surface_id: &str) -> Value {
         json!({
             "version": "1.0",
             "callAgentFunction": {
                 "surfaceId": surface_id,
                 "functionCallId": id,
                 "callFunction": {
-                    "@call": "addTodo",
+                    "@call": name,
                     "catalogId": "todo:commands",
-                    "args": {"title": title}
+                    "args": args
                 }
             }
         })

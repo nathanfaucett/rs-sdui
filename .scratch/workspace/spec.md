@@ -1,7 +1,7 @@
 # Spec: SDUI Workspace
 
 Date: 2026-11-27
-Status: proposed
+Status: ready-for-agent
 
 ## 1. Summary
 

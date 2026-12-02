@@ -1,8 +1,4 @@
-import type {
-  ActionMessage,
-  AgentToRendererMessage,
-  RendererToAgentMessage,
-} from "@a2ui/web_core/v1_0";
+import type { AgentToRendererMessage, RendererToAgentMessage } from "@a2ui/web_core/v1_0";
 
 type TransportKind = "websocket" | "sse" | "shared-worker" | "local";
 type TransportOperation = "open" | "receive" | "send" | "runtime";
@@ -43,7 +39,7 @@ export interface Transport {
 
 export interface LocalStreamOptions {
   messages: readonly AgentToRendererMessage[];
-  handleAction(message: ActionMessage): AgentToRendererMessage[];
+  handleMessage(message: RendererToAgentMessage): AgentToRendererMessage[];
 }
 
 export function createAgentMessageStream(): AgentMessageStream {
@@ -90,14 +86,14 @@ export function createAgentMessageStream(): AgentMessageStream {
 
 export class LocalStreamTransport implements Transport {
   private activeStream: AbortController | undefined;
-  private readonly handleAction: (message: ActionMessage) => AgentToRendererMessage[];
+  private readonly handleMessage: (message: RendererToAgentMessage) => AgentToRendererMessage[];
   private readonly initialMessages: readonly AgentToRendererMessage[];
   private stream: AgentMessageStream | undefined;
   private surfaceCreated: boolean = false;
   private surfaceId: string | undefined;
 
   constructor(options: LocalStreamOptions) {
-    this.handleAction = options.handleAction;
+    this.handleMessage = options.handleMessage;
     this.initialMessages = options.messages;
   }
 
@@ -124,12 +120,12 @@ export class LocalStreamTransport implements Transport {
     const connection: Connection = {
       messages: stream.messages,
       send: (message) => {
-        if (closed || !("action" in message)) return;
+        if (closed) return;
         try {
-          for (const update of this.handleAction(message)) stream.publish(update);
+          for (const update of this.handleMessage(message)) stream.publish(update);
         } catch (error) {
           finish(
-            new TransportError("A2UI local action failed", "local", "send", {
+            new TransportError("A2UI local message failed", "local", "send", {
               cause: error,
             })
           );

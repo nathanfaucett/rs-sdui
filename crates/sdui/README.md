@@ -95,7 +95,7 @@ The complete visual tree and state are JSON. Rust transitions and I/O callbacks 
 
 The unmounted `Application` owns no surface ID. Each `MountedApplication` owns the surface ID supplied by its mount caller and one catalog. Use separate mounted instances with unique surface IDs for multiple surfaces. Renderers and transport adapters consume that identity from standard messages; they do not rewrite or independently generate it. Capture clients and other external resources in action/effect callbacks instead of storing them in cloned UI state.
 
-`MountedApplication::handle` intentionally accepts only standard `action` envelopes. Enable the `function` feature and use `sdui::function::RendererMessageProcessor` for function RPC. Its `Dispatch::Unhandled` variant returns ordinary actions and errors to the application or agent loop. The application runtime does not evaluate expressions.
+`MountedApplication::handle` intentionally accepts only standard `action` envelopes. Enable the `function` feature and use `MountedApplication::handle_message` for the complete standard renderer-to-agent union, including `callAgentFunction`. Stale renderer-function responses and standard renderer errors return no messages and do not change application state. Use `sdui::function::RendererMessageProcessor` when an agent also needs general function RPC and pending renderer-call correlation. The application runtime does not evaluate expressions.
 
 The low-level `a2ui` crate and standard processors and transports retain full `UpdateComponents` support for protocol code. That wire capability is distinct from high-level static application authoring: `MountedApplication` never emits component updates after mount.
 

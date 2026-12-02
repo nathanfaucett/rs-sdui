@@ -50,7 +50,8 @@ A durable task store restores task reads and history. It does not restore active
 - Do not persist initial messages, the RPC outbox, or pending function calls.
 - Restore state into an unmounted `Application<S>` and a fresh `RendererMessageProcessor`.
 - `Session::restore` mounts with the executor-supplied surface ID, emits one authoritative initial surface, and creates an empty RPC outbox.
-- Mounted components and callbacks stay fixed. Actions emit only data-model updates; recovery snapshots reuse the same component definitions with current state.
+- Mounted components and callbacks stay fixed. Actions emit only data-model updates; application commands emit those updates before their correlated function response. Recovery snapshots reuse the same component definitions with current state and do not replay calls.
+- When the general `RendererMessageProcessor` returns `UNKNOWN_FUNCTION`, the executor offers the call to `MountedApplication::handle_message`. This runs registered application commands without replacing existing processor agent functions or changing message shapes.
 
 A failed save restores unsent initial messages and queued renderer calls. The next turn emits an authoritative surface when required.
 

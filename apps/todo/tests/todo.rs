@@ -3,9 +3,17 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use a2ui::{ActionEvent, ActionMessage, AgentToRendererMessage, ProtocolVersion};
+use a2ui::{
+    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction,
+    CallAgentFunctionMessage, FunctionCall, FunctionResult, ProtocolVersion,
+    RendererToAgentMessage,
+};
 use futures::executor::block_on;
-use sdui_todo::{Filter, TodoApp, application, basic::v1};
+use sdui::function::CatalogSet;
+use sdui_todo::{
+    Filter, TodoApp, application,
+    basic::{todo, v1},
+};
 use serde_json::{Map, Value, json};
 
 const TEST_SURFACE_ID: &str = "todo.test";
@@ -43,7 +51,7 @@ fn initial_json_contains_the_complete_data_driven_view() {
 fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
     let mut app = mount();
 
-    let updates = dispatch(&mut app, "add_todo", json!({"title": "  Learn A2UI  "}));
+    let updates = dispatch_add(&mut app, "  Learn A2UI  ");
     assert_eq!(app.state().todos[0].title, "Learn A2UI");
     assert_eq!(app.state().draft, "");
     assert!(updates.iter().all(|message| !matches!(
@@ -59,7 +67,7 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
                     == json!([{"id": 1, "title": "Learn A2UI", "completed": false}])
     )));
 
-    dispatch(&mut app, "add_todo", json!({"title": "Build a todo list"}));
+    dispatch_add(&mut app, "Build a todo list");
     dispatch(&mut app, "toggle", json!({"id": 1}));
     assert!(app.state().todos[0].completed);
 
@@ -81,8 +89,8 @@ fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
 #[test]
 fn filters_and_clear_completed_preserve_active_tasks() {
     let mut app = mount();
-    dispatch(&mut app, "add_todo", json!({"title": "Active task"}));
-    dispatch(&mut app, "add_todo", json!({"title": "Completed task"}));
+    dispatch_add(&mut app, "Active task");
+    dispatch_add(&mut app, "Completed task");
     dispatch(&mut app, "toggle", json!({"id": 2}));
 
     dispatch(&mut app, "show_completed", json!({}));
@@ -101,10 +109,10 @@ fn filters_and_clear_completed_preserve_active_tasks() {
 #[test]
 fn empty_titles_roll_back_the_transition() {
     let mut app = mount();
-    dispatch_error(&mut app, "add_todo", json!({"title": "  "}));
+    dispatch_add_error(&mut app, "  ");
     assert_eq!(app.state(), &TodoApp::default());
 
-    dispatch(&mut app, "add_todo", json!({"title": "Valid"}));
+    dispatch_add(&mut app, "Valid");
     let previous = app.state().clone();
     dispatch_error(&mut app, "save", json!({"id": 1, "title": ""}));
     assert_eq!(app.state(), &previous);
@@ -114,14 +122,20 @@ fn empty_titles_roll_back_the_transition() {
 fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let template_evaluations = Arc::clone(&evaluations);
-    let (mut app, _) = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move || {
+    let catalogs =
+        CatalogSet::from_json(include_str!("../catalog.json")).expect("Todo command catalog");
+    let mut application = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move || {
         template_evaluations.fetch_add(1, Ordering::SeqCst);
         TodoApp::view()
     })
-    .mount(TEST_SURFACE_ID)
-    .unwrap();
+    .with_catalogs(catalogs);
+    todo::functions::AddTodoFunction::register(&mut application, |state, args| {
+        state.add_title(&args.title)
+    })
+    .expect("addTodo registration");
+    let (mut app, _) = application.mount(TEST_SURFACE_ID).unwrap();
 
-    dispatch(&mut app, "add_todo", json!({"title": "Static template"}));
+    dispatch_add(&mut app, "Static template");
     dispatch_error(&mut app, "save", json!({"id": 1, "title": ""}));
     let snapshot = snapshot(&app);
     assert_eq!(app.state().todos[0].title, "Static template");
@@ -158,6 +172,62 @@ fn dispatch(
         snapshot(app)["createSurface"]["components"]
     );
     updates
+}
+
+fn dispatch_add(
+    app: &mut sdui::MountedApplication<TodoApp>,
+    title: &str,
+) -> Vec<AgentToRendererMessage> {
+    let before = snapshot(app);
+    let messages = block_on(app.handle_message(add_call(title)))
+        .expect("addTodo must return standard messages");
+    assert_eq!(
+        before["createSurface"]["components"],
+        snapshot(app)["createSurface"]["components"]
+    );
+    let (response, updates) = messages.split_last().expect("response follows updates");
+    assert!(
+        updates
+            .iter()
+            .all(|message| { matches!(message, AgentToRendererMessage::UpdateDataModel(_)) })
+    );
+    let AgentToRendererMessage::AgentFunctionResponse(response) = response else {
+        panic!("addTodo must end with agentFunctionResponse");
+    };
+    assert_eq!(
+        response.agent_function_response.result(),
+        &FunctionResult::Value(Value::Null)
+    );
+    messages
+}
+
+fn dispatch_add_error(app: &mut sdui::MountedApplication<TodoApp>, title: &str) {
+    let before = snapshot(app);
+    let messages = block_on(app.handle_message(add_call(title)))
+        .expect("addTodo failures use standard responses");
+    assert_eq!(messages.len(), 1);
+    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
+        panic!("addTodo failure must not emit data updates");
+    };
+    assert!(matches!(
+        response.agent_function_response.result(),
+        FunctionResult::Error(_)
+    ));
+    assert_eq!(snapshot(app), before);
+}
+
+fn add_call(title: &str) -> RendererToAgentMessage {
+    RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
+        version: ProtocolVersion::V1_0,
+        call_agent_function: CallAgentFunction::new(
+            TEST_SURFACE_ID,
+            "test-add",
+            FunctionCall::new("addTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("title", title),
+        )
+        .expect("addTodo call"),
+    })
 }
 
 fn dispatch_error(app: &mut sdui::MountedApplication<TodoApp>, name: &str, context: Value) {

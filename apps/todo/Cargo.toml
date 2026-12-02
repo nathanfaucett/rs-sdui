@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 a2ui.workspace = true
-sdui.workspace = true
+sdui = { workspace = true, features = ["function"] }
 serde.workspace = true
 serde_json.workspace = true
 

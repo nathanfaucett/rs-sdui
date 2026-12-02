@@ -1,0 +1,16 @@
+{
+  "name": "@sdui/todo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:catalog": "node scripts/generate-catalog.ts",
+    "check:catalog": "node scripts/generate-catalog.ts --check",
+    "check": "pnpm run check:catalog"
+  },
+  "devDependencies": {
+    "@sdui/a2ui-svelte": "workspace:*",
+    "@types/node": "^26.6.6",
+    "zod": "4.6.7"
+  }
+}

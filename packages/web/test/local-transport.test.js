@@ -6,7 +6,7 @@ test("rejects the message stream when local action handling fails", async () => 
   const failure = new Error("action failed");
   const transport = new LocalStreamTransport({
     messages: [],
-    handleAction() {
+    handleMessage() {
       throw failure;
     },
   });
@@ -40,7 +40,7 @@ test("replay uses the identity from the standard created surface", async () => {
   };
   const transport = new LocalStreamTransport({
     messages: [initial],
-    handleAction() {
+    handleMessage() {
       return [];
     },
   });
@@ -66,4 +66,46 @@ test("replay uses the identity from the standard created surface", async () => {
     { version: "1.0", deleteSurface: { surfaceId: "local.mount" } },
     initial,
   ]);
+});
+
+test("local transport forwards the complete standard renderer message union", () => {
+  const received = [];
+  const transport = new LocalStreamTransport({
+    messages: [],
+    handleMessage(message) {
+      received.push(message);
+      return [];
+    },
+  });
+  const connection = transport.connect();
+  const messages = [
+    {
+      version: "1.0",
+      callAgentFunction: {
+        surfaceId: "local.mount",
+        functionCallId: "direct-add",
+        callFunction: {
+          "@call": "addTodo",
+          catalogId: "todo:commands",
+          args: { title: "Local task" },
+        },
+      },
+    },
+    {
+      version: "1.0",
+      rendererFunctionResponse: { functionCallId: "stale-response", value: null },
+    },
+    {
+      version: "1.0",
+      error: {
+        code: "EXPRESSION_ERROR",
+        message: "renderer expression failed",
+        functionCallId: "stale-response",
+      },
+    },
+  ];
+
+  for (const message of messages) connection.send(message);
+
+  assert.deepEqual(received, messages);
 });

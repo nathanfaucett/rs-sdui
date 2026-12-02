@@ -245,9 +245,9 @@ The JavaScript module must supply:
 
 ```ts
 interface WorkerApplication {
-  initial_messages(): string;
+  initial_messages(surfaceId: string): string;
   snapshot_messages(): string;
-  handle_action(input: string): Promise<string>;
+  handle_message(input: string): Promise<string>;
 }
 
 interface BackendModule extends WorkerApplication {
@@ -281,9 +281,9 @@ session ID
 
 The worker reads its name, dynamically imports the module, runs its initializer, and runs the existing worker lifecycle. This metadata stays outside the A2UI message stream.
 
-The worker must register its connection handler before asynchronous loading can allow a port to connect. Snapshots and actions must wait for initialization. Initialization failure must reach the window through transport or worker lifecycle failure, not an A2UI message.
+The worker must register its connection handler before asynchronous loading can allow a port to connect. Snapshots and standard renderer messages must wait for initialization. Initialization failure must reach the window through transport or worker lifecycle failure, not an A2UI message.
 
-If the current `startApplicationWorker` interface cannot enforce this ordering, extend that reusable interface to accept an asynchronous application loader. Do not copy its action queue, broadcast, and snapshot implementation into the application.
+If the current `startApplicationWorker` interface cannot enforce this ordering, extend that reusable interface to accept an asynchronous application loader. Do not copy its message queue, broadcast, and snapshot implementation into the application.
 
 ### 7.4 Generated JavaScript application modules
 

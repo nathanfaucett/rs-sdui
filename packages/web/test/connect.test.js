@@ -52,14 +52,38 @@ test("connects a configured processor and validates outbound messages", async ()
       return processor;
     });
 
-    outboundListener(action);
+    const call = {
+      version: "1.0",
+      callAgentFunction: {
+        surfaceId: "main",
+        functionCallId: "direct-add",
+        callFunction: {
+          "@call": "addTodo",
+          catalogId: "todo:commands",
+          args: { title: "Transport task" },
+        },
+      },
+    };
+    const response = {
+      version: "1.0",
+      rendererFunctionResponse: { functionCallId: "stale-response", value: null },
+    };
+    const error = {
+      version: "1.0",
+      error: {
+        code: "EXPRESSION_ERROR",
+        message: "renderer expression failed",
+        functionCallId: "stale-response",
+      },
+    };
+    for (const message of [action, call, response, error]) outboundListener(message);
     outboundListener({ version: "1.0", invalid: {} });
     await connected.done;
 
     assert.deepEqual(order, ["processor", "connect"]);
     assert.equal(connected.processor, processor);
     assert.deepEqual(received, [incoming]);
-    assert.deepEqual(sent, [action]);
+    assert.deepEqual(sent, [action, call, response, error]);
     assert.equal(errors.length, 1);
     assert.equal(errors[0][0], "A2UI outbound message error");
   } finally {

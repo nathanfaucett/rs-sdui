@@ -11,7 +11,16 @@ impl TodoApp {
     ///
     /// Returns an error for an empty title or an exhausted ID space.
     pub fn add(&self, action: &ActionEvent) -> ActionResult<Self> {
-        let title = action_title(action)?;
+        self.add_title(&action_title(action)?)
+    }
+
+    /// Adds a trimmed title and advances the next ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an empty title or an exhausted ID space.
+    pub fn add_title(&self, title: &str) -> ActionResult<Self> {
+        let title = non_empty_title(title)?;
         let next_id = self
             .next_id
             .checked_add(1)
@@ -110,8 +119,15 @@ fn action_title(action: &ActionEvent) -> Result<String, BoxError> {
         .context
         .get("title")
         .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|title| !title.is_empty())
-        .map(str::to_owned)
         .ok_or_else(|| "a todo needs a non-empty string context.title".into())
+        .and_then(non_empty_title)
+}
+
+fn non_empty_title(title: &str) -> Result<String, BoxError> {
+    let title = title.trim();
+    if title.is_empty() {
+        Err("a todo needs a non-empty string title".into())
+    } else {
+        Ok(title.to_owned())
+    }
 }

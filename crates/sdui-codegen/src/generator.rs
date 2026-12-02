@@ -644,6 +644,10 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
     let command_registration = command.then(|| {
         quote! {
             /// Registers a pure application transition for this catalog command.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error when the command is absent, duplicated, or not a void command.
             pub fn register<S, F, R>(
                 application: &mut ::sdui::Application<S>,
                 handler: F,
@@ -660,6 +664,10 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
             }
 
             /// Registers an asynchronous application effect for this catalog command.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error when the command is absent, duplicated, or not a void command.
             pub fn register_effect<S, F>(
                 application: &mut ::sdui::Application<S>,
                 handler: F,
@@ -827,7 +835,7 @@ fn render_command_arguments(
 
 fn argument_type(kind: &PropertyKind) -> TokenStream {
     match kind {
-        PropertyKind::String => quote!(String),
+        PropertyKind::DynamicString | PropertyKind::String => quote!(String),
         PropertyKind::Number => quote!(f64),
         PropertyKind::Integer => quote!(i64),
         PropertyKind::Boolean => quote!(bool),
@@ -1077,6 +1085,41 @@ mod tests {
         assert!(normalized.contains("text:implInto<::a2ui::DynamicString>"));
         assert!(generated.contains("pub fn variant"));
         assert!(generated.contains("pub enum TextVariant"));
+    }
+
+    #[test]
+    fn generates_dynamic_command_inputs_and_typed_arguments() {
+        let document = json!({
+            "protocolVersion": "1.0",
+            "catalogId": "example:test",
+            "functions": {
+                "addTodo": {
+                    "type": "object",
+                    "returnType": "void",
+                    "allowedCallers": "rendererOrAgent",
+                    "properties": {
+                        "@call": {"const": "addTodo"},
+                        "args": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"$ref": "common_types.json#/$defs/DynamicString"}
+                            },
+                            "required": ["title"],
+                            "unevaluatedProperties": false
+                        }
+                    },
+                    "required": ["@call", "args"]
+                }
+            }
+        });
+
+        let generated = render_catalog("todo", &document)
+            .expect("command catalog must generate")
+            .to_string();
+        let normalized = generated.split_whitespace().collect::<String>();
+        assert!(normalized.contains("title:implInto<::a2ui::DynamicString>"));
+        assert!(normalized.contains("pubtitle:String"));
+        assert!(generated.contains("pub struct AddTodoArgs"));
     }
 
     #[test]

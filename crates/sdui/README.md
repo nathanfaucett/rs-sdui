@@ -70,7 +70,7 @@ A2UI represents the tree as a flat component list with generated ID references. 
             "functionCall": {
               "@call": "increment",
               "catalogId": "counter:commands",
-              "args": {"amount": 1}
+              "args": { "amount": 1 }
             }
           }
         },
@@ -148,7 +148,40 @@ match processor.process(renderer_message).await {
 
 Complex catalog schema shapes without a small safe Rust mapping accept `serde_json::Value`; the generator does not invent replacement semantics. Generated conversions respect the declared return type, caller permissions, and user-activation requirements. Raw `FunctionCall` remains the low-level escape hatch. Multiple catalogs can be used on one surface with the standard `@catalogId` and `catalogId` fields.
 
-### Application commands
+### Rust-defined view commands
+
+Define application commands in Rust with `Command`. A shared `CatalogDefinition` owns the catalog ID and title. Argument structs follow Serde names and support strings, numbers, booleans, optional fields, empty arguments, and scalar enums derived with `CommandValue`. Rust documentation supplies command and argument descriptions.
+
+Create one reusable handler beside the view and use its typed `.call(...)` builder for each action. Required fields are call parameters; `Option` fields are fluent setters. String, number, and Boolean parameters accept the corresponding A2UI dynamic values. Use `effect_handler` for an asynchronous `Effect<S>`. Handler clones share registration identity; different handlers for the same catalog function fail collection.
+
+```rust,ignore
+const COMMANDS: CatalogDefinition =
+    CatalogDefinition::new("counter:commands", "Counter commands");
+
+/// Increments the counter.
+#[derive(Command, Deserialize)]
+#[command(catalog = COMMANDS)]
+struct Increment {
+    amount: i64,
+}
+
+fn view() -> Element {
+    let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
+        count: state.count + args.amount,
+    });
+    Button::new(Text::new("Increment"), increment.call(1)).into()
+}
+
+let application = Application::new(COMMANDS.id(), Counter::default(), view);
+let catalog_json_values = application.export_catalogs()?;
+let (mounted, initial_messages) = application.mount("counter")?;
+```
+
+The existing view walk collects handlers from actions, nested children, and disconnected list templates. Mount installs the collected registry. Direct `callAgentFunction` messages and rendered calls therefore share behavior without central registration. Use `.command(handler)` on any element to declare a headless command with no button action. Neither operation serializes Rust callbacks.
+
+`export_catalogs()` uses the same collector without mounting a surface. It returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. Serialize these values as generated interoperability artifacts; Rust remains the source of truth.
+
+### Imported application commands (legacy)
 
 An application-owned catalog function with `returnType: "void"` and `allowedCallers: "rendererOrAgent"` declares an authoritative application command. The generator emits its ordinary view function builder, a `*Args` Rust type from the same argument schema, and typed `*Function::register` and `*Function::register_effect` methods. Application code does not duplicate the argument struct or attach the command to a component ID.
 

@@ -1,5 +1,5 @@
-use a2ui::{Action, Component, DynamicString};
-use sdui::{Element, IntoChildren};
+use a2ui::{Component, DynamicString};
+use sdui::{Action, Element, IntoChildren};
 
 pub const CATALOG_ID: &str = "test:catalog";
 

@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 #[cfg(feature = "function")]
-use super::command::CommandRegistry;
+use super::command::{CollectedCommands, CommandRegistry};
 use super::{data, view::validate};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -122,25 +122,77 @@ impl<S: Serialize + 'static> Application<S> {
             .register_effect(catalog_id, name, handler)
     }
 
+    /// Exports the deterministic standard catalogs declared by the view.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when command declarations conflict or target another state type.
+    #[cfg(feature = "function")]
+    pub fn export_catalogs(&self) -> Result<Vec<Value>, ApplicationError> {
+        let parts = (self.view)().into_parts();
+        Ok(CollectedCommands::collect::<S>(parts.commands)?.catalogs)
+    }
+
     /// Materializes and validates the template once for the supplied surface.
     ///
     /// # Errors
     ///
     /// Returns an error without initial messages when state or the declarative
     /// template is invalid.
+    #[cfg(not(feature = "function"))]
     pub fn mount(
         self,
         surface_id: impl Into<String>,
     ) -> Result<(MountedApplication<S>, Vec<AgentToRendererMessage>), ApplicationError> {
+        let data_model = serialize_state(&self.state)?;
+        let parts = (self.view)().into_parts();
+        let surface = CreateSurface::new(surface_id, self.catalog_id)
+            .components(parts.components)
+            .data_model(data_model);
+        validate(&surface, &parts.references)?;
+        let bindings = data::bindings(&surface);
+        let messages = vec![surface.clone().into_message()];
+        Ok((
+            MountedApplication {
+                surface,
+                state: self.state,
+                bindings,
+            },
+            messages,
+        ))
+    }
+
+    /// Materializes the template and installs its collected commands.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error without initial messages when state, commands, or the view are invalid.
+    #[cfg(feature = "function")]
+    pub fn mount(
+        self,
+        surface_id: impl Into<String>,
+    ) -> Result<(MountedApplication<S>, Vec<AgentToRendererMessage>), ApplicationError>
+    where
+        S: MaybeSend + MaybeSync,
+    {
         let Self {
             catalog_id,
             state,
             view,
-            #[cfg(feature = "function")]
             commands,
         } = self;
         let data_model = serialize_state(&state)?;
         let parts = view().into_parts();
+        let collected = CollectedCommands::collect::<S>(parts.commands)?.into_registry::<S>()?;
+        let commands = match (commands, collected) {
+            (Some(_), Some(_)) => {
+                return Err(ApplicationError::InvalidView(
+                    "Imported and view-defined command registries cannot be combined".to_owned(),
+                ));
+            }
+            (None, collected) => collected,
+            (commands, None) => commands,
+        };
         let surface = CreateSurface::new(surface_id, catalog_id)
             .components(parts.components)
             .data_model(data_model);
@@ -152,7 +204,6 @@ impl<S: Serialize + 'static> Application<S> {
                 surface,
                 state,
                 bindings,
-                #[cfg(feature = "function")]
                 commands,
             },
             messages,

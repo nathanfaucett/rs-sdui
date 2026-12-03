@@ -1,0 +1,5 @@
+error: Command does not support generic definitions
+ --> tests/compile/command/generic.rs:8:15
+  |
+8 | struct Generic<T> {
+  |               ^

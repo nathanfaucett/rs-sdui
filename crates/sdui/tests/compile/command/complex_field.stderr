@@ -1,0 +1,5 @@
+error: Command fields must be String, a number, bool, Option<T>, or a CommandValue enum
+ --> tests/compile/command/complex_field.rs:9:13
+  |
+9 |     values: Vec<String>,
+  |             ^^^

@@ -8,3 +8,6 @@ mod commands;
 mod functions;
 #[path = "app/support/mod.rs"]
 mod support;
+#[cfg(feature = "function")]
+#[path = "app/view_commands.rs"]
+mod view_commands;

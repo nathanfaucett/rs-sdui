@@ -4,12 +4,12 @@ use std::sync::{
 };
 
 use a2ui::{
-    Action, AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, Component,
-    DynamicString, FunctionCall, FunctionResult, ProtocolVersion, RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, Component, DynamicString,
+    FunctionCall, FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
 use sdui::{
-    A2uiData, Application, ApplicationError, Element, IntoChildren, MaybeSend, MaybeSync,
+    A2uiData, Action, Application, ApplicationError, Element, IntoChildren, MaybeSend, MaybeSync,
     function::CatalogSet,
 };
 use serde::Serialize;

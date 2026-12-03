@@ -6,7 +6,11 @@
 
 use serde_json::{Map, Value};
 
-use a2ui::{Action, ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
+use a2ui::{ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
+
+use crate::Action;
+#[cfg(feature = "function")]
+use crate::CommandRegistration;
 
 /// A catalog component and its nested children.
 ///
@@ -15,6 +19,8 @@ use a2ui::{Action, ChildList, ChildTemplate, Component, CreateSurface, DataBindi
 pub struct Element {
     component: Component,
     relations: Vec<Relation>,
+    #[cfg(feature = "function")]
+    commands: Vec<CommandRegistration>,
 }
 
 /// The standard wire components and component references produced by a view.
@@ -22,6 +28,8 @@ pub struct Element {
 pub struct ElementParts {
     pub(crate) components: Vec<Component>,
     pub(crate) references: Vec<(String, String)>,
+    #[cfg(feature = "function")]
+    pub(crate) commands: Vec<CommandRegistration>,
 }
 
 #[derive(Debug)]
@@ -66,6 +74,8 @@ impl Element {
         Self {
             component,
             relations: Vec::new(),
+            #[cfg(feature = "function")]
+            commands: Vec::new(),
         }
     }
 
@@ -77,9 +87,19 @@ impl Element {
 
     /// Sets a standard A2UI event or function-call action.
     pub fn action(mut self, property: impl Into<String>, action: impl Into<Action>) -> Self {
-        self.component = self
-            .component
-            .property(property, Value::from(action.into()));
+        let action = action.into();
+        #[cfg(feature = "function")]
+        if let Some(registration) = action.registration {
+            self.commands.push(registration);
+        }
+        self.component = self.component.property(property, Value::from(action.wire));
+        self
+    }
+
+    /// Declares a command without attaching it to this element's action.
+    #[cfg(feature = "function")]
+    pub fn command(mut self, handler: impl Into<CommandRegistration>) -> Self {
+        self.commands.push(handler.into());
         self
     }
 
@@ -124,6 +144,8 @@ impl Element {
         let mut parts = ElementParts {
             components: Vec::new(),
             references: Vec::new(),
+            #[cfg(feature = "function")]
+            commands: Vec::new(),
         };
         flatten(self, "root", &mut parts);
         parts
@@ -230,8 +252,12 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
     let Element {
         mut component,
         relations,
+        #[cfg(feature = "function")]
+        commands,
     } = element;
     component = component.property("id", path);
+    #[cfg(feature = "function")]
+    output.commands.extend(commands);
 
     let mut descendants = Vec::new();
     let mut child_index = 0;

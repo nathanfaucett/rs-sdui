@@ -725,6 +725,12 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
                     ::a2ui::FunctionCall::from(value).into()
                 }
             }
+
+            impl From<#builder> for ::sdui::Action {
+                fn from(value: #builder) -> Self {
+                    ::a2ui::Action::from(::a2ui::FunctionCall::from(value)).into()
+                }
+            }
         }
     });
 
@@ -935,7 +941,7 @@ fn input_type(kind: &PropertyKind) -> TokenStream {
         PropertyKind::ChildList => quote!(impl ::sdui::IntoChildren),
         PropertyKind::Child => quote!(impl Into<::sdui::Element>),
         PropertyKind::ChildReferences(item, _) => quote!(impl IntoIterator<Item = #item>),
-        PropertyKind::Action => quote!(impl Into<::a2ui::Action>),
+        PropertyKind::Action => quote!(impl Into<::sdui::Action>),
         PropertyKind::FunctionCall => quote!(impl Into<::a2ui::FunctionCall>),
         PropertyKind::DataBinding => quote!(impl Into<::a2ui::DataBinding>),
         PropertyKind::String => quote!(impl Into<String>),

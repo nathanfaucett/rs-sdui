@@ -15,10 +15,14 @@ pub use app::{
     application::{Application, MountedApplication},
     error::ApplicationError,
 };
-pub use sdui_derive::A2uiData;
+pub use sdui_derive::{A2uiData, Command, CommandValue};
 pub use state::{A2uiData, CollectionPath, StatePath};
+#[cfg(feature = "function")]
+pub use view::command::{
+    CatalogDefinition, Command, CommandCall, CommandHandler, CommandRegistration, CommandValue,
+};
 pub use view::{
-    action::{ActionResult, BoxError, IntoActionResult},
+    action::{Action, ActionResult, BoxError, IntoActionResult},
     effect::Effect,
     element::{Children, Element, IntoChildren, SurfaceExt, Template},
     platform::{MaybeSend, MaybeSync},

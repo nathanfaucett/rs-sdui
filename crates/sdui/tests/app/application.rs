@@ -9,56 +9,33 @@ use futures::{
     executor::block_on,
     io::{AsyncReadExt, Cursor},
 };
-use sdui::{
-    A2uiData, Application, Effect, Element, MountedApplication, Template, function::CatalogSet,
-};
+use sdui::{A2uiData, Application, Effect, Element, MountedApplication, Template};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::support::{CATALOG_ID, button, column, text};
-
-#[allow(
-    dead_code,
-    reason = "generated catalogs include helpers unused by this test"
-)]
-mod generated {
-    include!(concat!(env!("OUT_DIR"), "/a2ui_catalogs.rs"));
-}
-use generated::commands;
+use crate::support::{
+    CATALOG_ID, FailEffect, Increment, Load, Mutate, SetCount, button, column, text,
+};
 
 #[derive(A2uiData, Clone, Debug, Default, Serialize)]
 struct Counter {
     count: i64,
 }
 
-fn catalogs() -> CatalogSet {
-    CatalogSet::from_json(include_str!("command_catalog.json")).expect("command catalog")
-}
-
 fn counter_view() -> Element {
+    let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
+        count: state.count + args.amount,
+    });
+    let set_count = SetCount::handler(|_: &Counter, args: SetCount| Counter { count: args.value });
     column((
         text(Counter::paths().count()),
-        button(text("Increment"), commands::functions::increment(1)),
-        button(text("Restore"), commands::functions::set_count(1)),
+        button(text("Increment"), increment.call(1)),
+        button(text("Restore"), set_count.call(1)),
     ))
 }
 
 fn counter() -> Application<Counter> {
-    let mut application =
-        Application::new(CATALOG_ID, Counter::default(), counter_view).with_catalogs(catalogs());
-    commands::functions::IncrementFunction::register(
-        &mut application,
-        |state: &Counter, args: commands::functions::IncrementArgs| Counter {
-            count: state.count + args.amount,
-        },
-    )
-    .expect("increment registration");
-    commands::functions::SetCountFunction::register(
-        &mut application,
-        |_: &Counter, args: commands::functions::SetCountArgs| Counter { count: args.value },
-    )
-    .expect("setCount registration");
-    application
+    Application::new(CATALOG_ID, Counter::default(), counter_view)
 }
 
 fn mounted_counter() -> MountedApplication<Counter> {
@@ -180,26 +157,24 @@ struct Detail {
 #[test]
 fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
     block_on(async {
-        let mut application = Application::new(
+        let application = Application::new(
             CATALOG_ID,
             Detail {
                 detail_hidden: false,
             },
             || {
+                let mutate = Mutate::handler(|_: &Detail, _| Detail {
+                    detail_hidden: true,
+                });
                 column((
                     text("Detail").property(
                         "@accessibility",
                         json!({"hidden": Detail::paths().detail_hidden()}),
                     ),
-                    button(text("Hide detail"), commands::functions::mutate()),
+                    button(text("Hide detail"), mutate.call()),
                 ))
             },
-        )
-        .with_catalogs(catalogs());
-        commands::functions::MutateFunction::register(&mut application, |_: &Detail, _| Detail {
-            detail_hidden: true,
-        })
-        .unwrap();
+        );
         let (mut app, messages) = application.mount("main").unwrap();
         let initial = serde_json::to_value(&messages[0]).unwrap();
         let messages = app
@@ -229,29 +204,27 @@ fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
 fn async_effects_apply_io_results_and_failed_effects_roll_back() {
     block_on(async {
         let input = Cursor::new(b"42".to_vec());
-        let mut application = Application::new(CATALOG_ID, Counter::default(), || {
+        let application = Application::new(CATALOG_ID, Counter::default(), move || {
+            let load_input = input.clone();
+            let load = Load::effect_handler(move |_: &Counter, _| {
+                let mut input = load_input.clone();
+                Effect::new(async move {
+                    let mut value = String::new();
+                    input.read_to_string(&mut value).await?;
+                    let count = value.parse()?;
+                    Ok(Counter { count })
+                })
+            });
+            let fail = FailEffect::effect_handler(|_: &Counter, _| {
+                Effect::<Counter>::new(async {
+                    Err(io::Error::other("injected effect failure").into())
+                })
+            });
             column((
-                button(text("Load"), commands::functions::load()),
-                button(text("Fail"), commands::functions::fail_effect()),
+                button(text("Load"), load.call()),
+                button(text("Fail"), fail.call()),
             ))
-        })
-        .with_catalogs(catalogs());
-        commands::functions::LoadFunction::register_effect(&mut application, move |_, _| {
-            let mut input = input.clone();
-            Effect::new(async move {
-                let mut value = String::new();
-                input.read_to_string(&mut value).await?;
-                let count = value.parse()?;
-                Ok(Counter { count })
-            })
-        })
-        .unwrap();
-        commands::functions::FailEffectFunction::register_effect(&mut application, |_, _| {
-            Effect::<Counter>::new(async {
-                Err(io::Error::other("injected effect failure").into())
-            })
-        })
-        .unwrap();
+        });
         let (mut app, _) = application.mount("main").unwrap();
 
         assert_send(app.handle_message(call("main", "load", "load")))
@@ -283,16 +256,14 @@ fn key_removal_replaces_the_smallest_parent_object() {
         let initial = MapState {
             profile: BTreeMap::from([("age".to_owned(), 1), ("name".to_owned(), 2)]),
         };
-        let mut application = Application::new(CATALOG_ID, initial, || {
-            button(text("Remove age"), commands::functions::mutate())
-        })
-        .with_catalogs(catalogs());
-        commands::functions::MutateFunction::register(&mut application, |state: &MapState, _| {
-            let mut profile = state.profile.clone();
-            profile.remove("age");
-            MapState { profile }
-        })
-        .unwrap();
+        let application = Application::new(CATALOG_ID, initial, || {
+            let mutate = Mutate::handler(|state: &MapState, _| {
+                let mut profile = state.profile.clone();
+                profile.remove("age");
+                MapState { profile }
+            });
+            button(text("Remove age"), mutate.call())
+        });
         let (mut app, _) = application.mount("main").unwrap();
         let messages = app
             .handle_message(call("main", "remove", "mutate"))
@@ -311,14 +282,10 @@ fn key_removal_replaces_the_smallest_parent_object() {
 #[test]
 fn unchanged_unbound_state_emits_only_a_success_response() {
     block_on(async {
-        let mut application = Application::new(CATALOG_ID, Counter::default(), || {
-            button(text("Noop"), commands::functions::mutate())
-        })
-        .with_catalogs(catalogs());
-        commands::functions::MutateFunction::register(&mut application, |state: &Counter, _| {
-            Counter { count: state.count }
-        })
-        .unwrap();
+        let application = Application::new(CATALOG_ID, Counter::default(), || {
+            let mutate = Mutate::handler(|state: &Counter, _| Counter { count: state.count });
+            button(text("Noop"), mutate.call())
+        });
         let (mut app, _) = application.mount("main").unwrap();
         let messages = app
             .handle_message(call("main", "noop", "mutate"))

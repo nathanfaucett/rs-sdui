@@ -30,7 +30,7 @@ let todo_list = List::new(Template::new(
 
 `Event::context` keeps standard A2UI expressions and data bindings in JSON. The official renderer evaluates them before sending the action. `Event` and `ActionMessage` remain low-level protocol types for producers, processors, and transports. A high-level `Application` does not attach Rust transitions to source component IDs. Its `handle_message` boundary accepts standard event envelopes without changing state or emitting messages.
 
-Use generated `*Function::register` for pure commands and `*Function::register_effect` for asynchronous effects. An effect returns `Effect<S>`, which owns a future that returns the next state. The workspace does not provide an HTTP client or a `Client` type; those belong to the application. Capture an application-owned client or its `Arc` in the command effect callback.
+Use a Rust command's `handler` for pure transitions and `effect_handler` for asynchronous effects. An effect returns `Effect<S>`, which owns a future that returns the next state. The workspace does not provide an HTTP client or a `Client` type; those belong to the application. Capture an application-owned client or its `Arc` in the command effect callback.
 
 The callback and future are Rust-only. A2UI JSON contains the standard function call, not the I/O operation. `handle_message()` awaits the selected command, validates and serializes the next state, then commits it without evaluating the template or changing components. Native effects are `Send`; WASM effects are local. `handle_message()` does not spawn work or select an executor. Choose Tokio, another executor, a local WASM task, or direct `.await` in the application.
 
@@ -172,7 +172,7 @@ fn view() -> Element {
     Button::new(Text::new("Increment"), increment.call(1)).into()
 }
 
-let application = Application::new(COMMANDS.id(), Counter::default(), view);
+let application = Application::new(basic::CATALOG_ID, Counter::default(), view);
 let catalog_json_values = application.export_catalogs()?;
 let (mounted, initial_messages) = application.mount("counter")?;
 ```
@@ -181,28 +181,9 @@ The existing view walk collects handlers from actions, nested children, and disc
 
 `export_catalogs()` uses the same collector without mounting a surface. It returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. Serialize these values as generated interoperability artifacts; Rust remains the source of truth.
 
-### Imported application commands (legacy)
+Calls are validated against the collected catalog and deserialized into the Rust argument type before the transition runs. A successful command commits the next state, emits path-scoped `updateDataModel` messages, and then emits its correlated `agentFunctionResponse` with `value: null`. `state()` and `snapshot()` expose the committed state. Validation, transition, effect, and next-state serialization failures emit no updates, preserve the previous state, and return a correlated standard function error.
 
-An application-owned catalog function with `returnType: "void"` and `allowedCallers: "rendererOrAgent"` declares an authoritative application command. The generator emits its ordinary view function builder, a `*Args` Rust type from the same argument schema, and typed `*Function::register` and `*Function::register_effect` methods. Application code does not duplicate the argument struct or attach the command to a component ID.
-
-Enable the `function` feature, supply the catalogs before registration, and register behavior independently of the fallback view:
-
-```rust,ignore
-let catalogs = sdui::function::CatalogSet::from_json(include_str!("catalog.json"))?;
-let mut application = Application::new(counter::CATALOG_ID, Counter::default(), view)
-    .with_catalogs(catalogs);
-counter::functions::IncrementFunction::register(
-    &mut application,
-    |state: &Counter, args: counter::functions::IncrementArgs| Counter {
-        count: state.count + args.amount,
-    },
-)?;
-let (mut application, initial_messages) = application.mount("counter")?;
-```
-
-A fallback button uses `counter::functions::increment(1)` as its standard function-call action. The renderer sends that action as a standard `callAgentFunction`; a native caller can send the same message without a source component. Pass the complete standard renderer-to-agent union to `MountedApplication::handle_message`. Standard event envelopes remain valid but execute no high-level transition; low-level producers can process them separately without a parallel application command API.
-
-Calls are validated against the selected catalog and deserialized into the generated argument type before the transition runs. A successful command commits the next state, emits path-scoped `updateDataModel` messages, and then emits its correlated `agentFunctionResponse` with `value: null`. `state()` and `snapshot()` expose the committed state. Validation, transition, effect, and next-state serialization failures emit no updates, preserve the previous state, and return a correlated standard function error.
+The renderer sends a view action as a standard `callAgentFunction`; a native caller can send the same message without a source component. Pass the complete standard renderer-to-agent union to `MountedApplication::handle_message`. Standard event envelopes remain valid but execute no high-level transition.
 
 `handle_message` borrows the mounted application mutably for the complete call, so direct callers serialize command execution within that session. Session transports must preserve their existing per-session queues. Commands are not retried. State commits are atomic, but completed external effects cannot be rolled back when a later step fails. These rules add no message fields, retries, custom envelopes, or renderer requirements.
 

@@ -43,7 +43,10 @@ pub struct Action {
 
 impl Action {
     #[cfg(feature = "function")]
-    pub(crate) const fn with_registration(wire: a2ui::Action, registration: CommandRegistration) -> Self {
+    pub(crate) const fn with_registration(
+        wire: a2ui::Action,
+        registration: CommandRegistration,
+    ) -> Self {
         Self {
             wire,
             registration: Some(registration),

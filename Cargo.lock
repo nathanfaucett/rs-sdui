@@ -1970,7 +1970,6 @@ dependencies = [
  "futures-channel",
  "futures-timer",
  "jsonschema",
- "sdui-codegen",
  "sdui-derive",
  "serde",
  "serde_json",

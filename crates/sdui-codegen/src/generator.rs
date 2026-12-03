@@ -637,55 +637,6 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
         }
     });
 
-    let command = schema.get("returnType").and_then(Value::as_str) == Some("void")
-        && schema.get("allowedCallers").and_then(Value::as_str) == Some("rendererOrAgent");
-    let command_arguments = command
-        .then(|| render_command_arguments(name, args, &required, &inputs, &optional))
-        .transpose()?;
-    let command_arguments_type = type_ident(&format!("{name}Args"))?;
-    let command_registration = command.then(|| {
-        quote! {
-            /// Registers a pure application transition for this catalog command.
-            ///
-            /// # Errors
-            ///
-            /// Returns an error when the command is absent, duplicated, or not a void command.
-            pub fn register<S, F, R>(
-                application: &mut ::sdui::Application<S>,
-                handler: F,
-            ) -> Result<(), ::a2ui::FunctionError>
-            where
-                S: ::serde::Serialize + ::sdui::MaybeSend + ::sdui::MaybeSync + 'static,
-                F: Fn(&S, #command_arguments_type) -> R
-                    + ::sdui::MaybeSend
-                    + ::sdui::MaybeSync
-                    + 'static,
-                R: ::sdui::IntoActionResult<S> + ::sdui::MaybeSend,
-            {
-                application.register_command(super::CATALOG_ID, #name, handler)
-            }
-
-            /// Registers an asynchronous application effect for this catalog command.
-            ///
-            /// # Errors
-            ///
-            /// Returns an error when the command is absent, duplicated, or not a void command.
-            pub fn register_effect<S, F>(
-                application: &mut ::sdui::Application<S>,
-                handler: F,
-            ) -> Result<(), ::a2ui::FunctionError>
-            where
-                S: ::serde::Serialize + ::sdui::MaybeSend + ::sdui::MaybeSync + 'static,
-                F: Fn(&S, #command_arguments_type) -> ::sdui::Effect<S>
-                    + ::sdui::MaybeSend
-                    + ::sdui::MaybeSync
-                    + 'static,
-            {
-                application.register_command_effect(super::CATALOG_ID, #name, handler)
-            }
-        }
-    });
-
     let agent_only = schema.get("allowedCallers").and_then(Value::as_str) == Some("agentOnly");
     let requires_user_activation = schema
         .get("requiresUserActivation")
@@ -736,7 +687,6 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
 
     Ok(quote! {
         #(#definitions)*
-        #command_arguments
         #docs
         #[derive(Debug)]
         #[must_use]
@@ -744,7 +694,6 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
 
         impl #builder {
             #(#optional_setters)*
-            #command_registration
         }
 
         #docs
@@ -765,97 +714,6 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
         #(#dynamic_conversions)*
         #view_action_conversion
     })
-}
-
-fn render_command_arguments(
-    name: &str,
-    args: &Map<String, Value>,
-    required: &[String],
-    inputs: &[Property],
-    optional: &[Property],
-) -> Result<TokenStream, Box<dyn Error>> {
-    let arguments = type_ident(&format!("{name}Args"))?;
-    let docs = doc_attributes(Some(&format!(
-        "Arguments for the `{name}` application command."
-    )));
-    let rejects_unknown = args.get("unevaluatedProperties").and_then(Value::as_bool) == Some(false)
-        || args.get("additionalProperties").and_then(Value::as_bool) == Some(false);
-    if inputs.is_empty() && optional.is_empty() {
-        let error_support = rejects_unknown.then(|| {
-            quote!(
-                use ::serde::de::Error as _;
-            )
-        });
-        let unknown_check = rejects_unknown.then(|| {
-            quote! {
-                if !arguments.is_empty() {
-                    return Err(D::Error::custom("the command does not accept arguments"));
-                }
-            }
-        });
-        return Ok(quote! {
-            #docs
-            #[derive(Debug)]
-            pub struct #arguments {}
-
-            impl<'de> ::serde::Deserialize<'de> for #arguments {
-                fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-                where
-                    D: ::serde::Deserializer<'de>,
-                {
-                    #error_support
-                    let arguments = <::serde_json::Map<
-                        String,
-                        ::serde_json::Value,
-                    > as ::serde::Deserialize>::deserialize(deserializer)?;
-                    #unknown_check
-                    let _ = &arguments;
-                    Ok(Self {})
-                }
-            }
-        });
-    }
-
-    let deny_unknown = rejects_unknown.then(|| quote!(#[serde(deny_unknown_fields)]));
-    let fields = inputs.iter().chain(optional).map(|property| {
-        let wire_name = &property.wire_name;
-        let rust_name = &property.rust_name;
-        let docs = &property.docs;
-        let kind = argument_type(&property.kind);
-        let is_required = required.iter().any(|name| name == wire_name);
-        if is_required {
-            quote! {
-                #docs
-                #[serde(rename = #wire_name)]
-                pub #rust_name: #kind
-            }
-        } else {
-            quote! {
-                #docs
-                #[serde(default, rename = #wire_name)]
-                pub #rust_name: Option<#kind>
-            }
-        }
-    });
-    Ok(quote! {
-        #docs
-        #[derive(Debug, ::serde::Deserialize)]
-        #deny_unknown
-        pub struct #arguments {
-            #(#fields),*
-        }
-    })
-}
-
-fn argument_type(kind: &PropertyKind) -> TokenStream {
-    match kind {
-        PropertyKind::DynamicString | PropertyKind::String => quote!(String),
-        PropertyKind::DynamicNumber | PropertyKind::Number => quote!(f64),
-        PropertyKind::Integer => quote!(i64),
-        PropertyKind::DynamicBoolean | PropertyKind::Boolean => quote!(bool),
-        PropertyKind::Enum(name) => quote!(#name),
-        _ => quote!(::serde_json::Value),
-    }
 }
 
 fn property_kind(schema: &Value) -> PropertyKind {
@@ -1102,7 +960,7 @@ mod tests {
     }
 
     #[test]
-    fn generates_dynamic_command_inputs_and_typed_arguments() {
+    fn generates_dynamic_function_inputs_and_enum_values() {
         let document = json!({
             "protocolVersion": "1.0",
             "catalogId": "example:test",
@@ -1137,13 +995,9 @@ mod tests {
         assert!(normalized.contains("title:implInto<::a2ui::DynamicString>"));
         assert!(normalized.contains("id:implInto<::a2ui::DynamicNumber>"));
         assert!(normalized.contains("completed:implInto<::a2ui::DynamicBoolean>"));
-        assert!(normalized.contains("pubtitle:String"));
-        assert!(normalized.contains("pubid:f64"));
-        assert!(normalized.contains("pubcompleted:bool"));
-        assert!(normalized.contains("pubfilter:AddTodoFilter"));
         assert!(generated.contains("pub enum AddTodoFilter"));
-        assert!(normalized.contains("::serde::Deserialize"));
-        assert!(generated.contains("pub struct AddTodoArgs"));
+        assert!(!generated.contains("AddTodoArgs"));
+        assert!(!generated.contains("register_command"));
     }
 
     #[test]

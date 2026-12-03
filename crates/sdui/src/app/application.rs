@@ -13,9 +13,8 @@ use serde::Serialize;
 
 use crate::ApplicationError;
 #[cfg(feature = "function")]
-use crate::function::{CatalogSet, error};
-#[cfg(feature = "function")]
-use serde::de::DeserializeOwned;
+use crate::function::error;
+
 #[cfg(feature = "function")]
 use serde_json::Value;
 
@@ -37,8 +36,6 @@ pub struct Application<S> {
     catalog_id: String,
     state: S,
     view: View,
-    #[cfg(feature = "function")]
-    commands: Option<CommandRegistry<S>>,
 }
 
 impl<S: fmt::Debug> fmt::Debug for Application<S> {
@@ -61,65 +58,7 @@ impl<S: Serialize + 'static> Application<S> {
             catalog_id: catalog_id.into(),
             state,
             view: Box::new(move || view().into()),
-            #[cfg(feature = "function")]
-            commands: None,
         }
-    }
-
-    /// Adds the catalogs used to validate and register application commands.
-    #[cfg(feature = "function")]
-    pub fn with_catalogs(mut self, catalogs: CatalogSet) -> Self {
-        self.commands = Some(CommandRegistry::new(catalogs));
-        self
-    }
-
-    /// Registers a generated pure command transition.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the command is absent, duplicated, or not a void command.
-    #[cfg(feature = "function")]
-    #[doc(hidden)]
-    pub fn register_command<A, F, R>(
-        &mut self,
-        catalog_id: &str,
-        name: &str,
-        handler: F,
-    ) -> Result<(), a2ui::FunctionError>
-    where
-        A: DeserializeOwned + 'static,
-        S: MaybeSend + MaybeSync,
-        F: Fn(&S, A) -> R + MaybeSend + MaybeSync + 'static,
-        R: crate::IntoActionResult<S> + MaybeSend,
-    {
-        self.commands
-            .as_mut()
-            .ok_or_else(|| error::invalid_call("Add command catalogs before registering commands"))?
-            .register(catalog_id, name, handler)
-    }
-
-    /// Registers a generated asynchronous command effect.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the command is absent, duplicated, or not a void command.
-    #[cfg(feature = "function")]
-    #[doc(hidden)]
-    pub fn register_command_effect<A, F>(
-        &mut self,
-        catalog_id: &str,
-        name: &str,
-        handler: F,
-    ) -> Result<(), a2ui::FunctionError>
-    where
-        A: DeserializeOwned + 'static,
-        S: MaybeSend + MaybeSync,
-        F: Fn(&S, A) -> crate::Effect<S> + MaybeSend + MaybeSync + 'static,
-    {
-        self.commands
-            .as_mut()
-            .ok_or_else(|| error::invalid_call("Add command catalogs before registering commands"))?
-            .register_effect(catalog_id, name, handler)
     }
 
     /// Exports the deterministic standard catalogs declared by the view.
@@ -179,20 +118,10 @@ impl<S: Serialize + 'static> Application<S> {
             catalog_id,
             state,
             view,
-            commands,
         } = self;
         let data_model = serialize_state(&state)?;
         let parts = view().into_parts();
-        let collected = CollectedCommands::collect::<S>(parts.commands)?.into_registry::<S>()?;
-        let commands = match (commands, collected) {
-            (Some(_), Some(_)) => {
-                return Err(ApplicationError::InvalidView(
-                    "Imported and view-defined command registries cannot be combined".to_owned(),
-                ));
-            }
-            (None, collected) => collected,
-            (commands, None) => commands,
-        };
+        let commands = CollectedCommands::collect::<S>(parts.commands)?.into_registry::<S>()?;
         let surface = CreateSurface::new(surface_id, catalog_id)
             .components(parts.components)
             .data_model(data_model);

@@ -5,23 +5,17 @@ use a2ui::{
     FunctionResponse, FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui::{A2uiData, Application, Effect, Element, function::CatalogSet};
+use sdui::{A2uiData, Application, Effect, Element};
 use serde::{
     Serialize, Serializer,
     ser::{Error as _, SerializeStruct},
 };
 use serde_json::{Value, json};
 
-use crate::support::{CATALOG_ID, button, column, text};
-
-#[allow(
-    dead_code,
-    reason = "generated catalogs include helpers unused by this test"
-)]
-mod generated {
-    include!(concat!(env!("OUT_DIR"), "/a2ui_catalogs.rs"));
-}
-use generated::commands;
+use crate::support::{
+    CATALOG_ID, FailEffect, FailSerialization, FailTransition, Increment, Load, SetCount, button,
+    column, text,
+};
 
 #[derive(A2uiData, Default, Serialize)]
 struct Counter {
@@ -29,30 +23,19 @@ struct Counter {
 }
 
 fn view() -> Element {
+    let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
+        count: state.count + args.amount,
+    });
+    let set_count = SetCount::handler(|_: &Counter, args: SetCount| Counter { count: args.value });
     column((
         text(Counter::paths().count()),
-        button(text("Increment"), commands::functions::increment(1)),
+        button(text("Increment"), increment.call(1)),
     ))
+    .command(set_count)
 }
 
 fn application() -> Application<Counter> {
-    let catalogs = CatalogSet::from_json(include_str!("command_catalog.json"))
-        .expect("the command catalog must compile offline");
-    let mut application =
-        Application::new(CATALOG_ID, Counter::default(), view).with_catalogs(catalogs);
-    commands::functions::IncrementFunction::register(
-        &mut application,
-        |state: &Counter, args: commands::functions::IncrementArgs| Counter {
-            count: state.count + args.amount,
-        },
-    )
-    .expect("increment registration");
-    commands::functions::SetCountFunction::register(
-        &mut application,
-        |_: &Counter, args: commands::functions::SetCountArgs| Counter { count: args.value },
-    )
-    .expect("setCount registration");
-    application
+    Application::new(CATALOG_ID, Counter::default(), view)
 }
 
 #[test]
@@ -284,51 +267,36 @@ impl Serialize for FallibleCounter {
 }
 
 fn fallible_application() -> Application<FallibleCounter> {
-    let catalogs = CatalogSet::from_json(include_str!("command_catalog.json"))
-        .expect("the command catalog must compile offline");
-    let mut application = Application::new(CATALOG_ID, FallibleCounter::default(), || {
-        text("Command failures")
-    })
-    .with_catalogs(catalogs);
-    commands::functions::FailTransitionFunction::register(
-        &mut application,
-        |_: &FallibleCounter,
-         _: commands::functions::FailTransitionArgs|
-         -> Result<FallibleCounter, sdui::BoxError> {
-            Err("injected transition failure".into())
-        },
-    )
-    .expect("transition registration");
-    commands::functions::FailEffectFunction::register_effect(
-        &mut application,
-        |_: &FallibleCounter, _: commands::functions::FailEffectArgs| {
+    Application::new(CATALOG_ID, FallibleCounter::default(), || {
+        let fail_transition = FailTransition::handler(
+            |_: &FallibleCounter, _| -> Result<FallibleCounter, sdui::BoxError> {
+                Err("injected transition failure".into())
+            },
+        );
+        let fail_effect = FailEffect::effect_handler(|_: &FallibleCounter, _| {
             Effect::<FallibleCounter>::new(async {
                 Err(io::Error::other("injected effect failure").into())
             })
-        },
-    )
-    .expect("effect registration");
-    commands::functions::FailSerializationFunction::register(
-        &mut application,
-        |_: &FallibleCounter, _: commands::functions::FailSerializationArgs| FallibleCounter {
-            count: 99,
-            fail_serialization: true,
-        },
-    )
-    .expect("serialization registration");
-    commands::functions::LoadFunction::register_effect(
-        &mut application,
-        |_: &FallibleCounter, _: commands::functions::LoadArgs| {
+        });
+        let fail_serialization =
+            FailSerialization::handler(|_: &FallibleCounter, _| FallibleCounter {
+                count: 99,
+                fail_serialization: true,
+            });
+        let load = Load::effect_handler(|_: &FallibleCounter, _| {
             Effect::new(async {
                 Ok::<_, sdui::BoxError>(FallibleCounter {
                     count: 42,
                     fail_serialization: false,
                 })
             })
-        },
-    )
-    .expect("load registration");
-    application
+        });
+        text("Command failures")
+            .command(fail_transition)
+            .command(fail_effect)
+            .command(fail_serialization)
+            .command(load)
+    })
 }
 
 #[test]

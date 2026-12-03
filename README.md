@@ -14,11 +14,11 @@ The Rust crates are not a full A2UI Core SDK, Agent SDK, or renderer. Official A
 | `a2ui-a2a`     | Optional native A2UI v1.0 bindings for official A2A v1 JSON-RPC clients and servers.                                                    |
 | `sdui`         | Owned state machines, typed state bindings, declarative views, and browser lifecycle exports. Enable `function` for validation and RPC. |
 | `sdui-codegen` | `build.rs` generation of typed component builders and function helpers from catalog JSON Schema files.                                  |
-| `sdui-derive`  | Proc-macro implementation of the `A2uiData` derive exported by `sdui`.                                                                  |
+| `sdui-derive`  | Proc-macro implementations of the `A2uiData`, `Command`, and `CommandValue` derives exported by `sdui`.                                 |
 
 Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does not re-export its types. No third-party Rust A2UI implementation is used.
 
-`sdui` does not include a component catalog. Applications own their catalog schemas and generate typed builders with `sdui-codegen`. The examples below use an application-owned `generated::basic` module.
+`sdui` does not include a component catalog. Applications own their component schemas and generate typed builders with `sdui-codegen`. Application commands use Rust definitions instead. The examples below use an application-owned `generated::basic` module.
 
 ## TypeScript packages
 
@@ -40,16 +40,13 @@ Deployable and demo applications live under `apps/`.
 
 ## Application quick start
 
-Use owned Rust state, generated catalog commands, and reusable static view templates. A template receives no current state, surface ID, or component ID. Catalog functions declare authoritative behavior independently of the components that call them. No application trait, message enum, reducer, or action-conversion impl is required.
+Use owned Rust state, Rust-defined view commands, and reusable static view templates. A template receives no current state, surface ID, or component ID. Catalog functions declare authoritative behavior independently of the components that call them. No application trait, message enum, reducer, or action-conversion impl is required.
 
 ```rust
 use a2ui::{DataBinding, RendererToAgentMessage};
-use crate::generated::{
-    basic::{self, Button, Column, Text},
-    counter,
-};
-use sdui::{A2uiData, Application, Element, function::CatalogSet};
-use serde::Serialize;
+use crate::generated::basic::{self, Button, Column, Text};
+use sdui::{A2uiData, Application, CatalogDefinition, Command, Element};
+use serde::{Deserialize, Serialize};
 
 #[derive(A2uiData, Clone, Default, Serialize)]
 struct Counter {
@@ -60,34 +57,36 @@ fn value_label(path: DataBinding) -> impl Into<Element> + 'static {
     Text::new(path)
 }
 
+const COMMANDS: CatalogDefinition =
+    CatalogDefinition::new("counter:commands", "Counter commands");
+
+/// Increments the counter.
+#[derive(Command, Deserialize)]
+#[command(catalog = COMMANDS)]
+struct Increment {
+    amount: i64,
+}
+
 fn counter_view() -> Element {
+    let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
+        value: state.value + args.amount,
+    });
     Column::new((
         value_label(Counter::paths().value()),
-        Button::new(Text::new("Increment"), counter::functions::increment(1)),
+        Button::new(Text::new("Increment"), increment.call(1)),
     ))
     .into()
 }
 
-let catalogs = CatalogSet::from_json(include_str!("catalogs/counter.json"))?;
-let mut definition = Application::new(
-    basic::CATALOG_ID,
-    Counter::default(),
-    counter_view,
-)
-.with_catalogs(catalogs);
-counter::functions::IncrementFunction::register(
-    &mut definition,
-    |state: &Counter, args: counter::functions::IncrementArgs| Counter {
-        value: state.value + args.amount,
-    },
-)?;
+let definition = Application::new(basic::CATALOG_ID, Counter::default(), counter_view);
+let catalog_json_values = definition.export_catalogs()?;
 let (mut app, initial_messages) = definition.mount("counter")?;
 let message: RendererToAgentMessage = serde_json::from_str(&incoming_json)?;
 let update_messages = app.handle_message(message).await?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`Application::new` stores the surface catalog, initial state, and template without deployment identity. `with_catalogs` supplies command schemas, and generated registration attaches typed Rust behavior without a component ID. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic UAX #31-compatible component IDs, discovers bindings, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
+`Application::new` stores the surface catalog, initial state, and template without deployment identity. The view owns each typed command handler. Mount collects command schemas and behavior during the same walk that flattens components. `export_catalogs()` exposes the same Rust-defined schemas as deterministic standard JSON for non-Rust consumers. Use `.command(handler)` for a headless command with no button. The mount caller supplies the exact surface ID. Mount evaluates the template once, generates deterministic UAX #31-compatible component IDs, discovers bindings, flattens the standard A2UI component list, and serializes the initial data model. The returned `MountedApplication` retains no view function and cannot rebuild its components.
 
 Static components still support dynamic data. Typed bindings, standard expressions and functions, validation, formatting, data-bound visibility, and `Template` list membership change renderer-evaluated values without changing component definitions.
 
@@ -128,7 +127,6 @@ Add `a2ui`, `sdui`, and `serde_json` as dependencies, and `sdui-codegen` as a bu
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     sdui_codegen::generate(&[
         sdui_codegen::Catalog::new("basic", "catalogs/basic.json"),
-        sdui_codegen::Catalog::new("counter", "catalogs/counter.json"),
         sdui_codegen::Catalog::new("travel", "catalogs/travel.json"),
     ])
 }
@@ -145,7 +143,7 @@ pub mod generated;
 pub use generated::*;
 ```
 
-Each catalog gets its own module, `CATALOG_ID`, `surface()` constructor, typed nested component builders, and a `functions` module. Required properties are constructor arguments; optional properties are fluent methods. Child properties accept other generated or composed views. The generator supports A2UI v1.0 only.
+Each catalog gets its own module, `CATALOG_ID`, `surface()` constructor, typed nested component builders, and a `functions` module for renderer and low-level calls. Required properties are constructor arguments; optional properties are fluent methods. Child properties accept other generated or composed views. The generator supports A2UI v1.0 only. It does not generate application command arguments or registration; define those in Rust with `Command`.
 
 ## Official A2A binding
 

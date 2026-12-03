@@ -9,22 +9,20 @@ use a2ui::{
 };
 use futures::executor::block_on;
 use sdui::{
-    A2uiData, Action, Application, ApplicationError, Element, IntoChildren, MaybeSend, MaybeSync,
-    function::CatalogSet,
+    A2uiData, Action, Application, ApplicationError, CatalogDefinition, Command, Element,
+    IntoChildren, MaybeSend, MaybeSync,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 const CATALOG_ID: &str = "test:catalog";
+const COMMANDS: CatalogDefinition = CatalogDefinition::new(CATALOG_ID, "Test commands");
 
-#[allow(
-    dead_code,
-    reason = "generated catalogs include helpers unused by this test"
-)]
-mod generated {
-    include!(concat!(env!("OUT_DIR"), "/a2ui_catalogs.rs"));
+#[derive(Command, Deserialize)]
+#[command(catalog = COMMANDS)]
+struct Increment {
+    amount: i64,
 }
-use generated::commands;
 
 #[derive(A2uiData, Debug, Default, Serialize)]
 struct Counter {
@@ -32,27 +30,19 @@ struct Counter {
 }
 
 fn counter_view() -> Element {
+    let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
+        count: state.count + args.amount,
+    });
     column((
         text(Counter::paths().count()),
-        button(text("Increment"), commands::functions::increment(1)),
+        button(text("Increment"), increment.call(1)),
     ))
 }
 
 fn counter_application(
     view: impl Fn() -> Element + MaybeSend + MaybeSync + 'static,
 ) -> Application<Counter> {
-    let catalogs =
-        CatalogSet::from_json(include_str!("app/command_catalog.json")).expect("command catalog");
-    let mut application =
-        Application::new(CATALOG_ID, Counter::default(), view).with_catalogs(catalogs);
-    commands::functions::IncrementFunction::register(
-        &mut application,
-        |state: &Counter, args: commands::functions::IncrementArgs| Counter {
-            count: state.count + args.amount,
-        },
-    )
-    .expect("increment registration");
-    application
+    Application::new(CATALOG_ID, Counter::default(), view)
 }
 
 #[test]
@@ -234,10 +224,10 @@ fn nested_template_functions_also_run_only_during_mount() {
                 nested_counts.fetch_add(1, Ordering::SeqCst);
                 text("Nested")
             };
-            column((
-                nested(),
-                button(text("Increment"), commands::functions::increment(1)),
-            ))
+            let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
+                count: state.count + args.amount,
+            });
+            column((nested(), button(text("Increment"), increment.call(1))))
         })
         .mount("main")
         .unwrap();

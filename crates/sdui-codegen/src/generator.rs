@@ -846,7 +846,7 @@ fn argument_type(kind: &PropertyKind) -> TokenStream {
         PropertyKind::DynamicString | PropertyKind::String => quote!(String),
         PropertyKind::DynamicNumber | PropertyKind::Number => quote!(f64),
         PropertyKind::Integer => quote!(i64),
-        PropertyKind::Boolean => quote!(bool),
+        PropertyKind::DynamicBoolean | PropertyKind::Boolean => quote!(bool),
         PropertyKind::Enum(name) => quote!(#name),
         _ => quote!(::serde_json::Value),
     }
@@ -1112,9 +1112,10 @@ mod tests {
                             "properties": {
                                 "title": {"$ref": "common_types.json#/$defs/DynamicString"},
                                 "id": {"$ref": "common_types.json#/$defs/DynamicNumber"},
+                                "completed": {"$ref": "common_types.json#/$defs/DynamicBoolean"},
                                 "filter": {"type": "string", "enum": ["all", "active"]}
                             },
-                            "required": ["title", "id", "filter"],
+                            "required": ["title", "id", "completed", "filter"],
                             "unevaluatedProperties": false
                         }
                     },
@@ -1129,8 +1130,10 @@ mod tests {
         let normalized = generated.split_whitespace().collect::<String>();
         assert!(normalized.contains("title:implInto<::a2ui::DynamicString>"));
         assert!(normalized.contains("id:implInto<::a2ui::DynamicNumber>"));
+        assert!(normalized.contains("completed:implInto<::a2ui::DynamicBoolean>"));
         assert!(normalized.contains("pubtitle:String"));
         assert!(normalized.contains("pubid:f64"));
+        assert!(normalized.contains("pubcompleted:bool"));
         assert!(normalized.contains("pubfilter:AddTodoFilter"));
         assert!(generated.contains("pub enum AddTodoFilter"));
         assert!(normalized.contains("::serde::Deserialize"));

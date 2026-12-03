@@ -340,6 +340,65 @@ async fn executor_supports_start_action_and_agent_function() {
     assert_eq!(evaluations.load(Ordering::SeqCst), 1);
 }
 
+#[tokio::test]
+async fn registered_function_error_does_not_fall_back_to_an_application_command() {
+    let handler_calls = Arc::new(AtomicUsize::new(0));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, {
+        let handler_calls = Arc::clone(&handler_calls);
+        move || {
+            let catalogs = CatalogSet::new([
+                Catalog::from_json(include_str!(
+                    "../../../packages/a2ui-svelte-basic/catalog.json"
+                ))
+                .unwrap(),
+                Catalog::from_json(include_str!("../../sdui/tests/function/test_catalog.json"))
+                    .unwrap(),
+                Catalog::from_json(include_str!("../../../apps/todo/catalog.json")).unwrap(),
+            ])
+            .unwrap();
+            let mut processor = RendererMessageProcessor::new(catalogs);
+            processor
+                .agent_functions_mut()
+                .register(todo::CATALOG_ID, "addTodo", {
+                    let handler_calls = Arc::clone(&handler_calls);
+                    move |_args: serde_json::Value, _context| {
+                        handler_calls.fetch_add(1, Ordering::SeqCst);
+                        async {
+                            Err::<serde_json::Value, _>(a2ui::FunctionError {
+                                code: "UNKNOWN_FUNCTION".into(),
+                                message: "registered handler rejected the call".into(),
+                            })
+                        }
+                    }
+                })
+                .unwrap();
+            (application(), processor)
+        }
+    });
+    execute(&executor, "task-register-initial", text_message()).await;
+
+    let task = execute(
+        &executor,
+        "task-register-error",
+        renderer_message(add_todo_message(SURFACE_ID)),
+    )
+    .await;
+    let messages = decode_task(&task).messages;
+    assert_eq!(messages.len(), 1);
+    assert!(matches!(
+        &messages[0],
+        AgentToRendererMessage::AgentFunctionResponse(response)
+            if response.agent_function_response.function_call_id() == "add-a2a-task"
+                && matches!(
+                    response.agent_function_response.result(),
+                    a2ui::FunctionResult::Error(error)
+                        if error.code == "UNKNOWN_FUNCTION"
+                            && error.message == "registered handler rejected the call"
+                )
+    ));
+    assert_eq!(handler_calls.load(Ordering::SeqCst), 1);
+}
+
 #[test]
 fn session_close_uses_mount_identity_without_reevaluating_the_template() {
     let evaluations = Arc::new(AtomicUsize::new(0));

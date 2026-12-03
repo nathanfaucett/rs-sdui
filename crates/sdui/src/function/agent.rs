@@ -63,6 +63,12 @@ impl AgentFunctions {
         &self.catalogs
     }
 
+    /// Returns whether a handler owns the exact catalog function identity.
+    pub fn has_handler(&self, catalog_id: &str, name: &str) -> bool {
+        self.handlers
+            .contains_key(&(catalog_id.to_owned(), name.to_owned()))
+    }
+
     /// Registers a native thread-safe handler for a declared function.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn register<A, R, F, Fut>(

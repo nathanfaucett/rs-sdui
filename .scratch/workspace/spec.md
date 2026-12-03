@@ -315,7 +315,7 @@ SurfaceSlot
 
 `SurfaceSlot` has no child component and no custom action. Basic Catalog forms and buttons own all first-proof workspace actions.
 
-The application-owned Svelte implementation attaches the child surface for `windowId`. Slot attach and detach operations must be idempotent. A slot disconnect caused by DOM movement must not close a backend connection. A direct DOM slot is logical composition, not a security boundary; untrusted child applications require a sandboxed iframe with a separate or opaque origin and only standard A2UI messages across its transport.
+The application-owned Svelte implementation attaches the child surface for `windowId`. Slot attach and detach operations must be idempotent. A slot disconnect caused by DOM movement must not close a backend connection. A direct DOM slot is logical composition, not a security boundary. Untrusted child applications require a sandboxed iframe with a separate or opaque origin. A same-origin untrusted frame must never combine same-origin access and script execution.
 
 ### 8.2 Child windows
 
@@ -325,6 +325,8 @@ The application-owned Svelte implementation attaches the child surface for `wind
 - The host mounts the first created surface without requiring a configured surface ID.
 - Deleting that surface clears its slot.
 - Two backends may both use surface ID `main` because their processors are separate.
+- An iframe-mounted child owns its message processor, approved catalogs and renderer functions, connection lifecycle, and recovery state. Child surface IDs pass through unchanged, so different children can reuse the same ID without conflicts.
+- A dedicated authenticated frame channel carries only standard A2UI messages. The host checks the frame source and keeps routing in channel ownership, never in routing fields, custom envelopes, or management fields inside A2UI.
 
 Register all required catalogs before connecting the transport. Do not depend on adding a catalog after the first `createSurface` arrives.
 
@@ -386,6 +388,8 @@ Reconciliation must be idempotent so repeated root snapshots or equivalent data 
 
 A selected interface revision change is not a reorder. The target host may reconnect affected windows to create fresh processors, but it must retain their runtime keys and SharedWorker sessions. Reordering still preserves the connection, processor, worker, and renderer-local state.
 
+Closing or failing one child releases only that child's frame, connection, processor, listeners, and channel. Healthy children and root controls remain operational. Moving a frame slot preserves its connection and runtime. Closing and reopening uses a fresh processor and the current snapshot without replaying outbound actions or function calls.
+
 ## 10. Workspace shell application
 
 ### 10.1 Location and contents
@@ -397,7 +401,7 @@ apps/
   todo/                 Reusable Todo Rust/WASM backend package; no server
   workspace/            Browser-only workspace application
     rust/               Root workspace WASM crate
-    src/                TypeScript host, workers, and Lit renderer adapter
+    src/                TypeScript host, workers, and Svelte renderer adapter
     index.html
     package.json
     vite.config.ts
@@ -466,6 +470,15 @@ The target authoring path is complete when these scenarios pass from a productio
 9. **Credential isolation:** provider credentials never appear in A2UI messages, root Rust state, durable application-library data, logs, or generated application workers.
 10. **No application server:** generation, installation, interface editing, and application execution require no Rust compilation, repository-owned application server, or transport proxy.
 
+### 11.3 Nested application isolation proof
+
+The untrusted-child path is complete when these scenarios pass from a production static build:
+
+1. **Surface and session isolation:** two sandboxed children can both use surface ID `main`. Matching backend and session keys synchronize state; different keys stay independent.
+2. **Authenticated standard transport:** the frame channel carries only standard A2UI messages and rejects incorrect frame sources. No routing metadata or custom envelope is present.
+3. **Browser confinement:** child content cannot access the parent DOM, navigate the top page, or open an unapproved popup. Renderer functions and media cannot bypass navigation or network policy.
+4. **Lifecycle containment:** moving a child preserves its runtime and renderer-local state. Closing, failing, and reopening one child leaves healthy children and workspace controls operational and does not replay outbound calls.
+
 ## 12. Tests and validation
 
 Keep tests focused on workspace behavior.
@@ -487,6 +500,8 @@ Keep tests focused on workspace behavior.
 - Reordering does not reconnect or dispose.
 - Slot detach and reattach do not close a connection.
 - A failed window does not affect other windows.
+- Frame channels carry only standard A2UI messages and reject incorrect frame sources.
+- Child processors keep duplicate surface IDs independent, and child close, failure, movement, and reopen preserve the required lifecycle boundaries.
 - Existing Todo, transport, worker, and browser-example tests continue to pass.
 
 Use local fakes or `LocalStreamTransport` for deterministic host tests. Do not add a server for shell tests.
@@ -515,6 +530,8 @@ Run the applicable repository gates sequentially, then use `pnpm run preview` an
 
 For the target authoring proof, also validate fixture revision apply and rollback, library reload and uninstall, generated application preview and installation, and LLM interface editing. Exercise each real provider when its required WebGPU hardware or user-supplied endpoint is available. Never commit provider credentials or record them in validation artifacts.
 
+For the nested application isolation proof, use two sandboxed child frames with the same surface ID. Verify shared and independent sessions, incorrect-source rejection, blocked parent DOM access, blocked top navigation, blocked unapproved popups, failure containment, movement, close, and reopen without action replay. Document platform-specific SharedWorker or opaque-origin limits rather than hiding them.
+
 ## 13. Security and recovery
 
 - Treat backend JavaScript as executable code, even when it runs in a worker. A worker isolates the DOM; it is not a security sandbox for origin network or storage access.
@@ -524,9 +541,11 @@ For the target authoring proof, also validate fixture revision apply and rollbac
 - Reject non-same-origin module URLs in the first proof.
 - Keep custom renderer code outside the first proof.
 - Treat all remote A2UI content as untrusted when URL backends are added.
+- Sandbox and content-security policy must deny parent DOM access, top navigation, unsolicited popups, and unused frame capabilities. Approved external navigation requires host mediation and a separate user-consent decision without changing A2UI messages.
+- Register only approved catalogs and renderer functions in each child. Apply network, media, and content-security policy appropriate to its trust level. Never expose provider credentials or parent-only resources to a child.
 - Never replay outbound actions automatically after reconnect.
 - Use a fresh processor for every new connection or authoritative snapshot.
-- Do not interpret a worker or session ID as authentication.
+- Do not interpret a worker, session, or surface ID as authentication or authorization. Deployed remote transports require application-owned access control.
 - Keep LLM provider clients and credentials in the host. Do not persist credentials by default or place them in root Rust state, A2UI messages, logs, generated source, or application workers.
 - Direct browser provider access requires provider-compatible CORS and mixed-content handling. Warn the user that a direct browser API credential is available to that browser session.
 - Do not apply an authoring draft automatically. Validation and isolated preview precede every install, module revision, or interface apply. Rollback reuses a previously validated revision through the same application path.

@@ -1040,29 +1040,25 @@ async fn process_messages<S: Serialize + Send + Sync + 'static>(
         return true;
     }
     for message in messages {
+        if should_handle_application_call(&runtime.processor, &message) {
+            tokio::select! {
+                biased;
+                () = execution.cancelled() => return true,
+                result = runtime.application.handle_message(message) => {
+                    match result {
+                        Ok(mut application_messages) => output.append(&mut application_messages),
+                        Err(error) => tracing::warn!(error = %error, "A2UI application message failed"),
+                    }
+                }
+            }
+            continue;
+        }
         tokio::select! {
             biased;
             () = execution.cancelled() => return true,
             dispatch = runtime.processor.process(message.clone()) => {
                 match dispatch {
-                    Dispatch::Handled(mut messages) => {
-                        if is_unknown_function(&messages) {
-                            // Application commands are registered on the mounted application,
-                            // not in the processor's independent agent-function registry.
-                            tokio::select! {
-                                biased;
-                                () = execution.cancelled() => return true,
-                                result = runtime.application.handle_message(message) => {
-                                    match result {
-                                        Ok(mut application_messages) => output.append(&mut application_messages),
-                                        Err(error) => tracing::warn!(error = %error, "A2UI application message failed"),
-                                    }
-                                }
-                            }
-                        } else {
-                            output.append(&mut messages);
-                        }
-                    }
+                    Dispatch::Handled(mut messages) => output.append(&mut messages),
                     Dispatch::Unhandled(RendererToAgentMessage::Error(error)) => {
                         tracing::warn!(error = ?error, "renderer reported an A2UI error");
                     }
@@ -1076,15 +1072,20 @@ async fn process_messages<S: Serialize + Send + Sync + 'static>(
     false
 }
 
-fn is_unknown_function(messages: &[AgentToRendererMessage]) -> bool {
-    matches!(
-        messages,
-        [AgentToRendererMessage::AgentFunctionResponse(response)]
-            if matches!(
-                response.agent_function_response.result(),
-                a2ui::FunctionResult::Error(error) if error.code == "UNKNOWN_FUNCTION"
-            )
-    )
+fn should_handle_application_call(
+    processor: &RendererMessageProcessor,
+    message: &RendererToAgentMessage,
+) -> bool {
+    let RendererToAgentMessage::CallAgentFunction(message) = message else {
+        return false;
+    };
+    let call = message.call_agent_function.call_function();
+    let Some(catalog_id) = call.catalog_id.as_deref() else {
+        return false;
+    };
+    !processor
+        .agent_functions()
+        .has_handler(catalog_id, &call.name)
 }
 
 async fn execute_runtime<S: Serialize + Send + Sync + 'static>(

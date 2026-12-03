@@ -15,14 +15,14 @@ The reusable Todo application with configurable Rust application instances and t
 
 | Owner                | Responsibility                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------- |
-| `TodoApp`            | Todo state, fixed callbacks, a state-independent template, and data-only actions      |
+| `TodoApp`            | Todo state, typed catalog commands, a state-independent template, and standard function-call actions |
 | Mount callers        | Explicit `main` surface identity for each native or WASM application mount            |
 | `@sdui/web`          | Processor connection, outbound validation, transports, and worker synchronization     |
 | Browser example      | Renderer mounting, disposal, session controls, and recovery                           |
 | Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities |
 | Application          | Message processors, catalog registration, transport selection, and persistence        |
 
-The application definition contains no surface ID or component IDs. `src/application-worker.ts` supplies `surfaceId: "main"` to the WASM worker mount, and `rust/src/server.rs` supplies `"main"` to each native session mount. These mount callers are the only application surface-identity owners. Mount generates stable component IDs and fixed callbacks. The Svelte adapter consumes the processor-created `surface.id`; renderer and transport adapters never rewrite, namespace, or independently generate application surface identity.
+The application definition contains no surface ID or component IDs. `src/application-worker.ts` supplies `surfaceId: "main"` to the WASM worker mount, and `rust/src/server.rs` supplies `"main"` to each native session mount. These mount callers are the only application surface-identity owners. Mount generates stable component IDs; command registration is independent of those IDs. The Svelte adapter consumes the processor-created `surface.id`; renderer and transport adapters never rewrite, namespace, or independently generate application surface identity.
 
 ## Instances and transport
 
@@ -40,9 +40,9 @@ The example mounts Svelte Basic directly. Transport, worker names, WebSocket URL
 
 ## Message flow and recovery
 
-`src/application-worker.ts` supplies the WASM module built from `sdui-todo` and explicit surface ID to `startApplicationWorker`. The worker helper mounts one application per SharedWorker, serializes actions and async effects, broadcasts standard messages, and sends `MountedApplication::snapshot()` to late connections.
+`src/application-worker.ts` supplies the WASM module built from `sdui-todo` and explicit surface ID to `startApplicationWorker`. The worker helper mounts one application per SharedWorker, serializes standard messages and async effects, broadcasts ordered standard messages, and sends `MountedApplication::snapshot()` to late connections without replaying calls.
 
-`rust/src/server.rs` provides the same behavior for native WebSocket sessions. It stores one `MountedApplication` per session ID, serializes actions through a session lock, and broadcasts ordered standard messages. The session ID is in `/ws?session=<id>`; it routes sessions but does not replace the mount-owned surface ID. No custom A2UI fields or envelopes are used.
+`rust/src/server.rs` provides the same behavior for native WebSocket sessions. It stores one `MountedApplication` per session ID, serializes the complete standard renderer-to-agent union through a session lock, and broadcasts ordered standard messages. The session ID is in `/ws?session=<id>`; it routes sessions but does not replace the mount-owned surface ID. No custom A2UI fields or envelopes are used.
 
 **Go offline** closes only that instance and preserves its stale UI and processor. Changes made by other instances are missed. **Go online** disposes that old renderer and processor, then creates fresh instances before receiving a full snapshot. Never apply a snapshot to the old processor because it rejects a duplicate `createSurface`. Do not blindly replay outbound actions because effects may already have run.
 
@@ -52,7 +52,7 @@ Server sessions remain in memory until the server stops. SharedWorker state last
 
 ## Todo behavior
 
-The static todo template implements add, edit, complete/reopen, delete, filter, and clear completed. The initial `createSurface` contains the complete Todo tree, generated component IDs, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control visibility, and standard bindings and functions update values, validation, formatting, and list membership without changing component definitions. Actions use fixed callbacks and emit only `updateDataModel`; they never emit application-driven `updateComponents`. Reconnect snapshots reuse byte-equivalent component definitions with current data.
+The static todo template implements add, edit, complete/reopen, delete, filter, and clear completed through `addTodo`, `renameTodo`, `toggleTodo`, `deleteTodo`, `setFilter`, and `clearCompleted` in the application-owned `todo:commands` catalog. Generated argument types and typed registration come from the same strict schemas. A direct component-free call and each fallback control execute the same transition; row calls use standard relative item bindings rather than expanded component IDs. Success emits data updates before the correlated empty `agentFunctionResponse`; failure emits only a correlated error and preserves state. The initial `createSurface` contains the complete Todo tree, generated component IDs, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control visibility, and standard bindings and functions update values, validation, formatting, and list membership without changing component definitions. No command emits application-driven `updateComponents`. Reconnect snapshots reuse byte-equivalent component definitions with current data and never replay calls.
 
 Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
 
@@ -81,9 +81,10 @@ The Basic package owns canonical Zod 4 authoring definitions. `catalog.json` is 
 ```sh
 pnpm --filter @sdui/a2ui-svelte-basic run generate:catalog
 pnpm --filter @sdui/a2ui-svelte-basic run check:catalog
+pnpm --filter @sdui/todo run check:catalog
 ```
 
-`../todo/build.rs` resolves that checked-in file from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
+`../todo/build.rs` resolves that checked-in Basic file and the generated `../todo/catalog.json` from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. `../todo/catalog.ts` authors the application-owned commands, and `pnpm --filter @sdui/todo run check:catalog` checks deterministic regeneration. `src/todo-catalog.ts` loads the same document with the official `Catalog.fromJson()` so the browser processor validates and routes every Todo command. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
 
 Application-owned catalogs use `@sdui/a2ui-svelte/authoring` in Node-only generation code, `@sdui/a2ui-svelte/catalog-json` to emit JSON, and `@sdui/a2ui-svelte/runtime-catalog` to attach views and functions at runtime. Keep authoring definitions out of browser entry points. See `packages/a2ui-svelte/README.md` for the complete custom-catalog and reconnect examples.
 

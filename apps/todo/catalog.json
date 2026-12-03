@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "todo:commands",
+  "protocolVersion": "1.0",
+  "title": "Todo application commands",
+  "catalogId": "todo:commands",
+  "components": {},
+  "functions": {
+    "addTodo": {
+      "type": "object",
+      "description": "Adds one Todo with a non-empty title.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "addTodo"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "$ref": "common_types.json#/$defs/DynamicString"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    },
+    "renameTodo": {
+      "type": "object",
+      "description": "Renames one Todo with a non-empty title.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "renameTodo"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "common_types.json#/$defs/DynamicNumber"
+            },
+            "title": {
+              "$ref": "common_types.json#/$defs/DynamicString"
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    },
+    "toggleTodo": {
+      "type": "object",
+      "description": "Completes or reopens one Todo.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "toggleTodo"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "common_types.json#/$defs/DynamicNumber"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    },
+    "deleteTodo": {
+      "type": "object",
+      "description": "Deletes one Todo.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "deleteTodo"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "common_types.json#/$defs/DynamicNumber"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    },
+    "setFilter": {
+      "type": "object",
+      "description": "Selects the visible Todo filter.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "setFilter"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "filter": {
+              "type": "string",
+              "enum": [
+                "all",
+                "active",
+                "completed"
+              ]
+            }
+          },
+          "required": [
+            "filter"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    },
+    "clearCompleted": {
+      "type": "object",
+      "description": "Deletes every completed Todo.",
+      "returnType": "void",
+      "properties": {
+        "@call": {
+          "const": "clearCompleted"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "@call"
+      ],
+      "unevaluatedProperties": false,
+      "allowedCallers": "rendererOrAgent"
+    }
+  },
+  "$defs": {
+    "anyFunction": {
+      "oneOf": [
+        {
+          "$ref": "#/functions/addTodo"
+        },
+        {
+          "$ref": "#/functions/renameTodo"
+        },
+        {
+          "$ref": "#/functions/toggleTodo"
+        },
+        {
+          "$ref": "#/functions/deleteTodo"
+        },
+        {
+          "$ref": "#/functions/setFilter"
+        },
+        {
+          "$ref": "#/functions/clearCompleted"
+        }
+      ]
+    }
+  }
+}

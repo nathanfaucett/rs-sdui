@@ -1,7 +1,7 @@
 use std::{cell::RefCell, fmt::Display, rc::Rc};
 
 use crate::{Application, MountedApplication};
-use a2ui::{ActionMessage, RendererToAgentMessage};
+use a2ui::RendererToAgentMessage;
 use serde::Serialize;
 use wasm_bindgen::JsValue;
 
@@ -71,7 +71,7 @@ impl<S: Serialize + 'static> WasmApplication<S> {
         serde_json::to_string(&[application.snapshot()]).map_err(js_error)
     }
 
-    /// Decodes one standard action and serializes its standard A2UI updates.
+    /// Decodes one standard renderer message and serializes its standard A2UI updates.
     ///
     /// # Errors
     ///
@@ -81,25 +81,23 @@ impl<S: Serialize + 'static> WasmApplication<S> {
         clippy::future_not_send,
         reason = "local WASM is single-threaded; the borrow rejects re-entrant actions until completion"
     )]
-    pub async fn handle_action(&self, input: &str) -> Result<String, JsValue> {
-        let action = decode_action(input).map_err(js_error)?;
+    pub async fn handle_message(&self, input: &str) -> Result<String, JsValue> {
+        let message = decode_message(input).map_err(js_error)?;
         let application = Rc::clone(&self.application);
         let mut slot = application.try_borrow_mut().map_err(js_error)?;
         let Some(LocalApplication::Mounted(application)) = slot.as_mut() else {
             return Err(js_error("the local application is not mounted"));
         };
-        let messages = application.handle(action).await.map_err(js_error)?;
+        let messages = application
+            .handle_message(message)
+            .await
+            .map_err(js_error)?;
         serde_json::to_string(&messages).map_err(js_error)
     }
 }
 
-fn decode_action(input: &str) -> Result<ActionMessage, String> {
-    let message: RendererToAgentMessage =
-        serde_json::from_str(input).map_err(|error| format!("invalid A2UI JSON: {error}"))?;
-    match message {
-        RendererToAgentMessage::Action(action) => Ok(action),
-        _ => Err("the local application accepts standard A2UI action messages only".to_owned()),
-    }
+fn decode_message(input: &str) -> Result<RendererToAgentMessage, String> {
+    serde_json::from_str(input).map_err(|error| format!("invalid A2UI JSON: {error}"))
 }
 
 fn js_error(error: impl Display) -> JsValue {

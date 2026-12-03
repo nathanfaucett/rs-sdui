@@ -229,6 +229,7 @@ class Emitter {
     result.returnType = fn.returnType;
     result.properties = {
       "@call": { const: fn.name },
+      catalogId: { type: "string" },
       args,
     };
     result.required = required ? ["@call", "args"] : ["@call"];

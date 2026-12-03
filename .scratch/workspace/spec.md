@@ -1,7 +1,7 @@
 # Spec: SDUI Workspace
 
 Date: 2026-11-27
-Status: proposed
+Status: ready-for-agent
 
 ## 1. Summary
 
@@ -245,9 +245,9 @@ The JavaScript module must supply:
 
 ```ts
 interface WorkerApplication {
-  initial_messages(): string;
+  initial_messages(surfaceId: string): string;
   snapshot_messages(): string;
-  handle_action(input: string): Promise<string>;
+  handle_message(input: string): Promise<string>;
 }
 
 interface BackendModule extends WorkerApplication {
@@ -281,9 +281,9 @@ session ID
 
 The worker reads its name, dynamically imports the module, runs its initializer, and runs the existing worker lifecycle. This metadata stays outside the A2UI message stream.
 
-The worker must register its connection handler before asynchronous loading can allow a port to connect. Snapshots and actions must wait for initialization. Initialization failure must reach the window through transport or worker lifecycle failure, not an A2UI message.
+The worker must register its connection handler before asynchronous loading can allow a port to connect. Snapshots and standard renderer messages must wait for initialization. Initialization failure must reach the window through transport or worker lifecycle failure, not an A2UI message.
 
-If the current `startApplicationWorker` interface cannot enforce this ordering, extend that reusable interface to accept an asynchronous application loader. Do not copy its action queue, broadcast, and snapshot implementation into the application.
+If the current `startApplicationWorker` interface cannot enforce this ordering, extend that reusable interface to accept an asynchronous application loader. Do not copy its message queue, broadcast, and snapshot implementation into the application.
 
 ### 7.4 Generated JavaScript application modules
 
@@ -315,7 +315,7 @@ SurfaceSlot
 
 `SurfaceSlot` has no child component and no custom action. Basic Catalog forms and buttons own all first-proof workspace actions.
 
-The Lit implementation attaches the child surface for `windowId`. Slot attach and detach operations must be idempotent. A slot disconnect caused by DOM movement must not close a backend connection.
+The application-owned Svelte implementation attaches the child surface for `windowId`. Slot attach and detach operations must be idempotent. A slot disconnect caused by DOM movement must not close a backend connection. A direct DOM slot is logical composition, not a security boundary; untrusted child applications require a sandboxed iframe with a separate or opaque origin and only standard A2UI messages across its transport.
 
 ### 8.2 Child windows
 
@@ -342,18 +342,18 @@ With a selected revision, the host creates the child processor input as follows:
 2. Validate that the revision has the same surface ID and uses a registered catalog.
 3. Use the backend surface ID and current `dataModel` with the revision's `catalogId` and standard A2UI `components`.
 4. Process that standard `createSurface` with a fresh child processor.
-5. Apply later backend `updateDataModel` messages normally. While the revision is selected, backend `createSurface` and `updateComponents` refresh the fallback view and action contract but do not replace the selected components.
-6. Preserve standard `deleteSurface` behavior. Route outbound actions to the unchanged backend connection without adding management metadata.
+5. Apply later backend `updateDataModel` messages normally. While the revision is selected, backend `createSurface` and `updateComponents` refresh the fallback view and current data but do not replace the selected components or independently registered commands.
+6. Preserve standard `deleteSurface` behavior. Route outbound function calls and low-level events to the unchanged backend connection without adding management metadata.
 
-Revalidate the exposed revision contract against later fallback component updates. If a required action or binding disappears or changes, fail closed: block affected projected actions, show a host-owned incompatibility error, and offer rollback. Do not send an action to a different positional component or silently restore the fallback view.
+Revalidate the exposed revision against its declared catalogs and current data after behavior revisions. If a required catalog function, argument schema, or binding is unknown or incompatible, fail closed: block affected projected commands, show a host-owned incompatibility error, and offer rollback. Do not route a command through a positional fallback component or silently restore the fallback view.
 
-This is interface selection, not a protocol conversion. Every processor input and outbound action remains standard A2UI. The host copies validated A2UI data through official SDK types and does not invent or rewrite surface IDs, component IDs, data paths, event names, or action context. Hand-written application views continue to use generated catalog builders and typed state bindings.
+This is interface selection, not a protocol conversion. Every processor input and outbound message remains standard A2UI. The host copies validated A2UI data through official SDK types and does not invent or rewrite surface IDs, component IDs, data paths, catalog function names, or arguments. Hand-written application views continue to use generated catalog builders and typed state bindings.
 
-A UI-only revision must preserve the backend contract for every action it exposes: source component ID, event name, context, and bound state paths. Projection does not make an arbitrary compiled view editable. Backends with unstable positional component IDs can use their fallback view, but those unstable components and actions are excluded from interface revisions.
+A UI-only revision must preserve the backend contract for every command it exposes: catalog ID, function name, argument schema, and bound state paths. These contracts do not include a fallback source component ID. Projection does not make arbitrary behavior editable; behavior changes require a backend module revision.
 
-Dynamic list editing requires standard A2UI child templates with stable template component IDs and relative item bindings in the backend fallback view and selected revision. The first Todo fixture revision uses stable non-list controls only; it does not project Todo's positional row components or row actions.
+Dynamic list editing requires standard A2UI child templates with stable template component IDs and correctly scoped relative item bindings in the backend fallback view and selected revision. Todo row commands bind relative `id` and `title` arguments; they never route through positional expanded-row component IDs.
 
-Validation builds a conservative whitelist from current fallback action definitions, fallback component bindings, stable component IDs, current data paths, and an app-supplied schema when available. Relative template bindings are valid only in their declared list-path scope. This permits fallback-defined item bindings when a collection is empty. Unknown action contracts and paths are rejected when neither the fallback interface nor a schema defines them. The current snapshot is not a complete state schema because empty collections and optional fields can be absent; preview success does not prove that an absent path or conditional action is valid.
+Validation uses registered catalog function declarations, revision component bindings, stable template component IDs, current data paths, and an app-supplied authoring schema when available. Relative template bindings are valid only in their declared list-path scope. This permits declared item bindings when a collection is empty. Unknown command contracts and paths are rejected when neither a catalog nor an authoring schema defines them. The current snapshot is not a complete state schema because empty collections and optional fields can be absent; preview success does not prove that an absent path or conditional command is valid.
 
 ## 9. Workspace host reconciliation
 
@@ -404,7 +404,7 @@ apps/
   browser-example/      Existing browser and native integration examples
 ```
 
-The Todo package owns the existing Todo state, actions, views, Basic Catalog generation, and WASM adapter. It has no server or native binaries. The browser example consumes the same Rust application for its existing native and transport demonstrations.
+The Todo package owns the existing Todo state, typed catalog commands, views, Basic Catalog generation, and WASM adapter. It has no server or native binaries. The browser example consumes the same Rust application for its existing native and transport demonstrations.
 
 The workspace builds the Todo package as an independently addressable static backend. It must not import generated build output from another application's directory.
 
@@ -455,9 +455,9 @@ The workspace shell proof is complete when all these scenarios pass from a produ
 
 The target authoring path is complete when these scenarios pass from a production static build:
 
-1. **Fixture revision:** a fixture A2UI revision changes stable non-list Todo layout or labels while its exposed actions, current todos, shared-session data synchronization, close/reopen, and rollback continue to work.
+1. **Fixture revision:** a fixture A2UI revision changes stable Todo layout or labels while its exposed commands, current todos, shared-session data synchronization, close/reopen, and rollback continue to work.
 2. **Runtime preservation:** applying or rolling back a UI-only revision keeps the backend runtime key and worker session. No outbound action is replayed.
-3. **Contained validation:** invalid components, catalogs, surface IDs, state paths, or action contracts do not change the live application.
+3. **Contained validation:** invalid components, catalogs, surface IDs, state paths, or function contracts do not change the live application.
 4. **Persistent library:** an installed application and its selected interface revision survive a browser reload. Uninstall closes its windows and removes its library records.
 5. **Generate application:** an LLM draft creates a JavaScript worker application and initial A2UI interface. Preview does not install it; explicit apply installs it and allows it to open and handle actions.
 6. **Edit interface:** an LLM prompt changes an existing interface through the same fixture-proven projection path. Compatible backend data survives apply and rollback.
@@ -494,8 +494,8 @@ Use local fakes or `LocalStreamTransport` for deterministic host tests. Do not a
 ### Application authoring and providers
 
 - Project a fixture interface over initial snapshots and later data updates without applying backend component updates.
-- Preserve surface IDs, stable action source IDs, event names, context, and runtime keys.
-- Reject invalid interface revisions, unknown contract data, and unstable positional row overrides without changing the selected live revision.
+- Preserve surface IDs, catalog function names, argument schemas, relative binding scopes, and runtime keys without requiring fallback source component IDs.
+- Reject invalid interface revisions, unknown contract data, invalid template scopes, and positional expanded-row command routing without changing the selected live revision.
 - Preview through an ephemeral override and runtime key, clean up preview resources, and roll back without replaying actions.
 - Restore root state through management bootstrap before the first root snapshot and reconciliation; test invalid stored data and uninstall cleanup.
 - Persist and restore application definitions, generated source, and interface revisions.
@@ -577,8 +577,8 @@ Remote backend support remains client-only. It must not introduce a repository-o
 - Standard A2UI is the editable interface source and the LLM's state-to-view mapping format. No second interface-description language is added.
 - The backend definition ID is the stable application identity. Interface revisions and transient module URLs do not change it.
 - Interface revisions belong to backend definitions, not runtime sessions.
-- The host projects a selected revision over backend data and routes unchanged standard actions to the backend.
-- UI-only edits preserve a stable backend action and state contract. Unstable positional component IDs are not editable; dynamic lists require stable A2UI child-template IDs and relative bindings. Behavior changes require an editable backend module revision.
+- The host projects a selected revision over backend data and routes unchanged standard function calls and low-level events to the backend.
+- UI-only edits preserve a stable backend command and state contract independent of fallback source component IDs. Dynamic lists require stable A2UI child-template IDs and relative bindings. Behavior changes require an editable backend module revision.
 - Preview uses an ephemeral mount and runtime key with a draft override; it never changes the live backend's selected revision.
 - Durable workspace state restores through a pre-snapshot management bootstrap, not A2UI action replay.
 - Applying or rolling back an interface may reconnect a window processor, but it does not change the runtime key or intentionally destroy session state.

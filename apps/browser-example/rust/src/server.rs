@@ -133,12 +133,8 @@ async fn handle_socket(
                 let incoming = incoming.map_err(io::Error::other)?;
                 match incoming {
                     Message::Text(text) => {
-                        let action = match serde_json::from_str::<RendererToAgentMessage>(text.as_str()) {
-                            Ok(RendererToAgentMessage::Action(action)) => action,
-                            Ok(_) => {
-                                eprintln!("A2UI WebSocket ignored a non-action renderer message");
-                                continue;
-                            }
+                        let message = match serde_json::from_str::<RendererToAgentMessage>(text.as_str()) {
+                            Ok(message) => message,
                             Err(error) => {
                                 eprintln!("A2UI WebSocket rejected invalid JSON: {error}");
                                 continue;
@@ -146,13 +142,13 @@ async fn handle_socket(
                         };
 
                         let mut session = session.lock().await;
-                        match session.application.handle(action).await {
+                        match session.application.handle_message(message).await {
                             Ok(messages) => {
                                 for message in messages {
                                     let _ = session.updates.send(message);
                                 }
                             }
-                            Err(error) => eprintln!("A2UI WebSocket action failed: {error}"),
+                            Err(error) => eprintln!("A2UI WebSocket message failed: {error}"),
                         }
                         drop(session);
                     }
@@ -210,9 +206,194 @@ fn parse_session_id(uri: &Uri) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use tokio_tungstenite::tungstenite::http::Uri;
+    use super::*;
+    use serde_json::{Value, json};
+    use tokio::time::{Duration, timeout};
 
-    use super::parse_session_id;
+    #[tokio::test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one end-to-end session scenario verifies ordered native wire behavior"
+    )]
+    async fn websocket_sessions_execute_commands_and_preserve_existing_behavior() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test server");
+        let address = listener.local_addr().expect("test server address");
+        let server = tokio::spawn(serve(listener));
+
+        let mut first = connect(address, "native-commands").await;
+        let mut second = connect(address, "native-commands").await;
+        let initial = receive(&mut first).await;
+        assert_eq!(receive(&mut second).await, initial);
+        let add_action = initial["createSurface"]["components"]
+            .as_array()
+            .expect("components")
+            .iter()
+            .find(|component| {
+                component
+                    .pointer("/action/functionCall/@call")
+                    .and_then(Value::as_str)
+                    == Some("addTodo")
+            })
+            .and_then(|component| component.pointer("/action/functionCall"))
+            .expect("fallback addTodo")
+            .clone();
+        assert_eq!(add_action["catalogId"], "todo:commands");
+        assert_eq!(add_action["args"]["title"], json!({"@path": "/draft"}));
+
+        send(
+            &mut first,
+            &json!({
+                "version": "1.0",
+                "callAgentFunction": {
+                    "surfaceId": "main",
+                    "functionCallId": "fallback-add",
+                    "callFunction": {
+                        "@call": "addTodo",
+                        "catalogId": "todo:commands",
+                        "args": {"title": "  Native fallback  "}
+                    }
+                }
+            }),
+        )
+        .await;
+        let fallback = receive_response(&mut first, "fallback-add").await;
+        assert_eq!(
+            receive_response(&mut second, "fallback-add").await,
+            fallback
+        );
+        assert_success(&fallback, "fallback-add");
+
+        send(
+            &mut first,
+            &add_todo("direct-add", "  Native direct  ", "main"),
+        )
+        .await;
+        let direct = receive_response(&mut first, "direct-add").await;
+        assert_eq!(receive_response(&mut second, "direct-add").await, direct);
+        assert_success(&direct, "direct-add");
+
+        for (id, name, args) in [
+            (
+                "rename",
+                "renameTodo",
+                json!({"id": 2, "title": "Native renamed"}),
+            ),
+            ("toggle", "toggleTodo", json!({"id": 1})),
+            (
+                "add-for-delete",
+                "addTodo",
+                json!({"title": "Native delete"}),
+            ),
+            (
+                "filter-completed",
+                "setFilter",
+                json!({"filter": "completed"}),
+            ),
+            ("clear-completed", "clearCompleted", json!({})),
+            ("filter-active", "setFilter", json!({"filter": "active"})),
+            ("delete", "deleteTodo", json!({"id": 3})),
+        ] {
+            send(&mut first, &todo_command(id, name, &args, "main")).await;
+            let messages = receive_response(&mut first, id).await;
+            assert_eq!(receive_response(&mut second, id).await, messages);
+            assert_success(&messages, id);
+        }
+
+        let mut late = connect(address, "native-commands").await;
+        let late_snapshot = receive(&mut late).await;
+        assert_eq!(
+            late_snapshot["createSurface"]["components"],
+            initial["createSurface"]["components"]
+        );
+        assert_eq!(
+            late_snapshot["createSurface"]["dataModel"]["todos"],
+            json!([{"id": 2, "title": "Native renamed", "completed": false}])
+        );
+        assert!(late_snapshot.get("agentFunctionResponse").is_none());
+        let unchanged_model = late_snapshot["createSurface"]["dataModel"].clone();
+
+        for (id, call, code) in [
+            (
+                "missing-title",
+                json!({"@call": "addTodo", "catalogId": "todo:commands", "args": {}}),
+                "INVALID_FUNCTION_CALL",
+            ),
+            (
+                "empty-title",
+                json!({"@call": "addTodo", "catalogId": "todo:commands", "args": {"title": "  "}}),
+                "EXECUTION_ERROR",
+            ),
+            (
+                "unknown-function",
+                json!({"@call": "missing", "catalogId": "todo:commands", "args": {}}),
+                "UNKNOWN_FUNCTION",
+            ),
+        ] {
+            send(
+                &mut first,
+                &json!({
+                    "version": "1.0",
+                    "callAgentFunction": {
+                        "surfaceId": "main",
+                        "functionCallId": id,
+                        "callFunction": call
+                    }
+                }),
+            )
+            .await;
+            let error = receive_response(&mut first, id).await;
+            assert_eq!(receive_response(&mut second, id).await, error);
+            assert_error(&error, id, code);
+        }
+        send(&mut first, &add_todo("wrong-surface", "Other", "other")).await;
+        let error = receive_response(&mut first, "wrong-surface").await;
+        assert_eq!(receive_response(&mut second, "wrong-surface").await, error);
+        assert_error(&error, "wrong-surface", "INVALID_FUNCTION_CALL");
+
+        send(
+            &mut first,
+            &json!({
+                "version": "1.0",
+                "rendererFunctionResponse": {"functionCallId": "stale", "value": null}
+            }),
+        )
+        .await;
+        send(
+            &mut first,
+            &json!({
+                "version": "1.0",
+                "error": {
+                    "code": "EXPRESSION_ERROR",
+                    "message": "stale renderer error",
+                    "functionCallId": "stale"
+                }
+            }),
+        )
+        .await;
+        assert!(
+            timeout(Duration::from_millis(50), first.next())
+                .await
+                .is_err(),
+            "stale responses and errors must not broadcast new messages"
+        );
+
+        let mut final_client = connect(address, "native-commands").await;
+        assert_eq!(
+            receive(&mut final_client).await["createSurface"]["dataModel"],
+            unchanged_model
+        );
+
+        let mut independent = connect(address, "native-independent").await;
+        let independent_snapshot = receive(&mut independent).await;
+        assert_eq!(
+            independent_snapshot["createSurface"]["dataModel"]["todos"],
+            json!([])
+        );
+
+        server.abort();
+    }
 
     #[test]
     fn session_ids_are_required_and_validated() {
@@ -228,5 +409,113 @@ mod tests {
         ] {
             assert_eq!(parse_session_id(&uri.parse::<Uri>().unwrap()), None);
         }
+    }
+
+    type TestSocket = WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>>;
+
+    async fn connect(address: SocketAddr, session: &str) -> TestSocket {
+        let (socket, _) =
+            tokio_tungstenite::connect_async(format!("ws://{address}/ws?session={session}"))
+                .await
+                .expect("connect WebSocket");
+        socket
+    }
+
+    async fn send(socket: &mut TestSocket, message: &Value) {
+        socket
+            .send(Message::Text(
+                serde_json::to_string(message).expect("message JSON").into(),
+            ))
+            .await
+            .expect("send WebSocket message");
+    }
+
+    async fn receive(socket: &mut TestSocket) -> Value {
+        let message = timeout(Duration::from_secs(2), socket.next())
+            .await
+            .expect("receive timed out")
+            .expect("WebSocket closed")
+            .expect("WebSocket error");
+        let Message::Text(text) = message else {
+            panic!("expected a standard A2UI text message");
+        };
+        serde_json::from_str(text.as_str()).expect("standard A2UI JSON")
+    }
+
+    async fn receive_response(socket: &mut TestSocket, id: &str) -> Vec<Value> {
+        receive_until(socket, |message| {
+            message
+                .pointer("/agentFunctionResponse/functionCallId")
+                .and_then(Value::as_str)
+                == Some(id)
+        })
+        .await
+    }
+
+    async fn receive_until(socket: &mut TestSocket, done: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let mut messages = Vec::new();
+        for _ in 0..32 {
+            let message = receive(socket).await;
+            let complete = done(&message);
+            messages.push(message);
+            if complete {
+                return messages;
+            }
+        }
+        panic!("expected response was not received: {messages:?}");
+    }
+
+    fn add_todo(id: &str, title: &str, surface_id: &str) -> Value {
+        todo_command(id, "addTodo", &json!({"title": title}), surface_id)
+    }
+
+    fn todo_command(id: &str, name: &str, args: &Value, surface_id: &str) -> Value {
+        json!({
+            "version": "1.0",
+            "callAgentFunction": {
+                "surfaceId": surface_id,
+                "functionCallId": id,
+                "callFunction": {
+                    "@call": name,
+                    "catalogId": "todo:commands",
+                    "args": args
+                }
+            }
+        })
+    }
+
+    fn assert_success(messages: &[Value], id: &str) {
+        assert!(messages.len() > 1);
+        let (response, updates) = messages.split_last().expect("response is last");
+        assert!(
+            updates
+                .iter()
+                .all(|message| message.get("updateDataModel").is_some())
+        );
+        assert_eq!(
+            response.pointer("/agentFunctionResponse/functionCallId"),
+            Some(&json!(id))
+        );
+        assert_eq!(
+            response.pointer("/agentFunctionResponse/value"),
+            Some(&Value::Null)
+        );
+    }
+
+    fn assert_error(messages: &[Value], id: &str, code: &str) {
+        assert_eq!(messages.len(), 1);
+        assert_eq!(
+            messages[0].pointer("/agentFunctionResponse/functionCallId"),
+            Some(&json!(id))
+        );
+        assert_eq!(
+            messages[0].pointer("/agentFunctionResponse/error/code"),
+            Some(&json!(code))
+        );
+        assert!(
+            messages[0]
+                .pointer("/agentFunctionResponse/value")
+                .is_none()
+        );
     }
 }

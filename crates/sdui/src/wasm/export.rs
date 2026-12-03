@@ -20,10 +20,10 @@ macro_rules! export_application {
         }
 
         #[::wasm_bindgen::prelude::wasm_bindgen]
-        pub async fn handle_action(input: &str) -> Result<String, ::wasm_bindgen::JsValue> {
+        pub async fn handle_message(input: &str) -> Result<String, ::wasm_bindgen::JsValue> {
             APPLICATION
                 .with(|application| application.clone())
-                .handle_action(input)
+                .handle_message(input)
                 .await
         }
     };

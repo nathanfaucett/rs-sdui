@@ -59,9 +59,9 @@ test("worker supplies mount identity before snapshots and serialized actions", a
       calls.push(["snapshot"]);
       return JSON.stringify([surfaceMessage("snapshot")]);
     },
-    async handle_action(input) {
+    async handle_message(input) {
       const action = JSON.parse(input);
-      calls.push(["action", action]);
+      calls.push(["message", action]);
       return JSON.stringify([
         {
           version: "1.0",
@@ -116,5 +116,70 @@ test("worker supplies mount identity before snapshots and serialized actions", a
   };
   assert.deepEqual(first.messages[1], update);
   assert.deepEqual(second.messages[1], update);
-  assert.deepEqual(calls.at(-1), ["action", action]);
+  assert.deepEqual(calls.at(-1), ["message", action]);
+});
+
+test("worker accepts the complete standard renderer message union in order", async (t) => {
+  const previousSelf = globalThis.self;
+  const workerScope = {};
+  globalThis.self = workerScope;
+  t.after(() => {
+    if (previousSelf === undefined) Reflect.deleteProperty(globalThis, "self");
+    else globalThis.self = previousSelf;
+  });
+
+  const received = [];
+  const application = {
+    initial_messages() {
+      return JSON.stringify([surfaceMessage("initial")]);
+    },
+    snapshot_messages() {
+      return JSON.stringify([surfaceMessage("snapshot")]);
+    },
+    async handle_message(input) {
+      received.push(JSON.parse(input));
+      return JSON.stringify([]);
+    },
+  };
+  startApplicationWorker({
+    application,
+    async initialize() {},
+    surfaceId: SURFACE_ID,
+  });
+  const port = new MockPort();
+  workerScope.onconnect({ ports: [port] });
+  await waitFor(() => port.messages.length === 1);
+
+  const messages = [
+    {
+      version: "1.0",
+      callAgentFunction: {
+        surfaceId: SURFACE_ID,
+        functionCallId: "direct-add",
+        callFunction: {
+          "@call": "addTodo",
+          catalogId: CATALOG_ID,
+          args: { title: "Worker task" },
+        },
+      },
+    },
+    {
+      version: "1.0",
+      rendererFunctionResponse: { functionCallId: "stale-response", value: null },
+    },
+    {
+      version: "1.0",
+      error: {
+        code: "EXPRESSION_ERROR",
+        message: "renderer expression failed",
+        functionCallId: "stale-response",
+      },
+    },
+  ];
+  for (const message of messages) port.onmessage({ data: message });
+  await waitFor(() => received.length === messages.length);
+
+  assert.deepEqual(received, messages);
+  assert.equal("sourceComponentId" in received[0].callAgentFunction, false);
+  assert.equal(port.messages.length, 1);
 });

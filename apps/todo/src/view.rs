@@ -1,11 +1,12 @@
-use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicString, Event};
-use sdui::{Element, EventExt, Template};
+use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicString};
+use sdui::{Element, Template};
 use serde_json::json;
 
+use crate::basic::todo;
 use crate::basic::v1::{
     self, Button, ButtonVariant, Card, Column, List, Row, RowAlign, Text, TextField, TextVariant,
 };
-use crate::state::{Filter, TodoApp};
+use crate::state::TodoApp;
 
 impl TodoApp {
     #[must_use]
@@ -42,7 +43,7 @@ fn todo() -> Column {
             Text::new(v1::functions::format_string(
                 "Clear completed (${/summary/completed})",
             )),
-            Event::new("clear_completed").on(|state: &TodoApp, _| state.clear_completed()),
+            todo::functions::clear_completed(),
         )
         .variant(ButtonVariant::Borderless),
     ))
@@ -55,14 +56,9 @@ fn composer() -> Row {
         TextField::new("New task", draft.clone())
             .placeholder("What needs to be done?")
             .checks([non_blank_title_if_present(draft.clone())]),
-        Button::new(
-            Text::new("+"),
-            Event::new("add_todo")
-                .context("title", draft)
-                .on(|state: &TodoApp, action| state.add(&action)),
-        )
-        .variant(ButtonVariant::Primary)
-        .checks([title_rule]),
+        Button::new(Text::new("+"), todo::functions::add_todo(draft))
+            .variant(ButtonVariant::Primary)
+            .checks([title_rule]),
     ))
     .align(RowAlign::Start)
 }
@@ -77,12 +73,15 @@ fn empty_message(message: &'static str, visible: DynamicBoolean) -> Element {
 fn filters() -> Row {
     let filter = TodoApp::paths().filter();
     let buttons = [
-        filter_button(Filter::all(), "All", "show_all", filter.all()),
-        filter_button(Filter::active(), "Active", "show_active", filter.active()),
+        filter_button(todo::functions::SetFilterFilter::All, "All", filter.all()),
         filter_button(
-            Filter::completed(),
+            todo::functions::SetFilterFilter::Active,
+            "Active",
+            filter.active(),
+        ),
+        filter_button(
+            todo::functions::SetFilterFilter::Completed,
             "Completed",
-            "show_completed",
             filter.completed(),
         ),
     ]
@@ -93,21 +92,14 @@ fn filters() -> Row {
 }
 
 fn filter_button(
-    filter: Filter,
+    filter: todo::functions::SetFilterFilter,
     label: &'static str,
-    event: &'static str,
     selected: DataBinding,
 ) -> [Element; 2] {
-    let primary = Button::new(
-        Text::new(label),
-        Event::new(event).on(move |state: &TodoApp, _| state.with_filter(filter)),
-    )
-    .variant(ButtonVariant::Primary);
-    let default = Button::new(
-        Text::new(label),
-        Event::new(event).on(move |state: &TodoApp, _| state.with_filter(filter)),
-    )
-    .variant(ButtonVariant::Default);
+    let primary = Button::new(Text::new(label), todo::functions::set_filter(filter))
+        .variant(ButtonVariant::Primary);
+    let default = Button::new(Text::new(label), todo::functions::set_filter(filter))
+        .variant(ButtonVariant::Default);
     [
         hidden(primary, negate(selected.clone())),
         hidden(default, selected),
@@ -142,10 +134,7 @@ fn todo_card() -> Element {
                 Element::from(
                     Button::new(
                         Text::new("Save"),
-                        Event::new("save")
-                            .context("id", id.clone())
-                            .context("title", title)
-                            .on(|state: &TodoApp, action| state.rename(&action)),
+                        todo::functions::rename_todo(id.clone(), title),
                     )
                     .checks([title_rule]),
                 )
@@ -156,9 +145,7 @@ fn todo_card() -> Element {
                 labeled_hidden(
                     Button::new(
                         Text::new("Complete"),
-                        Event::new("toggle")
-                            .context("id", id.clone())
-                            .on(|state: &TodoApp, action| state.toggle(&action)),
+                        todo::functions::toggle_todo(id.clone()),
                     ),
                     v1::functions::format_string("Complete ${title}"),
                     completed.clone(),
@@ -166,9 +153,7 @@ fn todo_card() -> Element {
                 labeled_hidden(
                     Button::new(
                         Text::new("Reopen"),
-                        Event::new("toggle")
-                            .context("id", id.clone())
-                            .on(|state: &TodoApp, action| state.toggle(&action)),
+                        todo::functions::toggle_todo(id.clone()),
                     ),
                     v1::functions::format_string("Reopen ${title}"),
                     negate(completed),
@@ -176,9 +161,7 @@ fn todo_card() -> Element {
                 Element::from(
                     Button::new(
                         Text::new("Delete"),
-                        Event::new("delete")
-                            .context("id", id)
-                            .on(|state: &TodoApp, action| state.remove(&action)),
+                        todo::functions::delete_todo(id),
                     )
                     .variant(ButtonVariant::Default),
                 )

@@ -106,6 +106,7 @@ test("emits ordered A2UI JSON with references, mixins, definitions, and function
   assert.equal(fn.allowedCallers, "rendererOrAgent");
   assert.equal(fn.requiresUserActivation, true);
   assert.deepEqual(fn.properties["@call"], { const: "formatMetric" });
+  assert.deepEqual(fn.properties.catalogId, { type: "string" });
   assert.deepEqual(fn.properties.args.properties.value, {
     $ref: "common_types.json#/$defs/DynamicNumber",
   });

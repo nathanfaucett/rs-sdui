@@ -2,7 +2,7 @@
 
 mod agent;
 mod catalog;
-mod error;
+pub(crate) mod error;
 mod processor;
 mod renderer;
 

@@ -1,6 +1,4 @@
-use a2ui::ActionEvent;
 use sdui::{ActionResult, BoxError};
-use serde_json::Value;
 
 use crate::state::{Filter, Todo, TodoApp};
 
@@ -10,8 +8,8 @@ impl TodoApp {
     /// # Errors
     ///
     /// Returns an error for an empty title or an exhausted ID space.
-    pub fn add(&self, action: &ActionEvent) -> ActionResult<Self> {
-        let title = action_title(action)?;
+    pub fn add_title(&self, title: &str) -> ActionResult<Self> {
+        let title = non_empty_title(title)?;
         let next_id = self
             .next_id
             .checked_add(1)
@@ -28,14 +26,13 @@ impl TodoApp {
         Ok(next)
     }
 
-    /// Renames the task identified by the action context.
+    /// Renames the task identified by the command arguments.
     ///
     /// # Errors
     ///
-    /// Returns an error for an invalid ID, an empty title, or a missing task.
-    pub fn rename(&self, action: &ActionEvent) -> ActionResult<Self> {
-        let id = action_id(action)?;
-        let title = action_title(action)?;
+    /// Returns an error for an empty title or a missing task.
+    pub fn rename(&self, id: u64, title: &str) -> ActionResult<Self> {
+        let title = non_empty_title(title)?;
         let mut next = self.clone();
         let todo = next
             .todos
@@ -50,9 +47,8 @@ impl TodoApp {
     ///
     /// # Errors
     ///
-    /// Returns an error for an invalid ID or a missing task.
-    pub fn toggle(&self, action: &ActionEvent) -> ActionResult<Self> {
-        let id = action_id(action)?;
+    /// Returns an error for a missing task.
+    pub fn toggle(&self, id: u64) -> ActionResult<Self> {
         let mut next = self.clone();
         let todo = next
             .todos
@@ -68,9 +64,8 @@ impl TodoApp {
     ///
     /// # Errors
     ///
-    /// Returns an error for an invalid ID or a missing task.
-    pub fn remove(&self, action: &ActionEvent) -> ActionResult<Self> {
-        let id = action_id(action)?;
+    /// Returns an error for a missing task.
+    pub fn remove(&self, id: u64) -> ActionResult<Self> {
         if !self.todos.iter().any(|todo| todo.id == id) {
             return Err(format!("todo {id} no longer exists").into());
         }
@@ -97,21 +92,11 @@ impl TodoApp {
     }
 }
 
-fn action_id(action: &ActionEvent) -> Result<u64, BoxError> {
-    action
-        .context
-        .get("id")
-        .and_then(Value::as_u64)
-        .ok_or_else(|| "a todo action needs an unsigned integer context.id".into())
-}
-
-fn action_title(action: &ActionEvent) -> Result<String, BoxError> {
-    action
-        .context
-        .get("title")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|title| !title.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| "a todo needs a non-empty string context.title".into())
+fn non_empty_title(title: &str) -> Result<String, BoxError> {
+    let title = title.trim();
+    if title.is_empty() {
+        Err("a todo needs a non-empty string title".into())
+    } else {
+        Ok(title.to_owned())
+    }
 }

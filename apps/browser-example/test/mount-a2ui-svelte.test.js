@@ -21,7 +21,11 @@ function todoSnapshot(title, surfaceId = "main") {
           component: "Button",
           child: "root_i1_k5_child",
           action: {
-            event: { name: "add_todo", context: { title: { "@path": "/draft" } } },
+            functionCall: {
+              "@call": "addTodo",
+              catalogId: "todo:commands",
+              args: { title: { "@path": "/draft" } },
+            },
           },
         },
         { id: "root_i1_k5_child", component: "Text", text: "Add task" },
@@ -68,10 +72,46 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
   await settle();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].version, "1.0");
-  assert.equal(sent[0].action.name, "add_todo");
-  assert.equal(sent[0].action.surfaceId, "mount.selected");
-  assert.equal(sent[0].action.sourceComponentId, "root_i1");
-  assert.deepEqual(sent[0].action.context, { title: "Learn A2UI" });
+  assert.equal(sent[0].callAgentFunction.surfaceId, "mount.selected");
+  assert.equal(sent[0].callAgentFunction.functionCallId.length > 0, true);
+  assert.equal("sourceComponentId" in sent[0].callAgentFunction, false);
+  assert.deepEqual(sent[0].callAgentFunction.callFunction, {
+    "@call": "addTodo",
+    catalogId: "todo:commands",
+    args: { title: "Learn A2UI" },
+  });
+  stream.publish({
+    version: "1.0",
+    agentFunctionResponse: {
+      functionCallId: sent[0].callAgentFunction.functionCallId,
+      value: null,
+    },
+  });
+  await settle();
+
+  const direct = mounted.processor.callAgentFunction(
+    "mount.selected",
+    { "@call": "addTodo", catalogId: "todo:commands", args: { title: "Ship A2UI" } },
+    { functionCallId: "direct-add" }
+  );
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1], {
+    version: "1.0",
+    callAgentFunction: {
+      surfaceId: "mount.selected",
+      functionCallId: "direct-add",
+      callFunction: {
+        "@call": "addTodo",
+        catalogId: "todo:commands",
+        args: { title: "Ship A2UI" },
+      },
+    },
+  });
+  stream.publish({
+    version: "1.0",
+    agentFunctionResponse: { functionCallId: "direct-add", value: null },
+  });
+  assert.equal(await direct, null);
 
   stream.publish({
     version: "1.0",
@@ -79,6 +119,24 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
   });
   await settle();
   assert.match(document.body.textContent, /Ship A2UI/);
+
+  const invalid = mounted.processor.callAgentFunction(
+    "mount.selected",
+    { "@call": "addTodo", catalogId: "todo:commands", args: { title: " " } },
+    { functionCallId: "invalid-add" }
+  );
+  stream.publish({
+    version: "1.0",
+    agentFunctionResponse: {
+      functionCallId: "invalid-add",
+      error: { code: "EXECUTION_ERROR", message: "Enter a non-whitespace title" },
+    },
+  });
+  await assert.rejects(invalid, (error) => {
+    assert.equal(error.code, "EXECUTION_ERROR");
+    assert.equal(error.functionCallId, "invalid-add");
+    return true;
+  });
 
   stream.publish({ version: "1.0", deleteSurface: { surfaceId: "mount.selected" } });
   await settle();

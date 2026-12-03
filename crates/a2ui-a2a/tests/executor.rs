@@ -12,22 +12,16 @@ use std::{
 use a2a::{Message, Part, Role, StreamResponse, Task, TaskState, TaskStatus};
 use a2a_server::{AgentExecutor, ExecutorContext, User};
 use a2ui::{
-    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction, Event, FunctionCall,
-    ProtocolVersion, RendererCapabilities, RendererCapability, RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, Component, FunctionCall, ProtocolVersion,
+    RendererCapabilities, RendererCapability, RendererToAgentMessage,
 };
 use a2ui_a2a::{
     InMemorySessionStore, SduiExecutor, SessionFactory, SessionHandle, SessionKey, SessionStore,
     decode_task, renderer_data_part, renderer_metadata,
 };
 use futures::StreamExt;
-use sdui::{
-    EventExt,
-    function::{Catalog, CatalogSet, RendererMessageProcessor},
-};
-use sdui_todo::{
-    TodoApp, application,
-    basic::v1::{Button, Text},
-};
+use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
+use sdui_todo::{TodoApp, application, basic::todo};
 use tokio::{
     spawn,
     sync::{Mutex, Notify},
@@ -57,10 +51,15 @@ fn counted_application(
     state: TodoApp,
     evaluations: Arc<AtomicUsize>,
 ) -> sdui::Application<TodoApp> {
-    sdui::Application::new(BASIC_CATALOG_ID, state, move || {
+    let catalogs = CatalogSet::from_json(include_str!("../../../apps/todo/catalog.json"))
+        .expect("Todo command catalog");
+    let mut application = sdui::Application::new(BASIC_CATALOG_ID, state, move || {
         evaluations.fetch_add(1, Ordering::SeqCst);
         TodoApp::view()
     })
+    .with_catalogs(catalogs);
+    sdui_todo::register_commands(&mut application);
+    application
 }
 
 fn counted_factory(
@@ -76,10 +75,7 @@ fn counted_factory(
 
 fn invalid_application() -> sdui::Application<TodoApp> {
     sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), || {
-        Button::new(
-            Text::new("Invalid"),
-            Event::new("invalid").on(|state: &String, _| state.clone()),
-        )
+        sdui::Element::new(Component::new("", "Not a component"))
     })
 }
 
@@ -111,28 +107,18 @@ fn processor() -> RendererMessageProcessor {
     processor
 }
 
-fn add_component_id(messages: &[AgentToRendererMessage]) -> String {
-    let AgentToRendererMessage::CreateSurface(surface) = &messages[0] else {
-        panic!("expected createSurface")
-    };
-    surface
-        .create_surface
-        .components
-        .as_ref()
-        .unwrap()
-        .iter()
-        .find(|component| {
-            component.0.get("action").is_some_and(|action| {
-                action
-                    .pointer("/event/name")
-                    .and_then(serde_json::Value::as_str)
-                    == Some("add_todo")
-            })
-        })
-        .unwrap()
-        .id()
-        .unwrap()
-        .into()
+fn add_todo_message(surface_id: &str) -> RendererToAgentMessage {
+    RendererToAgentMessage::CallAgentFunction(a2ui::CallAgentFunctionMessage {
+        version: ProtocolVersion::V1_0,
+        call_agent_function: CallAgentFunction::new(
+            surface_id,
+            "add-a2a-task",
+            FunctionCall::new("addTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("title", "A2A task"),
+        )
+        .unwrap(),
+    })
 }
 
 fn text_message() -> Message {
@@ -150,21 +136,6 @@ fn renderer_message(message: RendererToAgentMessage) -> Message {
     message.context_id = Some(CONTEXT_ID.into());
     message.metadata = Some(metadata());
     message
-}
-
-fn action_message(source_component_id: String) -> RendererToAgentMessage {
-    RendererToAgentMessage::Action(ActionMessage {
-        version: ProtocolVersion::V1_0,
-        action: ActionEvent {
-            name: "add_todo".into(),
-            user_message: None,
-            surface_id: SURFACE_ID.into(),
-            source_component_id,
-            timestamp: "2026-01-01T00:00:00Z".into(),
-            context: serde_json::Map::from_iter([("title".into(), "A2A task".into())]),
-            metadata: None,
-        },
-    })
 }
 
 fn assert_next_id(task: &Task, expected: u64) {
@@ -312,20 +283,24 @@ async fn executor_supports_start_action_and_agent_function() {
         panic!("expected initial createSurface")
     };
     assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
-    let add_component_id = add_component_id(&initial_messages);
-
-    let mut wrong_surface = action_message(add_component_id.clone());
-    let RendererToAgentMessage::Action(action) = &mut wrong_surface else {
-        unreachable!()
-    };
-    action.action.surface_id = "other.surface".into();
+    let wrong_surface = add_todo_message("other.surface");
     let rejected = execute(&executor, "task-2", renderer_message(wrong_surface)).await;
-    assert_eq!(decode_task(&rejected).messages, Vec::new());
+    let messages = decode_task(&rejected).messages;
+    assert_eq!(messages.len(), 1);
+    assert!(matches!(
+        &messages[0],
+        AgentToRendererMessage::AgentFunctionResponse(response)
+            if response.agent_function_response.function_call_id() == "add-a2a-task"
+                && matches!(
+                    response.agent_function_response.result(),
+                    a2ui::FunctionResult::Error(error) if error.code == "INVALID_FUNCTION_CALL"
+                )
+    ));
 
     let after_action = execute(
         &executor,
         "task-3",
-        renderer_message(action_message(add_component_id)),
+        renderer_message(add_todo_message(SURFACE_ID)),
     )
     .await;
     assert_next_id(&after_action, 2);
@@ -453,9 +428,7 @@ async fn sessions_are_independent_by_context_and_principal() {
     let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
         (application(), processor())
     });
-    let initial = execute(&executor, "task-1", text_message()).await;
-    let add_component_id = add_component_id(&decode_task(&initial).messages);
-    let add_component_id = add_component_id.as_str();
+    execute(&executor, "task-1", text_message()).await;
 
     let other_initial = execute_identity(
         &executor,
@@ -485,7 +458,7 @@ async fn sessions_are_independent_by_context_and_principal() {
     let first_add = execute(
         &executor,
         "task-3",
-        renderer_message(action_message(add_component_id.to_owned())),
+        renderer_message(add_todo_message(SURFACE_ID)),
     )
     .await;
     assert_next_id(&first_add, 2);
@@ -493,7 +466,7 @@ async fn sessions_are_independent_by_context_and_principal() {
     let other_add = execute_identity(
         &executor,
         "task-4",
-        renderer_message(action_message(add_component_id.to_owned())),
+        renderer_message(add_todo_message(SURFACE_ID)),
         "other-context",
         Some(User::authenticated("test")),
         None,
@@ -531,7 +504,7 @@ async fn sessions_are_independent_by_context_and_principal() {
     let alice_add = execute_identity(
         &executor,
         "task-7",
-        renderer_message(action_message(add_component_id.to_owned())),
+        renderer_message(add_todo_message(SURFACE_ID)),
         CONTEXT_ID,
         Some(User::authenticated("alice")),
         None,
@@ -540,7 +513,7 @@ async fn sessions_are_independent_by_context_and_principal() {
     let bob_add = execute_identity(
         &executor,
         "task-8",
-        renderer_message(action_message(add_component_id.to_owned())),
+        renderer_message(add_todo_message(SURFACE_ID)),
         CONTEXT_ID,
         Some(User::authenticated("bob")),
         None,
@@ -607,7 +580,6 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
         panic!("expected one authoritative restored surface")
     };
     assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
-    let source_component_id = add_component_id(&messages);
     assert_eq!(
         surface
             .create_surface
@@ -624,7 +596,7 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
     let after_action = execute(
         &executor,
         "task-restored-action",
-        renderer_message(action_message(source_component_id.clone())),
+        renderer_message(add_todo_message(SURFACE_ID)),
     )
     .await;
     let action_messages = decode_task(&after_action).messages;
@@ -635,7 +607,13 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
             .count(),
         1
     );
-    assert_eq!(add_component_id(&action_messages), source_component_id);
+    let AgentToRendererMessage::CreateSurface(after_surface) = &action_messages[0] else {
+        panic!("expected the restored surface after the command")
+    };
+    assert_eq!(
+        after_surface.create_surface.components,
+        surface.create_surface.components
+    );
     assert_next_id(&after_action, 8);
     assert_eq!(evaluations.load(Ordering::SeqCst), 2);
 }
@@ -739,8 +717,6 @@ async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
             .count(),
         1
     );
-    let add_component_id = add_component_id(&initial_messages);
-
     execute(
         &executor,
         "task-3",
@@ -750,7 +726,7 @@ async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
     )
     .await;
     assert_eq!(pending.await.unwrap(), serde_json::json!("saved"));
-    let action = action_message(add_component_id);
+    let action = add_todo_message(SURFACE_ID);
     fail_next.store(true, Ordering::SeqCst);
     let failed = try_execute_identity(
         &executor,
@@ -862,11 +838,10 @@ async fn dropping_events_retains_output_for_cancellation() {
     let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
         (application(), processor())
     });
-    let initial = execute(&executor, "task-1", text_message()).await;
-    let add_component_id = add_component_id(&decode_task(&initial).messages);
+    execute(&executor, "task-1", text_message()).await;
     let (context, task) = execution_context(
         "task-drop-events",
-        renderer_message(action_message(add_component_id)),
+        renderer_message(add_todo_message(SURFACE_ID)),
         CONTEXT_ID,
         Some(User::authenticated("test")),
         None,

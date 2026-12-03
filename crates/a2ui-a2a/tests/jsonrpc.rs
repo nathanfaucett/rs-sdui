@@ -17,9 +17,8 @@ use a2a_server::{
     ServiceParams, StaticAgentCard, agent_card::agent_card_router, jsonrpc::jsonrpc_router,
 };
 use a2ui::{
-    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction, FunctionCall,
-    FunctionResponse, ProtocolVersion, RendererCapabilities, RendererCapability,
-    RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, FunctionCall, FunctionResponse, ProtocolVersion,
+    RendererCapabilities, RendererCapability, RendererToAgentMessage,
 };
 use a2ui_a2a::{
     A2uiClient, SduiExecutor, SduiRequestHandler, SessionIdentity, SessionKey,
@@ -27,7 +26,7 @@ use a2ui_a2a::{
 };
 use futures::{StreamExt, future::join_all};
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_todo::{TodoApp, application};
+use sdui_todo::{TodoApp, application, basic::todo};
 use tokio::{join, net::TcpListener, sync::Notify, task::JoinHandle, time::timeout};
 
 const CONTEXT_ID: &str = "jsonrpc-context";
@@ -56,10 +55,15 @@ fn catalogs() -> CatalogSet {
 }
 
 fn counted_application(evaluations: Arc<AtomicUsize>) -> sdui::Application<TodoApp> {
-    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move || {
+    let catalogs = CatalogSet::from_json(include_str!("../../../apps/todo/catalog.json"))
+        .expect("Todo command catalog");
+    let mut application = sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move || {
         evaluations.fetch_add(1, Ordering::SeqCst);
         TodoApp::view()
     })
+    .with_catalogs(catalogs);
+    sdui_todo::register_commands(&mut application);
+    application
 }
 
 fn processor() -> RendererMessageProcessor {
@@ -104,49 +108,22 @@ fn gated_processor(started: Arc<Notify>, gate: Arc<Notify>) -> RendererMessagePr
     processor
 }
 
-fn add_component_id(messages: &[AgentToRendererMessage]) -> String {
-    let AgentToRendererMessage::CreateSurface(surface) = &messages[0] else {
-        panic!("expected createSurface")
-    };
-    surface
-        .create_surface
-        .components
-        .as_ref()
-        .unwrap()
-        .iter()
-        .find(|component| {
-            component.0.get("action").is_some_and(|action| {
-                action
-                    .pointer("/event/name")
-                    .and_then(serde_json::Value::as_str)
-                    == Some("add_todo")
-            })
-        })
-        .unwrap()
-        .id()
-        .unwrap()
-        .into()
+fn add_todo_message() -> RendererToAgentMessage {
+    add_todo_message_titled("JSON-RPC task")
 }
 
-fn action_message(source_component_id: String) -> RendererToAgentMessage {
-    action_message_titled(source_component_id, "JSON-RPC task")
-}
-
-fn action_message_titled(
-    source_component_id: String,
-    title: impl Into<String>,
-) -> RendererToAgentMessage {
-    RendererToAgentMessage::Action(ActionMessage {
+fn add_todo_message_titled(title: impl Into<String>) -> RendererToAgentMessage {
+    let title = title.into();
+    RendererToAgentMessage::CallAgentFunction(a2ui::CallAgentFunctionMessage {
         version: ProtocolVersion::V1_0,
-        action: ActionEvent {
-            name: "add_todo".into(),
-            user_message: None,
-            surface_id: SURFACE_ID.into(),
-            source_component_id,
-            timestamp: "2026-01-01T00:00:00Z".into(),
-            context: serde_json::Map::from_iter([("title".into(), title.into().into())]),
-            metadata: None,
-        },
+        call_agent_function: CallAgentFunction::new(
+            SURFACE_ID,
+            format!("add-{title}"),
+            FunctionCall::new("addTodo")
+                .catalog_id(todo::CATALOG_ID)
+                .arg("title", title),
+        )
+        .unwrap(),
     })
 }
 
@@ -293,9 +270,10 @@ async fn jsonrpc_streaming_supports_start_action_and_agent_function() {
 
     let initial_events = collect_events(client.start_stream(CONTEXT_ID).await.unwrap()).await;
     let initial_messages = event_messages(&initial_events);
-    let AgentToRendererMessage::CreateSurface(surface) = &initial_messages[0] else {
-        panic!("expected initial createSurface")
-    };
+    assert!(matches!(
+        initial_messages[0],
+        AgentToRendererMessage::CreateSurface(_)
+    ));
     assert!(initial_events.iter().any(|event| {
         matches!(
             event,
@@ -303,29 +281,9 @@ async fn jsonrpc_streaming_supports_start_action_and_agent_function() {
                 if update.status.state == TaskState::Completed
         )
     }));
-    let add_component = surface
-        .create_surface
-        .components
-        .as_ref()
-        .unwrap()
-        .iter()
-        .find(|component| {
-            component.0.get("action").is_some_and(|action| {
-                action
-                    .pointer("/event/name")
-                    .and_then(serde_json::Value::as_str)
-                    == Some("add_todo")
-            })
-        })
-        .unwrap();
-
     let action_events = collect_events(
         client
-            .send_stream(
-                CONTEXT_ID,
-                &[action_message(add_component.id().unwrap().into())],
-                None,
-            )
+            .send_stream(CONTEXT_ID, &[add_todo_message()], None)
             .await
             .unwrap(),
     )
@@ -422,8 +380,7 @@ async fn jsonrpc_cancel_stops_blocked_work_and_notifies_subscribers() {
     })
     .await;
     let client = Arc::new(client(endpoint));
-    let initial = client.start(CONTEXT_ID).await.unwrap();
-    let add_component_id = add_component_id(&decode_task(&initial).messages);
+    client.start(CONTEXT_ID).await.unwrap();
     let pending = executor
         .queue_renderer_function(
             &SessionKey::new(Some("alice"), None, CONTEXT_ID),
@@ -437,11 +394,7 @@ async fn jsonrpc_cancel_stops_blocked_work_and_notifies_subscribers() {
         .unwrap();
 
     let stream = client
-        .send_stream(
-            CONTEXT_ID,
-            &[action_message(add_component_id), function_message()],
-            None,
-        )
+        .send_stream(CONTEXT_ID, &[add_todo_message(), function_message()], None)
         .await
         .unwrap();
     started.notified().await;
@@ -525,22 +478,16 @@ async fn jsonrpc_recovery_paginates_in_commit_order() {
     })
     .await;
     let client = Arc::new(client(endpoint));
-    let initial = client.start(CONTEXT_ID).await.unwrap();
-    let initial_messages = decode_task(&initial).messages;
-    let add_component_id = add_component_id(&initial_messages);
+    client.start(CONTEXT_ID).await.unwrap();
 
     let mut turns = Vec::new();
     for index in 0..101 {
         let client = Arc::clone(&client);
-        let add_component_id = add_component_id.clone();
         turns.push(async move {
             client
                 .send(
                     CONTEXT_ID,
-                    &[action_message_titled(
-                        add_component_id,
-                        format!("task-{index}"),
-                    )],
+                    &[add_todo_message_titled(format!("task-{index}"))],
                     None,
                 )
                 .await
@@ -731,28 +678,8 @@ async fn jsonrpc_application_round_trip_and_recovery() {
     };
     assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
     let initial_components = surface.create_surface.components.clone();
-    let add_component = surface
-        .create_surface
-        .components
-        .as_ref()
-        .unwrap()
-        .iter()
-        .find(|component| {
-            component.0.get("action").is_some_and(|action| {
-                action
-                    .pointer("/event/name")
-                    .and_then(serde_json::Value::as_str)
-                    == Some("add_todo")
-            })
-        })
-        .unwrap();
-
     let after_action = client
-        .send(
-            CONTEXT_ID,
-            &[action_message(add_component.id().unwrap().into())],
-            None,
-        )
+        .send(CONTEXT_ID, &[add_todo_message()], None)
         .await
         .unwrap();
     let action_messages = decode_task(&after_action).messages;

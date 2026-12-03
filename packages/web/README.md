@@ -57,7 +57,7 @@ const connection = transport.connect();
 
 Outbound POSTs wait for the SSE connection to open and execute in send order. An SSE or POST failure closes the connection and rejects its message stream. Create a fresh connection and renderer before reconnecting; do not let an automatic SSE reconnect send a snapshot to an old renderer. Outbound messages are not retried because their effects may already have run.
 
-`LocalStreamTransport` provides the contract for deterministic local streams. Add adapters for HTTP or another application-owned transport without changing message shapes.
+`LocalStreamTransport` provides the contract for deterministic local streams. Its `LocalStreamOptions.handleMessage` callback accepts the complete standard renderer-to-agent union and returns ordered agent messages. Add adapters for HTTP or another application-owned transport without changing message shapes.
 
 ### Errors
 
@@ -121,9 +121,9 @@ The `sdui` Rust crate owns the `wasm_bindgen` lifecycle glue on WASM targets. De
 sdui::export_application!(crate::application, crate::TodoApp);
 ```
 
-The invoking Rust crate must depend directly on `wasm-bindgen`. The macro exports `initial_messages(surface_id)`, `snapshot_messages()`, and async `handle_action(input)`. The worker passes its configured `surfaceId` to the one-shot Rust mount before any initial messages or snapshots are generated. The unmounted application contains no surface ID or component IDs. These functions exchange JSON strings containing only standard A2UI messages. TypeScript owns worker synchronization; Rust owns application execution and FFI. Neither layer rewrites surface identity in renderer or transport adapters.
+The invoking Rust crate must depend directly on `wasm-bindgen`. The macro exports `initial_messages(surface_id)`, `snapshot_messages()`, and async `handle_message(input)`. The worker passes its configured `surfaceId` to the one-shot Rust mount before any initial messages or snapshots are generated. The unmounted application contains no surface ID or component IDs. These functions exchange JSON strings containing only standard A2UI messages, including actions, agent-function calls, renderer-function responses, and renderer errors. TypeScript owns worker synchronization; Rust owns application execution and FFI. Neither layer rewrites surface identity in renderer or transport adapters.
 
-The mounted application has fixed generated components and callbacks. Actions emit only `updateDataModel`, while snapshots reuse those components with current data. Standard `updateComponents` messages still pass through transports and processors for low-level A2UI protocol producers; high-level static applications do not emit them.
+The mounted application has fixed generated components and independently registered catalog commands. Commands emit only `updateDataModel` and a correlated `agentFunctionResponse` after those updates, while snapshots reuse those components with current data and do not replay calls. Standard events and stale renderer responses have no high-level state effect. Standard `Event` and `updateComponents` messages still pass through transports and processors for low-level A2UI protocol producers; high-level static applications do not emit component updates or source-keyed Rust event transitions.
 
 ## Reconnection
 

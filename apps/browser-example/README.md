@@ -13,14 +13,14 @@ The reusable Todo application with configurable Rust application instances and t
 
 ## Ownership
 
-| Owner                | Responsibility                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------- |
+| Owner                | Responsibility                                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
 | `TodoApp`            | Todo state, typed catalog commands, a state-independent template, and standard function-call actions |
-| Mount callers        | Explicit `main` surface identity for each native or WASM application mount            |
-| `@sdui/web`          | Processor connection, outbound validation, transports, and worker synchronization     |
-| Browser example      | Renderer mounting, disposal, session controls, and recovery                           |
-| Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities |
-| Application          | Message processors, catalog registration, transport selection, and persistence        |
+| Mount callers        | Explicit `main` surface identity for each native or WASM application mount                           |
+| `@sdui/web`          | Processor connection, outbound validation, transports, and worker synchronization                    |
+| Browser example      | Renderer mounting, disposal, session controls, and recovery                                          |
+| Svelte Basic package | Basic views, executable official functions, generated catalog, and compiled utilities                |
+| Application          | Message processors, catalog registration, transport selection, and persistence                       |
 
 The application definition contains no surface ID or component IDs. `src/application-worker.ts` supplies `surfaceId: "main"` to the WASM worker mount, and `rust/src/server.rs` supplies `"main"` to each native session mount. These mount callers are the only application surface-identity owners. Mount generates stable component IDs; command registration is independent of those IDs. The Svelte adapter consumes the processor-created `surface.id`; renderer and transport adapters never rewrite, namespace, or independently generate application surface identity.
 
@@ -52,7 +52,7 @@ Server sessions remain in memory until the server stops. SharedWorker state last
 
 ## Todo behavior
 
-The static todo template implements add, edit, complete/reopen, delete, filter, and clear completed through `addTodo`, `renameTodo`, `toggleTodo`, `deleteTodo`, `setFilter`, and `clearCompleted` in the application-owned `todo:commands` catalog. Generated argument types and typed registration come from the same strict schemas. A direct component-free call and each fallback control execute the same transition; row calls use standard relative item bindings rather than expanded component IDs. Success emits data updates before the correlated empty `agentFunctionResponse`; failure emits only a correlated error and preserves state. The initial `createSurface` contains the complete Todo tree, generated component IDs, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control visibility, and standard bindings and functions update values, validation, formatting, and list membership without changing component definitions. No command emits application-driven `updateComponents`. Reconnect snapshots reuse byte-equivalent component definitions with current data and never replay calls.
+The static todo template implements add, edit, complete/reopen, delete, filter, and clear completed through `addTodo`, `renameTodo`, `toggleTodo`, `deleteTodo`, `setFilter`, and `clearCompleted` in the application-owned `todo:commands` catalog. Rust argument definitions and view-owned handlers drive the same strict schemas and runtime registration. A direct component-free call and each fallback control execute the same transition; row calls use standard relative item bindings rather than expanded component IDs. Success emits data updates before the correlated empty `agentFunctionResponse`; failure emits only a correlated error and preserves state. The initial `createSurface` contains the complete Todo tree, generated component IDs, the Todo list template, all conditional labels, and all empty states. Data-bound `@accessibility.hidden` expressions control visibility, and standard bindings and functions update values, validation, formatting, and list membership without changing component definitions. No command emits application-driven `updateComponents`. Reconnect snapshots reuse byte-equivalent component definitions with current data and never replay calls.
 
 Empty draft and edit TextFields stay neutral; standard logical and `regex("\\S", path)` checks show errors for whitespace-only input. Add and Save buttons keep strict non-empty checks. Rust validates and trims every submitted title.
 
@@ -84,7 +84,7 @@ pnpm --filter @sdui/a2ui-svelte-basic run check:catalog
 pnpm --filter @sdui/todo run check:catalog
 ```
 
-`../todo/build.rs` resolves that checked-in Basic file and the generated `../todo/catalog.json` from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. `../todo/catalog.ts` authors the application-owned commands, and `pnpm --filter @sdui/todo run check:catalog` checks deterministic regeneration. `src/todo-catalog.ts` loads the same document with the official `Catalog.fromJson()` so the browser processor validates and routes every Todo command. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
+`../todo/build.rs` resolves only the checked-in Basic file from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. Rust definitions in `../todo/src/view.rs` own the application commands, and `pnpm --filter @sdui/todo run check:catalog` checks deterministic Rust regeneration of `../todo/catalog.json`. `src/todo-catalog.ts` loads the same document with the official `Catalog.fromJson()` so the browser processor validates and routes every Todo command. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
 
 Application-owned catalogs use `@sdui/a2ui-svelte/authoring` in Node-only generation code, `@sdui/a2ui-svelte/catalog-json` to emit JSON, and `@sdui/a2ui-svelte/runtime-catalog` to attach views and functions at runtime. Keep authoring definitions out of browser entry points. See `packages/a2ui-svelte/README.md` for the complete custom-catalog and reconnect examples.
 

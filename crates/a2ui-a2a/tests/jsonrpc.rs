@@ -26,7 +26,7 @@ use a2ui_a2a::{
 };
 use futures::{StreamExt, future::join_all};
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_todo::{TodoApp, application, basic::todo};
+use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application};
 use tokio::{join, net::TcpListener, sync::Notify, task::JoinHandle, time::timeout};
 
 const CONTEXT_ID: &str = "jsonrpc-context";
@@ -55,15 +55,10 @@ fn catalogs() -> CatalogSet {
 }
 
 fn counted_application(evaluations: Arc<AtomicUsize>) -> sdui::Application<TodoApp> {
-    let catalogs = CatalogSet::from_json(include_str!("../../../apps/todo/catalog.json"))
-        .expect("Todo command catalog");
-    let mut application = sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move || {
+    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move || {
         evaluations.fetch_add(1, Ordering::SeqCst);
         TodoApp::view()
     })
-    .with_catalogs(catalogs);
-    sdui_todo::register_commands(&mut application);
-    application
 }
 
 fn processor() -> RendererMessageProcessor {
@@ -120,7 +115,7 @@ fn add_todo_message_titled(title: impl Into<String>) -> RendererToAgentMessage {
             SURFACE_ID,
             format!("add-{title}"),
             FunctionCall::new("addTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("title", title),
         )
         .unwrap(),

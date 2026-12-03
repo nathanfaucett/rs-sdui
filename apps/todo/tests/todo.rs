@@ -8,11 +8,7 @@ use a2ui::{
     FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui::function::CatalogSet;
-use sdui_todo::{
-    Filter, TodoApp, application,
-    basic::{todo, v1},
-};
+use sdui_todo::{COMMAND_CATALOG_ID, Filter, TodoApp, application, basic::v1};
 use serde_json::{Value, json};
 
 const TEST_SURFACE_ID: &str = "todo.test";
@@ -121,14 +117,10 @@ fn empty_titles_roll_back_the_transition() {
 fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let template_evaluations = Arc::clone(&evaluations);
-    let catalogs =
-        CatalogSet::from_json(include_str!("../catalog.json")).expect("Todo command catalog");
-    let mut application = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move || {
+    let application = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move || {
         template_evaluations.fetch_add(1, Ordering::SeqCst);
         TodoApp::view()
-    })
-    .with_catalogs(catalogs);
-    sdui_todo::register_commands(&mut application);
+    });
     let (mut app, _) = application.mount(TEST_SURFACE_ID).unwrap();
 
     dispatch_add(&mut app, "Static template");
@@ -228,7 +220,7 @@ fn add_call(title: &str) -> RendererToAgentMessage {
             TEST_SURFACE_ID,
             "test-add",
             FunctionCall::new("addTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("title", title),
         )
         .expect("addTodo call"),
@@ -251,7 +243,7 @@ fn dispatch_error(app: &mut sdui::MountedApplication<TodoApp>, name: &str, args:
 }
 
 fn command_message(id: &str, name: &str, args: Value) -> RendererToAgentMessage {
-    let mut call = FunctionCall::new(name).catalog_id(todo::CATALOG_ID);
+    let mut call = FunctionCall::new(name).catalog_id(COMMAND_CATALOG_ID);
     let Value::Object(args) = args else {
         panic!("command arguments must be an object");
     };

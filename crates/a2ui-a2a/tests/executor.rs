@@ -21,7 +21,7 @@ use a2ui_a2a::{
 };
 use futures::StreamExt;
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_todo::{TodoApp, application, basic::todo};
+use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application};
 use tokio::{
     spawn,
     sync::{Mutex, Notify},
@@ -51,15 +51,10 @@ fn counted_application(
     state: TodoApp,
     evaluations: Arc<AtomicUsize>,
 ) -> sdui::Application<TodoApp> {
-    let catalogs = CatalogSet::from_json(include_str!("../../../apps/todo/catalog.json"))
-        .expect("Todo command catalog");
-    let mut application = sdui::Application::new(BASIC_CATALOG_ID, state, move || {
+    sdui::Application::new(BASIC_CATALOG_ID, state, move || {
         evaluations.fetch_add(1, Ordering::SeqCst);
         TodoApp::view()
     })
-    .with_catalogs(catalogs);
-    sdui_todo::register_commands(&mut application);
-    application
 }
 
 fn counted_factory(
@@ -114,7 +109,7 @@ fn add_todo_message(surface_id: &str) -> RendererToAgentMessage {
             surface_id,
             "add-a2a-task",
             FunctionCall::new("addTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("title", "A2A task"),
         )
         .unwrap(),
@@ -359,7 +354,7 @@ async fn registered_function_error_does_not_fall_back_to_an_application_command(
             let mut processor = RendererMessageProcessor::new(catalogs);
             processor
                 .agent_functions_mut()
-                .register(todo::CATALOG_ID, "addTodo", {
+                .register(COMMAND_CATALOG_ID, "addTodo", {
                     let handler_calls = Arc::clone(&handler_calls);
                     move |_args: serde_json::Value, _context| {
                         handler_calls.fetch_add(1, Ordering::SeqCst);

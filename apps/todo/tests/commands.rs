@@ -3,7 +3,8 @@ use a2ui::{
     FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui_todo::{TodoApp, application, basic::todo};
+use sdui::function::CatalogSet;
+use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application};
 use serde_json::{Value, json};
 
 const SURFACE_ID: &str = "todo.commands";
@@ -15,7 +16,7 @@ fn direct_and_fallback_add_todo_calls_share_one_command_contract() {
         app.handle_message(call(
             "direct-add",
             FunctionCall::new("addTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("title", "  Direct task  "),
         )),
     )
@@ -46,10 +47,11 @@ fn direct_and_fallback_add_todo_calls_share_one_command_contract() {
         .clone();
     assert_eq!(
         fallback_action,
-        serde_json::to_value(FunctionCall::from(todo::functions::add_todo(
-            TodoApp::paths().draft(),
-        )))
-        .expect("generated addTodo view call")
+        json!({
+            "@call": "addTodo",
+            "catalogId": COMMAND_CATALOG_ID,
+            "args": {"title": {"@path": "/draft"}}
+        })
     );
     let mut resolved_action = fallback_action;
     resolved_action["args"]["title"] = json!("  Fallback task  ");
@@ -70,7 +72,7 @@ fn rename_todo_uses_standard_arguments_and_relative_fallback_bindings() {
         app.handle_message(call(
             "add-for-rename",
             FunctionCall::new("addTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("title", "Original"),
         )),
     )
@@ -80,7 +82,7 @@ fn rename_todo_uses_standard_arguments_and_relative_fallback_bindings() {
     let before = snapshot(&app);
     let expected_fallback = json!({
         "@call": "renameTodo",
-        "catalogId": todo::CATALOG_ID,
+        "catalogId": COMMAND_CATALOG_ID,
         "args": {"id": {"@path": "id"}, "title": {"@path": "title"}}
     });
     assert!(
@@ -95,7 +97,7 @@ fn rename_todo_uses_standard_arguments_and_relative_fallback_bindings() {
         app.handle_message(call(
             "rename",
             FunctionCall::new("renameTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("id", 1)
                 .arg("title", "  Renamed task  "),
         )),
@@ -109,7 +111,7 @@ fn rename_todo_uses_standard_arguments_and_relative_fallback_bindings() {
         app.handle_message(call(
             "stale-rename",
             FunctionCall::new("renameTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("id", 99)
                 .arg("title", "Stale"),
         )),
@@ -130,7 +132,7 @@ fn toggle_todo_completes_reopens_and_rejects_invalid_ids_atomically() {
         app.handle_message(call(
             "add-for-toggle",
             FunctionCall::new("addTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("title", "Toggle me"),
         )),
     )
@@ -139,7 +141,7 @@ fn toggle_todo_completes_reopens_and_rejects_invalid_ids_atomically() {
 
     let expected_fallback = json!({
         "@call": "toggleTodo",
-        "catalogId": todo::CATALOG_ID,
+        "catalogId": COMMAND_CATALOG_ID,
         "args": {"id": {"@path": "id"}}
     });
     assert_eq!(
@@ -160,7 +162,7 @@ fn toggle_todo_completes_reopens_and_rejects_invalid_ids_atomically() {
             app.handle_message(call(
                 id,
                 FunctionCall::new("toggleTodo")
-                    .catalog_id(todo::CATALOG_ID)
+                    .catalog_id(COMMAND_CATALOG_ID)
                     .arg("id", 1),
             )),
         )
@@ -176,7 +178,7 @@ fn toggle_todo_completes_reopens_and_rejects_invalid_ids_atomically() {
             app.handle_message(call(
                 &call_id,
                 FunctionCall::new("toggleTodo")
-                    .catalog_id(todo::CATALOG_ID)
+                    .catalog_id(COMMAND_CATALOG_ID)
                     .arg("id", id),
             )),
         )
@@ -202,7 +204,7 @@ fn delete_todo_removes_only_the_selected_item() {
             app.handle_message(call(
                 id,
                 FunctionCall::new("addTodo")
-                    .catalog_id(todo::CATALOG_ID)
+                    .catalog_id(COMMAND_CATALOG_ID)
                     .arg("title", title),
             )),
         )
@@ -212,7 +214,7 @@ fn delete_todo_removes_only_the_selected_item() {
 
     let expected_fallback = json!({
         "@call": "deleteTodo",
-        "catalogId": todo::CATALOG_ID,
+        "catalogId": COMMAND_CATALOG_ID,
         "args": {"id": {"@path": "id"}}
     });
     assert!(
@@ -227,7 +229,7 @@ fn delete_todo_removes_only_the_selected_item() {
         app.handle_message(call(
             "delete",
             FunctionCall::new("deleteTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("id", 1),
         )),
     )
@@ -241,7 +243,7 @@ fn delete_todo_removes_only_the_selected_item() {
         app.handle_message(call(
             "stale-delete",
             FunctionCall::new("deleteTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("id", 1),
         )),
     )
@@ -257,7 +259,7 @@ fn set_filter_uses_generated_enum_arguments_for_every_fallback_control() {
     for filter in ["all", "active", "completed"] {
         let expected_fallback = json!({
             "@call": "setFilter",
-            "catalogId": todo::CATALOG_ID,
+            "catalogId": COMMAND_CATALOG_ID,
             "args": {"filter": filter}
         });
         assert!(
@@ -280,7 +282,7 @@ fn set_filter_uses_generated_enum_arguments_for_every_fallback_control() {
             app.handle_message(call(
                 &id,
                 FunctionCall::new("setFilter")
-                    .catalog_id(todo::CATALOG_ID)
+                    .catalog_id(COMMAND_CATALOG_ID)
                     .arg("filter", filter),
             )),
         )
@@ -297,7 +299,7 @@ fn set_filter_uses_generated_enum_arguments_for_every_fallback_control() {
         app.handle_message(call(
             "invalid-filter",
             FunctionCall::new("setFilter")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("filter", "other"),
         )),
     )
@@ -314,7 +316,7 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
             app.handle_message(call(
                 id,
                 FunctionCall::new("addTodo")
-                    .catalog_id(todo::CATALOG_ID)
+                    .catalog_id(COMMAND_CATALOG_ID)
                     .arg("title", title),
             )),
         )
@@ -325,7 +327,7 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
         app.handle_message(call(
             "complete-second",
             FunctionCall::new("toggleTodo")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("id", 2),
         )),
     )
@@ -334,7 +336,7 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
 
     let expected_fallback = json!({
         "@call": "clearCompleted",
-        "catalogId": todo::CATALOG_ID
+        "catalogId": COMMAND_CATALOG_ID
     });
     assert!(
         snapshot(&app)["createSurface"]["components"]
@@ -346,7 +348,7 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
 
     let messages = block_on(app.handle_message(call(
         "clear-completed",
-        FunctionCall::new("clearCompleted").catalog_id(todo::CATALOG_ID),
+        FunctionCall::new("clearCompleted").catalog_id(COMMAND_CATALOG_ID),
     )))
     .expect("clearCompleted returns standard messages");
     assert_success_after_updates(&messages, "clear-completed");
@@ -359,7 +361,7 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
         app.handle_message(call(
             "clear-with-argument",
             FunctionCall::new("clearCompleted")
-                .catalog_id(todo::CATALOG_ID)
+                .catalog_id(COMMAND_CATALOG_ID)
                 .arg("unexpected", true),
         )),
     )
@@ -373,6 +375,13 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
         FunctionResult::Error(_)
     ));
     assert_eq!(snapshot(&app), previous);
+}
+
+#[test]
+fn rust_catalog_export_matches_the_checked_in_standard_artifact() {
+    let generated = sdui_todo::catalog_json().expect("Rust catalog export");
+    assert_eq!(generated, include_str!("../catalog.json"));
+    CatalogSet::from_json(&generated).expect("standard catalog validation");
 }
 
 fn call(id: &str, function_call: FunctionCall) -> RendererToAgentMessage {

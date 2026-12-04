@@ -15,5 +15,5 @@ note: required by a bound in `sdui::Template::new`
   --> src/view/element.rs
    |
    | impl Template {
-   |     pub fn new<T, E>(path: CollectionPath<T>, view: impl FnOnce(T::Path) -> E) -> Self
-   |                                                          ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Template::new`
+   |     pub fn new<T, E>(path: CollectionPath<T>, view: impl FnOnce(T::Path<T>) -> E) -> Self
+   |                                                          ^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Template::new`

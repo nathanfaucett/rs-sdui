@@ -34,10 +34,10 @@ fn leaf(ident: &syn::Ident) -> TokenStream {
     quote! {
         #[automatically_derived]
         impl ::sdui::A2uiData for #ident {
-            type Path = ::a2ui::DataBinding;
+            type Path<Root> = ::a2ui::DataBinding;
 
-            fn from_path(path: ::sdui::StatePath) -> Self::Path {
-                ::a2ui::DataBinding::new(path.into_string())
+            fn from_slot<Root: 'static>(slot: ::sdui::StateSlot<Root, Self>) -> Self::Path<Root> {
+                ::a2ui::DataBinding::from(slot)
             }
         }
     }
@@ -63,7 +63,7 @@ fn structure(
             let field_type = &field.ty;
             let field_vis = &field.vis;
             let path = if rules.flatten {
-                quote!(self.path.clone())
+                quote!(None)
             } else {
                 let name = rules.rename.unwrap_or_else(|| {
                     rename_all.as_deref().map_or_else(
@@ -71,41 +71,79 @@ fn structure(
                         |rule| apply(rule, &field_name(field_ident)),
                     )
                 });
-                quote!(self.path.child(#name))
+                quote!(Some(#name))
             };
             Ok(Some(quote! {
                 #[must_use]
-                #field_vis fn #field_ident(&self) -> <#field_type as ::sdui::A2uiData>::Path {
-                    <#field_type as ::sdui::A2uiData>::from_path(#path)
+                #field_vis fn #field_ident(&self) -> <#field_type as ::sdui::A2uiData>::Path<Root> {
+                    <#field_type as ::sdui::A2uiData>::from_slot(self.slot.child(
+                        #path,
+                        |state| &state.#field_ident,
+                        |state| &mut state.#field_ident,
+                    ))
                 }
             }))
         })
         .collect::<Result<Vec<_>>>()?;
 
     Ok(quote! {
-        #[derive(Clone, Debug)]
-        #vis struct #paths {
-            path: ::sdui::StatePath,
+        #vis struct #paths<Root = #ident> {
+            slot: ::sdui::StateSlot<Root, #ident>,
+        }
+
+        impl<Root> ::std::clone::Clone for #paths<Root> {
+            fn clone(&self) -> Self {
+                Self { slot: self.slot.clone() }
+            }
+        }
+
+        impl<Root> ::std::fmt::Debug for #paths<Root> {
+            fn fmt(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                formatter.debug_tuple(stringify!(#paths)).field(&self.slot).finish()
+            }
         }
 
         #[automatically_derived]
         impl ::sdui::A2uiData for #ident {
-            type Path = #paths;
+            type Path<Root> = #paths<Root>;
 
-            fn from_path(path: ::sdui::StatePath) -> Self::Path {
-                #paths { path }
+            fn from_slot<Root: 'static>(slot: ::sdui::StateSlot<Root, Self>) -> Self::Path<Root> {
+                #paths { slot }
             }
         }
 
         impl #ident {
             #[must_use]
             #vis fn paths() -> #paths {
-                <Self as ::sdui::A2uiData>::from_path(::sdui::StatePath::root())
+                <Self as ::sdui::A2uiData>::from_slot(::sdui::StateSlot::root())
             }
         }
 
-        impl #paths {
+        impl<Root: 'static> #paths<Root> {
             #(#methods)*
+
+            /// Reads this selected struct from its root state.
+            #[must_use]
+            pub fn read<'a>(&self, state: &'a Root) -> &'a #ident {
+                self.slot.read(state)
+            }
+
+            /// Replaces this selected struct and returns its previous value.
+            pub fn replace(&self, state: &mut Root, next: #ident) -> #ident {
+                self.slot.replace(state, next)
+            }
+        }
+
+        impl<Root> From<#paths<Root>> for ::sdui::StateSlot<Root, #ident> {
+            fn from(paths: #paths<Root>) -> Self {
+                paths.slot
+            }
+        }
+
+        impl<Root> From<#paths<Root>> for ::a2ui::DataBinding {
+            fn from(paths: #paths<Root>) -> Self {
+                ::a2ui::DataBinding::from(paths.slot)
+            }
         }
     })
 }

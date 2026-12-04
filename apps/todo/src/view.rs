@@ -133,7 +133,7 @@ fn empty_message(message: &'static str, visible: DynamicBoolean) -> Element {
     )
 }
 
-fn filters(filter: &FilterPaths) -> Row {
+fn filters(filter: &FilterPaths<TodoApp>) -> Row {
     let set_filter = SetFilter::handler(|state: &TodoApp, args: SetFilter| {
         state.with_filter(match args.filter {
             SetFilterFilter::All => Filter::all(),
@@ -178,7 +178,7 @@ fn filter_button(
     ]
 }
 
-fn todo_card(item: &TodoPaths, filter: &FilterPaths) -> Element {
+fn todo_card(item: &TodoPaths, filter: &FilterPaths<TodoApp>) -> Element {
     let rename_todo =
         RenameTodo::handler(|state: &TodoApp, args: RenameTodo| state.rename(args.id, &args.title));
     let toggle_todo =

@@ -1,4 +1,4 @@
-error[E0599]: no method named `missing` found for struct `StatePaths` in the current scope
+error[E0599]: no method named `missing` found for struct `StatePaths<Root>` in the current scope
   --> tests/compile/state/unknown_field.rs:10:83
    |
  4 | #[derive(A2uiData, Serialize)]

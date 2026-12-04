@@ -4,13 +4,16 @@
     reason = "fluent authoring methods return new values"
 )]
 
+#[cfg(feature = "function")]
+use std::collections::HashMap;
+
 use serde_json::{Map, Value};
 
 use a2ui::{ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
 
 #[cfg(feature = "function")]
 use crate::CommandRegistration;
-use crate::{A2uiData, Action, CollectionPath, StatePath};
+use crate::{A2uiData, Action, CollectionPath, StatePath, StateSlot};
 
 /// A catalog component and its nested children.
 ///
@@ -19,8 +22,11 @@ use crate::{A2uiData, Action, CollectionPath, StatePath};
 pub struct Element {
     component: Component,
     relations: Vec<Relation>,
+    scope: Option<String>,
     #[cfg(feature = "function")]
     commands: Vec<CommandRegistration>,
+    #[cfg(feature = "function")]
+    command_actions: Vec<String>,
 }
 
 /// The standard wire components and component references produced by a view.
@@ -59,12 +65,12 @@ pub struct Template {
 }
 
 impl Template {
-    pub fn new<T, E>(path: CollectionPath<T>, view: impl FnOnce(T::Path) -> E) -> Self
+    pub fn new<T, E>(path: CollectionPath<T>, view: impl FnOnce(T::Path<T>) -> E) -> Self
     where
         T: A2uiData,
         E: Into<Element>,
     {
-        let element = view(T::from_path(StatePath::relative())).into();
+        let element = view(T::from_slot(StateSlot::at(StatePath::relative()))).into();
         Self {
             path: DataBinding::from(path).path,
             element,
@@ -79,9 +85,134 @@ impl Element {
         Self {
             component,
             relations: Vec::new(),
+            scope: None,
             #[cfg(feature = "function")]
             commands: Vec::new(),
+            #[cfg(feature = "function")]
+            command_actions: Vec::new(),
         }
+    }
+
+    pub(crate) fn inline_scope(mut self, identity: String, catalog_id: &str) -> Self {
+        self.scope = Some(identity);
+        self.set_default_catalog(catalog_id);
+        self
+    }
+
+    fn set_default_catalog(&mut self, catalog_id: &str) {
+        if !self.component.0.contains_key("@catalogId") {
+            self.component.0.insert(
+                "@catalogId".to_owned(),
+                Value::String(catalog_id.to_owned()),
+            );
+        }
+        for relation in &mut self.relations {
+            match relation {
+                Relation::Child(_, child) => child.set_default_catalog(catalog_id),
+                Relation::Children(_, Children::Elements(children)) => {
+                    for child in children {
+                        child.set_default_catalog(catalog_id);
+                    }
+                }
+                Relation::Children(_, Children::Template(template)) => {
+                    template.element.set_default_catalog(catalog_id);
+                }
+                Relation::ChildReferences(_, _, children) => {
+                    for (_, child) in children {
+                        child.set_default_catalog(catalog_id);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "function")]
+    pub(crate) fn inline_commands<Parent, Child>(
+        mut self,
+        slot: &StateSlot<Parent, Child>,
+        identity: &str,
+    ) -> Self
+    where
+        Parent: crate::MaybeSend + crate::MaybeSync + 'static,
+        Child: crate::MaybeSend + crate::MaybeSync + 'static,
+    {
+        fn adapt<Parent, Child>(
+            element: &mut Element,
+            slot: &StateSlot<Parent, Child>,
+            identity: &str,
+        ) where
+            Parent: crate::MaybeSend + crate::MaybeSync + 'static,
+            Child: crate::MaybeSend + crate::MaybeSync + 'static,
+        {
+            let catalogs: HashMap<_, _> = element
+                .commands
+                .iter()
+                .map(|registration| {
+                    (
+                        (
+                            registration.catalog_id().to_owned(),
+                            registration.name().to_owned(),
+                        ),
+                        registration.scoped_catalog_id(identity),
+                    )
+                })
+                .collect();
+            for property in &element.command_actions {
+                let Some(call) = element
+                    .component
+                    .0
+                    .get_mut(property)
+                    .and_then(Value::as_object_mut)
+                    .and_then(|action| action.get_mut("functionCall"))
+                    .and_then(Value::as_object_mut)
+                else {
+                    continue;
+                };
+                let name = call
+                    .get("@call")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                let catalog = call
+                    .get("catalogId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                if let Some(scoped) = catalogs.get(&(catalog, name)) {
+                    call.insert("catalogId".to_owned(), Value::String(scoped.clone()));
+                }
+            }
+            for registration in &mut element.commands {
+                *registration = registration.inline(slot, identity);
+            }
+            for relation in &mut element.relations {
+                match relation {
+                    Relation::Child(_, child) => adapt(child, slot, identity),
+                    Relation::Children(_, Children::Elements(children)) => {
+                        for child in children {
+                            adapt(child, slot, identity);
+                        }
+                    }
+                    Relation::Children(_, Children::Template(template)) => {
+                        adapt(&mut template.element, slot, identity);
+                    }
+                    Relation::ChildReferences(_, _, children) => {
+                        for (_, child) in children {
+                            adapt(child, slot, identity);
+                        }
+                    }
+                }
+            }
+        }
+
+        adapt(&mut self, slot, identity);
+        self
+    }
+
+    fn scoped_id(&self, fallback: String) -> String {
+        self.scope
+            .as_ref()
+            .map_or(fallback, |scope| format!("{scope}_root"))
     }
 
     /// Sets a standard component property.
@@ -92,9 +223,11 @@ impl Element {
 
     /// Sets a standard A2UI event or function-call action.
     pub fn action(mut self, property: impl Into<String>, action: impl Into<Action>) -> Self {
+        let property = property.into();
         let action = action.into();
         #[cfg(feature = "function")]
         if let Some(registration) = action.registration {
+            self.command_actions.push(property.clone());
             self.commands.push(registration);
         }
         self.component = self.component.property(property, Value::from(action.wire));
@@ -152,7 +285,7 @@ impl Element {
             #[cfg(feature = "function")]
             commands: Vec::new(),
         };
-        flatten(self, "root", &mut parts);
+        flatten(self, "root", &mut parts, true);
         parts
     }
 }
@@ -253,14 +386,22 @@ tuple_children!(A, B, C, D, E, F, G, H, I, J);
 tuple_children!(A, B, C, D, E, F, G, H, I, J, K);
 tuple_children!(A, B, C, D, E, F, G, H, I, J, K, L);
 
-fn flatten(element: Element, path: &str, output: &mut ElementParts) {
+fn flatten(element: Element, path: &str, output: &mut ElementParts, surface_root: bool) {
     let Element {
         mut component,
         relations,
+        scope,
         #[cfg(feature = "function")]
         commands,
+        ..
     } = element;
-    component = component.property("id", path);
+    let path = scope.map_or_else(|| path.to_owned(), |scope| format!("{scope}_root"));
+    let component_id = if surface_root {
+        "root".to_owned()
+    } else {
+        path.clone()
+    };
+    component = component.property("id", component_id.clone());
     #[cfg(feature = "function")]
     output.commands.extend(commands);
 
@@ -270,28 +411,28 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
         match relation {
             Relation::Child(property, child) => {
                 // Byte-length prefixes keep paths with underscores unambiguous.
-                let child_path = format!("{path}_k{}_{property}", property.len());
+                let child_path = child.scoped_id(format!("{path}_k{}_{property}", property.len()));
                 component = component.property(property, child_path.clone());
                 output
                     .references
-                    .push((path.to_owned(), child_path.clone()));
+                    .push((component_id.clone(), child_path.clone()));
                 descendants.push((child, child_path));
             }
             Relation::Children(property, Children::Elements(children)) => {
                 let mut ids = Vec::with_capacity(children.len());
                 for child in children {
-                    let child_path = format!("{path}_i{child_index}");
+                    let child_path = child.scoped_id(format!("{path}_i{child_index}"));
                     child_index += 1;
                     ids.push(child_path.clone());
                     output
                         .references
-                        .push((path.to_owned(), child_path.clone()));
+                        .push((component_id.clone(), child_path.clone()));
                     descendants.push((child, child_path));
                 }
                 component = component.property(property, Value::from(ChildList::Static(ids)));
             }
             Relation::Children(property, Children::Template(template)) => {
-                let child_path = format!("{path}_i{child_index}");
+                let child_path = template.element.scoped_id(format!("{path}_i{child_index}"));
                 child_index += 1;
                 component = component.property(
                     property,
@@ -302,19 +443,19 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
                 );
                 output
                     .references
-                    .push((path.to_owned(), child_path.clone()));
+                    .push((component_id.clone(), child_path.clone()));
                 descendants.push((template.element, child_path));
             }
             Relation::ChildReferences(property, reference, children) => {
                 let mut entries = Vec::with_capacity(children.len());
                 for (mut entry, child) in children {
-                    let child_path = format!("{path}_i{child_index}");
+                    let child_path = child.scoped_id(format!("{path}_i{child_index}"));
                     child_index += 1;
                     entry.insert(reference.clone(), Value::String(child_path.clone()));
                     entries.push(Value::Object(entry));
                     output
                         .references
-                        .push((path.to_owned(), child_path.clone()));
+                        .push((component_id.clone(), child_path.clone()));
                     descendants.push((child, child_path));
                 }
                 component = component.property(property, Value::Array(entries));
@@ -324,6 +465,6 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts) {
 
     output.components.push(component);
     for (child, child_path) in descendants {
-        flatten(child, &child_path, output);
+        flatten(child, &child_path, output, false);
     }
 }

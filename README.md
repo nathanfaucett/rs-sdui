@@ -90,6 +90,8 @@ let update_messages = app.handle_message(message).await?;
 
 Static components still support dynamic data. Typed bindings, standard expressions and functions, validation, formatting, data-bound visibility, and `Template` list membership change renderer-evaluated values without changing component definitions.
 
+Applications can also be inlined through generated static-field slots. Inline children contribute native components and scoped commands to the parent surface while the parent owns the complete state and atomic transition. See the [`sdui` application guide](crates/sdui/README.md#inline-applications) for ownership, nesting, renderer-function boundaries, and static-field limits.
+
 A component-free `callAgentFunction` for `increment` with `functionCallId: "increment-1"` emits the changed state and then its correlated success response:
 
 ```json

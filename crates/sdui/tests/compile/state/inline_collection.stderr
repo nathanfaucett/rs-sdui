@@ -1,0 +1,25 @@
+error[E0277]: the trait bound `StateSlot<_, Child>: From<CollectionPath<Child>>` is not satisfied
+  --> tests/compile/state/inline_collection.rs:18:13
+   |
+18 |     .inline(scope.paths().children())
+   |      ------ ^^^^^^^^^^^^^^^^^^^^^^^^ the trait `From<CollectionPath<Child>>` is not implemented for `StateSlot<_, Child>`
+   |      |
+   |      required by a bound introduced by this call
+   |
+help: the following other types implement trait `From<T>`
+  --> tests/compile/state/inline_collection.rs:4:10
+   |
+ 4 | #[derive(A2uiData, Serialize)]
+   |          ^^^^^^^^ `StateSlot<Root, Child>` implements `From<ChildPaths<Root>>`
+...
+ 9 | #[derive(A2uiData, Serialize)]
+   |          ^^^^^^^^ `StateSlot<Root, Parent>` implements `From<ParentPaths<Root>>`
+   = note: required for `CollectionPath<Child>` to implement `Into<StateSlot<_, Child>>`
+note: required by a bound in `Application::<S>::inline`
+  --> src/app/application.rs
+   |
+   | impl<S: Serialize + 'static> Application<S> {
+...
+   |     pub fn inline<Parent>(self, slot: impl Into<StateSlot<Parent, S>>) -> Element
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Application::<S>::inline`
+   = note: this error originates in the derive macro `A2uiData` (in Nightly builds, run with -Z macro-backtrace for more info)

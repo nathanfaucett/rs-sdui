@@ -87,3 +87,32 @@ fn generated_collection_path_converts_to_a_data_binding() {
 
     assert_eq!(binding.path, "/items");
 }
+
+#[test]
+fn generated_struct_paths_read_and_replace_typed_fields() {
+    let mut state = State {
+        simple_value: "value".to_owned(),
+        escaped: true,
+        nested: Nested {
+            display_name: "Ada".to_owned(),
+        },
+        items: Vec::new(),
+        optional: None,
+        scalars: ["first".to_owned()],
+        kind: Kind::Basic,
+        skipped: String::new(),
+    };
+    let slot = State::paths().nested();
+
+    assert_eq!(slot.read(&state).display_name, "Ada");
+    let previous = slot.replace(
+        &mut state,
+        Nested {
+            display_name: "Grace".to_owned(),
+        },
+    );
+
+    assert_eq!(previous.display_name, "Ada");
+    assert_eq!(slot.read(&state).display_name, "Grace");
+    assert_eq!(DataBinding::from(slot).path, "");
+}

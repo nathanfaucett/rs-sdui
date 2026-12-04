@@ -6,6 +6,8 @@ This guide covers the detailed `sdui` application contracts. See the [workspace 
 
 Derive `A2uiData` on state, nested structs, and scalar enums. Structs provide `Type::paths()` for low-level authoring; enums act as scalar fields. Application views instead receive `ViewScope<S>` and call `scope.paths()`. Generated bindings follow Serde names, and removed Rust fields fail at compile time. Collection fields use `.index(index)`. The derive follows Serde `rename`, `rename_all`, `flatten`, `skip`, and `skip_serializing`. It currently accepts named, non-generic structs and enums. Use scoped typed paths throughout application views. Reserve `DataBinding::new` for explicit advanced or wire-level protocol code.
 
+A generated struct path is also a typed `StateSlot<Root, Field>`. Its `read(&Root)` and `replace(&mut Root, Field)` methods access the selected Rust field, while conversion to `DataBinding` retains the serialized JSON Pointer. Root and field types are part of the slot type, so incompatible parent and child types fail during compilation. Slots select static named struct fields, including fields nested beneath other static fields. Collection item paths and optional paths remain valid bindings, but they are not dynamic inline slots.
+
 An unmounted `Application` owns initial state, a catalog, and a state-independent view template. Its view receives a typed scope with application paths and composition metadata, but no current state, surface ID, or component ID. State must implement `Serialize` and produce a JSON object. Use `#[serde(skip)]` for clients or other non-data fields.
 
 The mount caller owns surface identity and passes it to `Application::mount(surface_id)`. Mount consumes the definition and evaluates the template once. It generates deterministic, unique, UAX #31-compatible component IDs from unambiguous child keys where available and child indices otherwise, discovers bindings, validates the complete surface, and returns a `MountedApplication` with its initial `createSurface` message. The reserved A2UI `root` component ID is a mount implementation detail, not application-selected surface identity. Later commands and snapshots reuse the fixed components without evaluating the template again. Command registration never depends on these component IDs.
@@ -36,6 +38,37 @@ let label = basic::functions::format_string(
         .path("remaining", remaining),
 );
 ```
+
+## Inline applications
+
+`Application<Child>::inline` places an application's native components and commands in the nearest parent surface. Pass the generated slot for a static named parent field:
+
+```rust,ignore
+#[derive(A2uiData, Serialize)]
+struct Dashboard {
+    left: Counter,
+    right: Counter,
+}
+
+fn dashboard_view(scope: ViewScope<Dashboard>) -> Element {
+    let paths = scope.paths();
+    Column::new((
+        counter_application().inline(paths.left()),
+        counter_application().inline(paths.right()),
+    ))
+    .into()
+}
+```
+
+Inline composition creates no child surface and needs no `ApplicationHost`. The two children have distinct deterministic component IDs, data prefixes, and application command catalog IDs derived from their full escaped slot paths. Nested inline composition uses the complete static path. Each child component retains its own component catalog, including when its parent uses another default catalog.
+
+The selected parent field owns the initial child value. The child application's standalone initial value is discarded during inline composition; it is not mounted or merged. Construct parent state with the child's public initial-state value when reuse is wanted. Mount, snapshots, messages, and close therefore continue to operate on one complete parent surface and data model.
+
+The inline view receives the selected scope directly. Absolute bindings, command arguments, validation rules, action context, and formatting placeholders use that scope before standard component JSON is constructed. Official Basic and other renderer-function catalog IDs remain unscoped. Only application command catalogs receive instance identities.
+
+Child pure transitions and effects read and replace only their selected parent field. Rendered calls and direct component-free calls use the same definitions collected by catalog export and mount. The runtime validates and serializes the candidate complete parent state before committing its surface model or emitting updates. Child transition failures, effect failures, child serialization failures, and parent serialization failures restore the complete previous parent state and emit only the correlated standard error. Completed external effects still cannot be rolled back.
+
+Initial inline support is limited to static named struct fields and composition beneath those fields. It does not select map entries, generate per-item command catalogs, or inline dynamic collections. Ordinary `Template` list membership remains available for data-bound views, but it does not create inline application instances.
 
 ## Standard events and command effects
 

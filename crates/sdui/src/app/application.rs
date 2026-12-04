@@ -1,6 +1,6 @@
-use std::{collections::BTreeSet, fmt};
+use std::{collections::BTreeSet, fmt, fmt::Write as _};
 
-use crate::{Element, MaybeSend, MaybeSync, ViewScope};
+use crate::{Element, MaybeSend, MaybeSync, StateSlot, ViewScope};
 #[cfg(feature = "function")]
 use a2ui::CallAgentFunctionMessage;
 #[cfg(not(feature = "function"))]
@@ -58,6 +58,28 @@ impl<S: Serialize + 'static> Application<S> {
             state,
             view: Box::new(move |scope| view(scope).into()),
         }
+    }
+
+    /// Places this application's native view and commands in a typed parent field.
+    ///
+    /// The parent field owns the child data. This application's standalone initial
+    /// state is discarded rather than mounted or merged.
+    #[must_use]
+    pub fn inline<Parent>(self, slot: impl Into<StateSlot<Parent, S>>) -> Element
+    where
+        Parent: MaybeSend + MaybeSync + 'static,
+        S: MaybeSend + MaybeSync,
+    {
+        let Self {
+            catalog_id, view, ..
+        } = self;
+        let slot = slot.into();
+        let path = slot.path().clone();
+        let identity = inline_identity(&path.clone().into_string());
+        let element = view(ViewScope::at(path));
+        #[cfg(feature = "function")]
+        let element = element.inline_commands(&slot, &identity);
+        element.inline_scope(identity, &catalog_id)
     }
 
     /// Exports the deterministic standard catalogs declared by the view.
@@ -285,24 +307,29 @@ impl<S: Serialize + 'static> MountedApplication<S> {
                 self.surface.surface_id
             )));
         }
-        let next_state = self
+        let previous_model = self
+            .surface
+            .data_model
+            .clone()
+            .ok_or_else(|| error::execution_error("the mounted surface has no data model"))?;
+        let rollback = self
             .commands
             .as_ref()
             .ok_or_else(|| {
                 error::unknown_function(&message.call_agent_function.call_function().name)
             })?
-            .execute(message, &self.state)
+            .execute(message, &mut self.state)
             .await?;
-        let next_model = serialize_state(&next_state)
-            .map_err(|state_error| error::execution_error(state_error.to_string()))?;
-        let previous_model = self
-            .surface
-            .data_model
-            .as_ref()
-            .ok_or_else(|| error::execution_error("the mounted surface has no data model"))?;
+        let next_model = match serialize_state(&self.state) {
+            Ok(model) => model,
+            Err(state_error) => {
+                rollback.rollback(&mut self.state);
+                return Err(error::execution_error(state_error.to_string()));
+            }
+        };
         let messages = data::updates(
             &self.surface.surface_id,
-            previous_model,
+            &previous_model,
             &next_model,
             &self.bindings,
         )
@@ -310,9 +337,16 @@ impl<S: Serialize + 'static> MountedApplication<S> {
         .map(a2ui::UpdateDataModel::into_message)
         .collect();
         self.surface.data_model = Some(next_model);
-        self.state = next_state;
         Ok(messages)
     }
+}
+
+fn inline_identity(path: &str) -> String {
+    path.bytes()
+        .fold("inline_".to_owned(), |mut identity, byte| {
+            write!(identity, "{byte:02x}").expect("writing to a string cannot fail");
+            identity
+        })
 }
 
 fn serialize_state<S: Serialize>(state: &S) -> Result<DataModel, ApplicationError> {

@@ -2,7 +2,7 @@ use std::{
     any::{TypeId, type_name},
     collections::{BTreeMap, HashMap},
     fmt,
-    pin::Pin,
+    marker::PhantomData,
     sync::Arc,
 };
 
@@ -13,17 +13,8 @@ use serde_json::Value;
 use crate::{
     ApplicationError, CommandRegistration, MaybeSend, MaybeSync,
     function::{Catalog, CatalogSet, error},
+    view::command::{ErasedCallback, ErasedRollback},
 };
-
-#[cfg(not(target_arch = "wasm32"))]
-type CommandFuture<'a, S> = Pin<Box<dyn Future<Output = Result<S, FunctionError>> + Send + 'a>>;
-#[cfg(target_arch = "wasm32")]
-type CommandFuture<'a, S> = Pin<Box<dyn Future<Output = Result<S, FunctionError>> + 'a>>;
-
-#[cfg(not(target_arch = "wasm32"))]
-type Callback<S> = Box<dyn Fn(&S, Value) -> CommandFuture<'_, S> + Send + Sync + 'static>;
-#[cfg(target_arch = "wasm32")]
-type Callback<S> = Box<dyn Fn(&S, Value) -> CommandFuture<'_, S> + 'static>;
 
 pub struct CollectedCommands {
     pub catalogs: Vec<Value>,
@@ -36,17 +27,19 @@ impl CollectedCommands {
     ) -> Result<Self, ApplicationError> {
         let mut registrations = BTreeMap::new();
         for registration in input {
-            let catalog = registration.catalog();
             if registration.state_type() != TypeId::of::<S>() {
                 return Err(ApplicationError::InvalidView(format!(
                     "Command '{}:{}' handles state type '{}' instead of '{}'",
-                    catalog.id(),
+                    registration.catalog_id(),
                     registration.name(),
                     registration.state_name(),
                     type_name::<S>()
                 )));
             }
-            let key = (catalog.id().to_owned(), registration.name().to_owned());
+            let key = (
+                registration.catalog_id().to_owned(),
+                registration.name().to_owned(),
+            );
             if let Some(existing) = registrations.get(&key) {
                 let existing: &CommandRegistration = existing;
                 if existing.identity() != registration.identity() {
@@ -63,22 +56,21 @@ impl CollectedCommands {
         let registrations: Vec<_> = registrations.into_values().collect();
         let mut catalogs = BTreeMap::new();
         for registration in &registrations {
-            let catalog = registration.catalog();
             let entry = catalogs
-                .entry(catalog.id())
-                .or_insert_with(|| (catalog, Vec::new()));
-            if entry.0 != catalog {
+                .entry(registration.catalog_id().to_owned())
+                .or_insert_with(|| (registration.catalog_title().to_owned(), Vec::new()));
+            if entry.0 != registration.catalog_title() {
                 return Err(ApplicationError::InvalidView(format!(
                     "Catalog '{}' has incompatible metadata",
-                    catalog.id()
+                    registration.catalog_id()
                 )));
             }
             let functions: &mut Vec<&CommandRegistration> = &mut entry.1;
             functions.push(registration);
         }
         let catalogs = catalogs
-            .into_values()
-            .map(|(catalog, functions)| catalog_json(catalog, &functions))
+            .into_iter()
+            .map(|(id, (title, functions))| catalog_json(&id, &title, &functions))
             .collect();
         Ok(Self {
             catalogs,
@@ -109,10 +101,7 @@ impl CollectedCommands {
     }
 }
 
-fn catalog_json(
-    catalog: crate::CatalogDefinition,
-    registrations: &[&CommandRegistration],
-) -> Value {
+fn catalog_json(id: &str, title: &str, registrations: &[&CommandRegistration]) -> Value {
     let functions: serde_json::Map<_, _> = registrations
         .iter()
         .map(|registration| {
@@ -130,10 +119,10 @@ fn catalog_json(
         .collect::<Vec<_>>();
     serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": catalog.id(),
+        "$id": id,
         "protocolVersion": "1.0",
-        "title": catalog.title(),
-        "catalogId": catalog.id(),
+        "title": title,
+        "catalogId": id,
         "components": {},
         "functions": functions,
         "$defs": {"anyFunction": {"oneOf": any_function}}
@@ -142,7 +131,8 @@ fn catalog_json(
 
 pub struct CommandRegistry<S> {
     catalogs: CatalogSet,
-    handlers: HashMap<(String, String), CommandHandler<S>>,
+    handlers: HashMap<(String, String), ErasedCallback>,
+    marker: PhantomData<fn(&mut S)>,
 }
 
 impl<S: 'static> CommandRegistry<S> {
@@ -150,6 +140,7 @@ impl<S: 'static> CommandRegistry<S> {
         Self {
             catalogs,
             handlers: HashMap::new(),
+            marker: PhantomData,
         }
     }
 
@@ -160,8 +151,8 @@ impl<S: 'static> CommandRegistry<S> {
     pub async fn execute(
         &self,
         message: &CallAgentFunctionMessage,
-        state: &S,
-    ) -> Result<S, FunctionError> {
+        state: &mut S,
+    ) -> Result<CommandRollback<S>, FunctionError> {
         let call = &message.call_agent_function;
         self.catalogs.validate_agent_call(call.call_function())?;
         let function_call = call.call_function();
@@ -173,31 +164,20 @@ impl<S: 'static> CommandRegistry<S> {
             .handlers
             .get(&(catalog_id.to_owned(), function_call.name.clone()))
             .ok_or_else(|| error::unknown_function(&function_call.name))?;
-        handler
-            .run(state, Value::Object(function_call.args.clone()))
-            .await
+        let rollback = handler(state, Value::Object(function_call.args.clone())).await?;
+        Ok(CommandRollback {
+            rollback,
+            marker: PhantomData,
+        })
     }
 
     fn register_erased(&mut self, registration: &CommandRegistration) {
-        let catalog_id = registration.catalog().id().to_owned();
-        let name = registration.name().to_owned();
-        let callback = Arc::clone(&registration.callback);
         self.handlers.insert(
-            (catalog_id, name.clone()),
-            CommandHandler {
-                callback: Box::new(move |state, value| {
-                    let future = callback(state, value);
-                    let error_name = name.clone();
-                    Box::pin(async move {
-                        let state = future.await?;
-                        state.downcast::<S>().map(|state| *state).map_err(|_state| {
-                            error::execution_error(format!(
-                                "Function '{error_name}' returned an unexpected state type"
-                            ))
-                        })
-                    })
-                }),
-            },
+            (
+                registration.catalog_id().to_owned(),
+                registration.name().to_owned(),
+            ),
+            Arc::clone(&registration.callback),
         );
     }
 }
@@ -211,16 +191,13 @@ impl<S> fmt::Debug for CommandRegistry<S> {
     }
 }
 
-struct CommandHandler<S> {
-    callback: Callback<S>,
+pub struct CommandRollback<S> {
+    rollback: ErasedRollback,
+    marker: PhantomData<fn(&mut S)>,
 }
 
-impl<S> CommandHandler<S> {
-    #[allow(
-        clippy::future_not_send,
-        reason = "native handlers are Send when S is Send; WASM handlers are local"
-    )]
-    async fn run(&self, state: &S, arguments: Value) -> Result<S, FunctionError> {
-        (self.callback)(state, arguments).await
+impl<S: 'static> CommandRollback<S> {
+    pub fn rollback(self, state: &mut S) {
+        (self.rollback)(state);
     }
 }

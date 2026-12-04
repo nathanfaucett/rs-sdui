@@ -16,7 +16,7 @@ pub use app::{
     error::ApplicationError,
 };
 pub use sdui_derive::{A2uiData, Command, CommandValue};
-pub use state::{A2uiData, CollectionPath, FormatTemplate, StatePath, ViewScope};
+pub use state::{A2uiData, CollectionPath, FormatTemplate, StatePath, StateSlot, ViewScope};
 #[cfg(feature = "function")]
 pub use view::command::{
     CatalogDefinition, Command, CommandCall, CommandHandler, CommandRegistration, CommandValue,

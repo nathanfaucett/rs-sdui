@@ -2,14 +2,16 @@ use std::{collections::BTreeMap, io};
 
 use a2ui::{
     ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunction,
-    CallAgentFunctionMessage, DataBinding, Event, FunctionCall, FunctionResult, ProtocolVersion,
+    CallAgentFunctionMessage, Event, FunctionCall, FunctionResult, ProtocolVersion,
     RendererToAgentMessage,
 };
 use futures::{
     executor::block_on,
     io::{AsyncReadExt, Cursor},
 };
-use sdui::{A2uiData, Application, Effect, Element, MountedApplication, Template};
+use sdui::{
+    A2uiData, Application, Effect, Element, FormatTemplate, MountedApplication, Template, ViewScope,
+};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -22,13 +24,13 @@ struct Counter {
     count: i64,
 }
 
-fn counter_view() -> Element {
+fn counter_view(scope: ViewScope<Counter>) -> Element {
     let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
         count: state.count + args.amount,
     });
     let set_count = SetCount::handler(|_: &Counter, args: SetCount| Counter { count: args.value });
     column((
-        text(Counter::paths().count()),
+        text(scope.paths().count()),
         button(text("Increment"), increment.call(1)),
         button(text("Restore"), set_count.call(1)),
     ))
@@ -62,14 +64,13 @@ fn template_children_emit_standard_references_and_relative_event_context() {
             label: "First".to_owned(),
         }],
     };
-    let (_app, messages) = Application::new(CATALOG_ID, initial, || {
-        column(Template::new(
-            ListState::paths().items(),
+    let (_app, messages) = Application::new(CATALOG_ID, initial, |scope| {
+        column(Template::new(scope.paths().items(), |item| {
             button(
-                text(DataBinding::new("label")),
-                Event::new("clear").context("id", DataBinding::new("id")),
-            ),
-        ))
+                text(item.label()),
+                Event::new("clear").context("id", item.id()),
+            )
+        }))
     })
     .mount("main")
     .unwrap();
@@ -100,6 +101,44 @@ fn template_children_emit_standard_references_and_relative_event_context() {
                 "text": {"@path": "label"}
             }
         ])
+    );
+}
+
+#[test]
+fn scoped_paths_work_in_function_arguments_and_format_templates() {
+    let (_app, messages) = Application::new(CATALOG_ID, Counter::default(), |scope| {
+        let count = scope.paths().count();
+        column((
+            text(FunctionCall::new("required").arg("value", count.clone())),
+            text(
+                FunctionCall::new("formatString").arg(
+                    "value",
+                    FormatTemplate::new("${count} ${pluralize(value:${count})}")
+                        .path("count", count.clone()),
+                ),
+            ),
+            button(text("Clear"), Event::new("clear").context("count", count)),
+        ))
+    })
+    .mount("main")
+    .unwrap();
+
+    let components = &serde_json::to_value(messages).unwrap()[0]["createSurface"]["components"];
+    assert_eq!(
+        components[0]["children"],
+        json!(["root_i0", "root_i1", "root_i2"])
+    );
+    assert_eq!(
+        components[1]["text"]["args"]["value"],
+        json!({"@path": "/count"})
+    );
+    assert_eq!(
+        components[2]["text"]["args"]["value"],
+        json!("${/count} ${pluralize(value:${/count})}")
+    );
+    assert_eq!(
+        components[3]["action"]["event"]["context"]["count"],
+        json!({"@path": "/count"})
     );
 }
 
@@ -162,14 +201,14 @@ fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
             Detail {
                 detail_hidden: false,
             },
-            || {
+            |scope| {
                 let mutate = Mutate::handler(|_: &Detail, _| Detail {
                     detail_hidden: true,
                 });
                 column((
                     text("Detail").property(
                         "@accessibility",
-                        json!({"hidden": Detail::paths().detail_hidden()}),
+                        json!({"hidden": scope.paths().detail_hidden()}),
                     ),
                     button(text("Hide detail"), mutate.call()),
                 ))
@@ -204,7 +243,7 @@ fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
 fn async_effects_apply_io_results_and_failed_effects_roll_back() {
     block_on(async {
         let input = Cursor::new(b"42".to_vec());
-        let application = Application::new(CATALOG_ID, Counter::default(), move || {
+        let application = Application::new(CATALOG_ID, Counter::default(), move |_| {
             let load_input = input.clone();
             let load = Load::effect_handler(move |_: &Counter, _| {
                 let mut input = load_input.clone();
@@ -256,7 +295,7 @@ fn key_removal_replaces_the_smallest_parent_object() {
         let initial = MapState {
             profile: BTreeMap::from([("age".to_owned(), 1), ("name".to_owned(), 2)]),
         };
-        let application = Application::new(CATALOG_ID, initial, || {
+        let application = Application::new(CATALOG_ID, initial, |_| {
             let mutate = Mutate::handler(|state: &MapState, _| {
                 let mut profile = state.profile.clone();
                 profile.remove("age");
@@ -282,7 +321,7 @@ fn key_removal_replaces_the_smallest_parent_object() {
 #[test]
 fn unchanged_unbound_state_emits_only_a_success_response() {
     block_on(async {
-        let application = Application::new(CATALOG_ID, Counter::default(), || {
+        let application = Application::new(CATALOG_ID, Counter::default(), |_| {
             let mutate = Mutate::handler(|state: &Counter, _| Counter { count: state.count });
             button(text("Noop"), mutate.call())
         });
@@ -303,7 +342,7 @@ fn unchanged_unbound_state_emits_only_a_success_response() {
 #[test]
 fn standard_events_have_no_high_level_state_handler() {
     block_on(async {
-        let (mut app, messages) = Application::new(CATALOG_ID, Counter::default(), || {
+        let (mut app, messages) = Application::new(CATALOG_ID, Counter::default(), |_| {
             button(text("Event"), Event::new("notify"))
         })
         .mount("main")

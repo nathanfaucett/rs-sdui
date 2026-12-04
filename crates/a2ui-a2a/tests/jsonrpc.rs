@@ -55,9 +55,9 @@ fn catalogs() -> CatalogSet {
 }
 
 fn counted_application(evaluations: Arc<AtomicUsize>) -> sdui::Application<TodoApp> {
-    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move || {
+    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move |scope| {
         evaluations.fetch_add(1, Ordering::SeqCst);
-        TodoApp::view()
+        TodoApp::view(scope)
     })
 }
 

@@ -10,7 +10,7 @@ use a2ui::{
 use futures::executor::block_on;
 use sdui::{
     A2uiData, Action, Application, ApplicationError, CatalogDefinition, Command, Element,
-    IntoChildren, MaybeSend, MaybeSync,
+    IntoChildren, MaybeSend, MaybeSync, ViewScope,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -29,18 +29,18 @@ struct Counter {
     count: i64,
 }
 
-fn counter_view() -> Element {
+fn counter_view(scope: ViewScope<Counter>) -> Element {
     let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
         count: state.count + args.amount,
     });
     column((
-        text(Counter::paths().count()),
+        text(scope.paths().count()),
         button(text("Increment"), increment.call(1)),
     ))
 }
 
 fn counter_application(
-    view: impl Fn() -> Element + MaybeSend + MaybeSync + 'static,
+    view: impl Fn(ViewScope<Counter>) -> Element + MaybeSend + MaybeSync + 'static,
 ) -> Application<Counter> {
     Application::new(CATALOG_ID, Counter::default(), view)
 }
@@ -49,9 +49,9 @@ fn counter_application(
 fn mount_uses_caller_identity_and_materializes_the_template_once() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let template_evaluations = Arc::clone(&evaluations);
-    let (app, messages) = counter_application(move || {
+    let (app, messages) = counter_application(move |scope| {
         template_evaluations.fetch_add(1, Ordering::SeqCst);
-        counter_view()
+        counter_view(scope)
     })
     .mount("mounted.counter")
     .unwrap();
@@ -101,9 +101,9 @@ fn commands_execute_without_reevaluating_the_template() {
     block_on(async {
         let evaluations = Arc::new(AtomicUsize::new(0));
         let template_evaluations = Arc::clone(&evaluations);
-        let (mut app, _) = counter_application(move || {
+        let (mut app, _) = counter_application(move |scope| {
             template_evaluations.fetch_add(1, Ordering::SeqCst);
-            counter_view()
+            counter_view(scope)
         })
         .mount("mounted.counter")
         .unwrap();
@@ -147,9 +147,9 @@ fn snapshots_reuse_fixed_components_with_current_data() {
     block_on(async {
         let evaluations = Arc::new(AtomicUsize::new(0));
         let template_evaluations = Arc::clone(&evaluations);
-        let (mut app, messages) = counter_application(move || {
+        let (mut app, messages) = counter_application(move |scope| {
             template_evaluations.fetch_add(1, Ordering::SeqCst);
-            counter_view()
+            counter_view(scope)
         })
         .mount("mounted.counter")
         .unwrap();
@@ -174,9 +174,9 @@ fn snapshots_reuse_fixed_components_with_current_data() {
 fn close_uses_mount_identity_and_a_fresh_mount_materializes_once_again() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let first_evaluations = Arc::clone(&evaluations);
-    let (first, first_messages) = counter_application(move || {
+    let (first, first_messages) = counter_application(move |scope| {
         first_evaluations.fetch_add(1, Ordering::SeqCst);
-        counter_view()
+        counter_view(scope)
     })
     .mount("first.surface")
     .unwrap();
@@ -192,9 +192,9 @@ fn close_uses_mount_identity_and_a_fresh_mount_materializes_once_again() {
     assert_eq!(evaluations.load(Ordering::SeqCst), 1);
 
     let second_evaluations = Arc::clone(&evaluations);
-    let (_second, second_messages) = counter_application(move || {
+    let (_second, second_messages) = counter_application(move |scope| {
         second_evaluations.fetch_add(1, Ordering::SeqCst);
-        counter_view()
+        counter_view(scope)
     })
     .mount("second.surface")
     .unwrap();
@@ -217,7 +217,7 @@ fn nested_template_functions_also_run_only_during_mount() {
         let nested_evaluations = Arc::new(AtomicUsize::new(0));
         let root_counts = Arc::clone(&root_evaluations);
         let nested_counts = Arc::clone(&nested_evaluations);
-        let (mut app, _) = counter_application(move || {
+        let (mut app, _) = counter_application(move |_scope| {
             root_counts.fetch_add(1, Ordering::SeqCst);
             let nested_counts = Arc::clone(&nested_counts);
             let nested = move || {
@@ -250,7 +250,7 @@ fn nested_template_functions_also_run_only_during_mount() {
 
 #[test]
 fn generated_ids_are_uax31_and_unambiguous_for_underscore_keys() {
-    let (_app, messages) = Application::new(CATALOG_ID, Counter::default(), || {
+    let (_app, messages) = Application::new(CATALOG_ID, Counter::default(), |_| {
         Element::new(Component::new("", "Column"))
             .child("a_", column(text("Indexed")))
             .child(
@@ -282,14 +282,14 @@ fn generated_ids_are_uax31_and_unambiguous_for_underscore_keys() {
 
 #[test]
 fn mount_rejects_invalid_templates_and_initial_state() {
-    let template_error = Application::new(CATALOG_ID, Counter::default(), || {
+    let template_error = Application::new(CATALOG_ID, Counter::default(), |_| {
         Element::new(Component::new("", "Not a component"))
     })
     .mount("main")
     .unwrap_err();
     assert!(matches!(template_error, ApplicationError::InvalidView(_)));
 
-    let state_error = Application::new(CATALOG_ID, 1, || text("Invalid state"))
+    let state_error = Application::new(CATALOG_ID, 1, |_| text("Invalid state"))
         .mount("main")
         .unwrap_err();
     assert!(matches!(state_error, ApplicationError::InvalidState(_)));

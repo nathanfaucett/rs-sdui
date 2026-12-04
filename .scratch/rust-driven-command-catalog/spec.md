@@ -98,15 +98,16 @@ The official Basic Catalog remains JSON-driven for components and renderer funct
 - Native `Send` behavior and local WASM effect behavior remain target-specific as they are today.
 - Remove high-level application catalog injection and JSON-generated command registration methods. Do not retain compatibility shims for the superseded registration workflow.
 
-### 6. Catalog export and generation
+### 6. Catalog export and runtime delivery
 
 - Expose a public catalog-export operation for an unmounted application. It evaluates and collects the view without requiring a surface ID or returning runtime messages.
 - Export uses the same collector and command definitions as mount. No second catalog assembly implementation is permitted.
 - Export produces a standard schema-only A2UI v1.0 catalog with an empty component map, complete function declarations, dynamic common-type references, and the standard `anyFunction` union.
 - Output order is deterministic. Sort catalogs and functions by stable identifiers rather than hash-map or traversal order.
-- The Todo package provides a Rust catalog-generation command. Its normal mode writes the checked-in JSON artifact; its check mode compares output and fails when stale.
-- Package scripts delegate Todo catalog generation and checking to that Rust command. Generation needs no browser, WASM runtime, network access, or TypeScript command definitions.
-- The browser continues to import the checked-in JSON artifact through its existing catalog-loading adapter. The adapter is a consumer, not a source of truth.
+- A mounted application exposes the collected standard documents through `catalog_documents()`.
+- Worker and server hosts send those documents during connection bootstrap before the first A2UI message.
+- The generic browser connector registers schema-only catalogs with `Catalog.fromJson()` before processing the first surface. Server function implementations never leave their backend.
+- Todo keeps no checked-in command JSON, application-specific TypeScript catalog adapter, or catalog-generation binary.
 - Remove the Todo TypeScript command catalog, placeholder execution stubs, TypeScript-to-JSON command generation, and the Todo command catalog's Rust code-generation input.
 - Keep Basic Catalog attribution and generation unchanged. Remove dependencies and scripts left unused by the migration.
 
@@ -128,7 +129,7 @@ Use compile-time derive tests only for behavior unavailable at runtime: unsuppor
 ### Test coverage
 
 - A Rust-defined command exports the expected standard catalog declaration and emits the same view function-call JSON as the superseded generated builder.
-- The complete Todo catalog export preserves every command name, argument schema, enum value, description, catalog ID, and dynamic input reference.
+- The complete Todo runtime catalog preserves every command name, argument schema, enum value, description, catalog ID, and dynamic input reference.
 - Every Todo command succeeds through its view-originated call and produces the existing state and data-model outcomes.
 - Direct component-free calls share collected handlers with view calls, including a headless command with no action in the view.
 - Required, optional, empty, renamed, numeric, Boolean, and scalar-enum arguments validate and deserialize through the public runtime.
@@ -139,8 +140,8 @@ Use compile-time derive tests only for behavior unavailable at runtime: unsuppor
 - A handler declared for a different application state type fails collection with a useful error.
 - Pure transitions and effects cover success, handler failure, effect failure, argument failure, next-state serialization failure, and rollback.
 - Mount evaluates the view once. Commands, failures, and snapshots do not cause additional evaluations or component changes.
-- Exported bytes are deterministic across repeated collection, and check mode rejects a stale artifact.
-- The generated Todo artifact passes the existing Rust catalog parser and the browser's existing standard catalog loader.
+- Exported bytes are deterministic across repeated collection, and bootstrap registers catalogs before the first surface.
+- Runtime Todo catalog documents pass the existing Rust catalog parser and the browser's standard catalog loader.
 - Existing native transport and browser integration tests demonstrate unchanged action envelopes, synchronization, validation failures, and recovery behavior.
 
 ### Prior art and validation
@@ -163,6 +164,6 @@ Use compile-time derive tests only for behavior unavailable at runtime: unsuppor
 
 ## Further Notes
 
-The checked-in Todo command JSON remains useful for TypeScript and other non-Rust consumers, but it becomes a generated artifact that must not be edited directly. Rust owns both runtime behavior and schema generation.
+Todo command JSON is a runtime interoperability document, not a repository file. Rust owns runtime behavior and schema generation. Hosts deliver the collected documents directly to clients during connection bootstrap.
 
 The shared collector is the key seam: runtime registration and exported JSON must come from one view walk and one command definition model. This prevents the exported contract from drifting from executable behavior.

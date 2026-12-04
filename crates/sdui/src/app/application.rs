@@ -15,7 +15,6 @@ use crate::ApplicationError;
 #[cfg(feature = "function")]
 use crate::function::error;
 
-#[cfg(feature = "function")]
 use serde_json::Value;
 
 #[cfg(feature = "function")]
@@ -121,7 +120,9 @@ impl<S: Serialize + 'static> Application<S> {
         } = self;
         let data_model = serialize_state(&state)?;
         let parts = view().into_parts();
-        let commands = CollectedCommands::collect::<S>(parts.commands)?.into_registry::<S>()?;
+        let collected = CollectedCommands::collect::<S>(parts.commands)?;
+        let catalogs = collected.catalogs.clone();
+        let commands = collected.into_registry::<S>()?;
         let surface = CreateSurface::new(surface_id, catalog_id)
             .components(parts.components)
             .data_model(data_model);
@@ -134,6 +135,7 @@ impl<S: Serialize + 'static> Application<S> {
                 state,
                 bindings,
                 commands,
+                catalogs,
             },
             messages,
         ))
@@ -150,6 +152,8 @@ pub struct MountedApplication<S> {
     bindings: BTreeSet<String>,
     #[cfg(feature = "function")]
     commands: Option<CommandRegistry<S>>,
+    #[cfg(feature = "function")]
+    catalogs: Vec<Value>,
 }
 
 impl<S: fmt::Debug> fmt::Debug for MountedApplication<S> {
@@ -165,6 +169,19 @@ impl<S> MountedApplication<S> {
     #[must_use]
     pub const fn state(&self) -> &S {
         &self.state
+    }
+
+    /// Returns the standard catalog documents collected from the mounted view.
+    #[must_use]
+    pub fn catalog_documents(&self) -> &[Value] {
+        #[cfg(feature = "function")]
+        {
+            &self.catalogs
+        }
+        #[cfg(not(feature = "function"))]
+        {
+            &[]
+        }
     }
 
     /// Clones the fixed components and current data for a newly connected renderer.

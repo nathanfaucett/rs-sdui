@@ -4,7 +4,6 @@ import { basicCatalog } from "@sdui/a2ui-svelte-basic";
 import { connectMessageProcessor, type Transport } from "@sdui/web";
 import { mount, unmount } from "svelte";
 import type { MountedA2ui } from "./mount-types.js";
-import { todoCatalog } from "./todo-catalog.js";
 
 /** Mounts one Svelte Basic renderer and a fresh processor for one transport session. */
 export function mountSvelteA2ui(
@@ -22,7 +21,7 @@ export function mountSvelteA2ui(
   };
 
   const mounted = connectMessageProcessor(transport, (outboundListener) => {
-    const processor = new MessageProcessor<ViewComponent>([basicCatalog, todoCatalog], undefined, {
+    const processor = new MessageProcessor<ViewComponent>([basicCatalog], undefined, {
       unifiedOutbound: true,
       outboundListener,
       errorHandler: (error) => console.error("A2UI renderer error", error),

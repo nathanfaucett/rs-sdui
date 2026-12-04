@@ -4,6 +4,7 @@ import type { AgentToRendererMessage, RendererToAgentMessage } from "@a2ui/web_c
 
 export interface WorkerApplication {
   initial_messages(surfaceId: string): string;
+  catalog_documents(): string;
   snapshot_messages(): string;
   handle_message(input: string): Promise<string>;
 }
@@ -25,6 +26,10 @@ export function startApplicationWorker(options: ApplicationWorkerOptions): void 
     return JSON.parse(json) as AgentToRendererMessage[];
   }
 
+  function decodeCatalogDocuments(json: string): unknown[] {
+    return JSON.parse(json) as unknown[];
+  }
+
   async function startApplication(): Promise<void> {
     await options.initialize();
     // New ports receive snapshots, so startup messages must not also be broadcast.
@@ -42,7 +47,7 @@ export function startApplicationWorker(options: ApplicationWorkerOptions): void 
     });
   }
 
-  function post(port: MessagePort, message: AgentToRendererMessage): boolean {
+  function post(port: MessagePort, message: unknown): boolean {
     try {
       port.postMessage(message);
       return true;
@@ -78,6 +83,7 @@ export function startApplicationWorker(options: ApplicationWorkerOptions): void 
 
     enqueue(async () => {
       await applicationReady;
+      if (!post(port, decodeCatalogDocuments(application.catalog_documents()))) return;
       for (const message of decodeMessages(application.snapshot_messages())) {
         if (!post(port, message)) return;
       }

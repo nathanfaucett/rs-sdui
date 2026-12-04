@@ -117,13 +117,15 @@ async fn handle_socket(
     session: SharedSession,
 ) -> io::Result<()> {
     let (mut outbound, mut inbound) = socket.split();
-    let (snapshot, mut updates) = {
+    let (catalogs, snapshot, mut updates) = {
         let session = session.lock().await;
         let updates = session.updates.subscribe();
+        let catalogs = session.application.catalog_documents().to_vec();
         let snapshot = session.application.snapshot();
         drop(session);
-        (snapshot, updates)
+        (catalogs, snapshot, updates)
     };
+    send_catalogs(&mut outbound, &catalogs).await?;
     send(&mut outbound, &snapshot).await?;
 
     loop {
@@ -178,6 +180,14 @@ async fn handle_socket(
     Ok(())
 }
 
+async fn send_catalogs(outbound: &mut Outbound, catalogs: &[serde_json::Value]) -> io::Result<()> {
+    let json = serde_json::to_string(catalogs).map_err(io::Error::other)?;
+    outbound
+        .send(Message::Text(json.into()))
+        .await
+        .map_err(io::Error::other)
+}
+
 async fn send(outbound: &mut Outbound, message: &AgentToRendererMessage) -> io::Result<()> {
     let json = serde_json::to_string(message).map_err(io::Error::other)?;
     outbound
@@ -224,6 +234,10 @@ mod tests {
 
         let mut first = connect(address, "native-commands").await;
         let mut second = connect(address, "native-commands").await;
+        let catalogs = receive(&mut first).await;
+        assert_eq!(catalogs[0]["catalogId"], "todo:commands");
+        assert!(catalogs[0]["functions"]["addTodo"].is_object());
+        assert_eq!(receive(&mut second).await, catalogs);
         let initial = receive(&mut first).await;
         assert_eq!(receive(&mut second).await, initial);
         let add_action = initial["createSurface"]["components"]
@@ -302,6 +316,7 @@ mod tests {
         }
 
         let mut late = connect(address, "native-commands").await;
+        assert_eq!(receive(&mut late).await, catalogs);
         let late_snapshot = receive(&mut late).await;
         assert_eq!(
             late_snapshot["createSurface"]["components"],
@@ -380,12 +395,14 @@ mod tests {
         );
 
         let mut final_client = connect(address, "native-commands").await;
+        assert_eq!(receive(&mut final_client).await, catalogs);
         assert_eq!(
             receive(&mut final_client).await["createSurface"]["dataModel"],
             unchanged_model
         );
 
         let mut independent = connect(address, "native-independent").await;
+        assert_eq!(receive(&mut independent).await, catalogs);
         let independent_snapshot = receive(&mut independent).await;
         assert_eq!(
             independent_snapshot["createSurface"]["dataModel"]["todos"],

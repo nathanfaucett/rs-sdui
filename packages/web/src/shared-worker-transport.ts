@@ -18,8 +18,21 @@ export class SharedWorkerTransport implements Transport {
     const port = worker.port;
     const stream = createAgentMessageStream();
     let closed = false;
+    let catalogsPending = true;
+    let resolveCatalogs!: (documents: unknown[]) => void;
+    const catalogs = new Promise<unknown[]>((resolve) => {
+      resolveCatalogs = resolve;
+    });
 
     const onMessage = (event: MessageEvent<unknown>) => {
+      if (catalogsPending) {
+        catalogsPending = false;
+        if (Array.isArray(event.data)) {
+          resolveCatalogs(event.data);
+          return;
+        }
+        resolveCatalogs([]);
+      }
       const parsed = AgentToRendererMessageSchema.safeParse(event.data);
       if (parsed.success) {
         stream.publish(parsed.data);
@@ -44,6 +57,10 @@ export class SharedWorkerTransport implements Transport {
     const finish = (error?: TransportError): void => {
       if (closed) return;
       closed = true;
+      if (catalogsPending) {
+        catalogsPending = false;
+        resolveCatalogs([]);
+      }
       worker.removeEventListener("error", onError);
       port.removeEventListener("message", onMessage);
       port.removeEventListener("messageerror", onMessageError);
@@ -61,6 +78,7 @@ export class SharedWorkerTransport implements Transport {
     port.start();
 
     return {
+      catalogs,
       messages: stream.messages,
       send: (message) => {
         if (closed) return;

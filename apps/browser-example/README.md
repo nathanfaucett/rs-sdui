@@ -74,19 +74,18 @@ pnpm install
 
 The document root uses the `dark` class to select the dark tokens from the same Basic theme. No demo-specific theme variables are needed. Consumers do not need to scan `node_modules` for component classes. See `packages/a2ui-svelte-basic/README.md` for package installation and ownership details.
 
-## Catalog generation and custom catalogs
+## Catalogs
 
-The Basic package owns canonical Zod 4 authoring definitions. `catalog.json` is generated, checked into Git, and loaded by the Svelte runtime through `Catalog.fromJson()`. The browser root entries do not import Zod 4 or authoring code.
+The Basic package owns canonical Zod 4 authoring definitions. Its `catalog.json` is generated, checked into Git, and loaded by the Svelte runtime through `Catalog.fromJson()`.
 
 ```sh
 pnpm --filter @sdui/a2ui-svelte-basic run generate:catalog
 pnpm --filter @sdui/a2ui-svelte-basic run check:catalog
-pnpm --filter @sdui/todo run check:catalog
 ```
 
-`../todo/build.rs` resolves only the checked-in Basic file from `CARGO_MANIFEST_DIR`. Cargo never invokes pnpm. Rust definitions in `../todo/src/view.rs` own the application commands, and `pnpm --filter @sdui/todo run check:catalog` checks deterministic Rust regeneration of `../todo/catalog.json`. `src/todo-catalog.ts` loads the same document with the official `Catalog.fromJson()` so the browser processor validates and routes every Todo command. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
+`../todo/build.rs` resolves only that Basic file from `CARGO_MANIFEST_DIR`. `../todo/BASIC-NOTICE` records the official upstream commit and Apache License 2.0 attribution.
 
-Application-owned catalogs use `@sdui/a2ui-svelte/authoring` in Node-only generation code, `@sdui/a2ui-svelte/catalog-json` to emit JSON, and `@sdui/a2ui-svelte/runtime-catalog` to attach views and functions at runtime. Keep authoring definitions out of browser entry points. See `packages/a2ui-svelte/README.md` for the complete custom-catalog and reconnect examples.
+Todo commands have no checked-in schema or TypeScript adapter. Rust definitions in `../todo/src/view.rs` are the only source. Each mounted runtime exposes its collected documents through `catalog_documents()`. The SharedWorker and WebSocket server send the documents as one JSON array before the first A2UI message. `@sdui/web/connect` turns them into schema-only catalogs with `Catalog.fromJson()` and registers them before processing the first surface. The client never receives or executes Rust function implementations.
 
 ## Run
 

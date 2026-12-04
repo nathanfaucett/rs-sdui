@@ -6,6 +6,36 @@ import { settle } from "../../../packages/a2ui-svelte-basic/test/view-helpers.js
 import { mountSvelteA2ui } from "../src/mount-a2ui-svelte.ts";
 
 const CATALOG_ID = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
+const TODO_CATALOG_DOCUMENT = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "todo:commands",
+  protocolVersion: "1.0",
+  catalogId: "todo:commands",
+  components: {},
+  functions: {
+    addTodo: {
+      type: "object",
+      description: "Adds one Todo with a non-empty title.",
+      returnType: "void",
+      properties: {
+        "@call": { const: "addTodo" },
+        catalogId: { type: "string" },
+        args: {
+          type: "object",
+          properties: {
+            title: { $ref: "common_types.json#/$defs/DynamicString" },
+          },
+          required: ["title"],
+          additionalProperties: false,
+        },
+      },
+      required: ["@call", "args"],
+      unevaluatedProperties: false,
+      allowedCallers: "rendererOrAgent",
+    },
+  },
+  $defs: { anyFunction: { oneOf: [{ $ref: "#/functions/addTodo" }] } },
+};
 
 function todoSnapshot(title, surfaceId = "main") {
   return {
@@ -39,6 +69,7 @@ function testTransport(stream, sent = []) {
   return {
     connect() {
       return {
+        catalogs: Promise.resolve([TODO_CATALOG_DOCUMENT]),
         messages: stream.messages,
         send(message) {
           sent.push(message);
@@ -91,7 +122,11 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
 
   const direct = mounted.processor.callAgentFunction(
     "mount.selected",
-    { "@call": "addTodo", catalogId: "todo:commands", args: { title: "Ship A2UI" } },
+    {
+      "@call": "addTodo",
+      catalogId: "todo:commands",
+      args: { title: "Ship A2UI" },
+    },
     { functionCallId: "direct-add" }
   );
   assert.equal(sent.length, 2);
@@ -115,7 +150,11 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
 
   stream.publish({
     version: "1.0",
-    updateDataModel: { surfaceId: "mount.selected", path: "/draft", value: "Ship A2UI" },
+    updateDataModel: {
+      surfaceId: "mount.selected",
+      path: "/draft",
+      value: "Ship A2UI",
+    },
   });
   await settle();
   assert.match(document.body.textContent, /Ship A2UI/);
@@ -129,7 +168,10 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
     version: "1.0",
     agentFunctionResponse: {
       functionCallId: "invalid-add",
-      error: { code: "EXECUTION_ERROR", message: "Enter a non-whitespace title" },
+      error: {
+        code: "EXECUTION_ERROR",
+        message: "Enter a non-whitespace title",
+      },
     },
   });
   await assert.rejects(invalid, (error) => {
@@ -138,7 +180,10 @@ test("Svelte mounts Todo messages, sends actions, updates, and cleans up deletio
     return true;
   });
 
-  stream.publish({ version: "1.0", deleteSurface: { surfaceId: "mount.selected" } });
+  stream.publish({
+    version: "1.0",
+    deleteSurface: { surfaceId: "mount.selected" },
+  });
   await settle();
   assert.equal(document.body.textContent.trim(), "");
 });

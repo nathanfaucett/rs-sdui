@@ -66,7 +66,10 @@ test("connects a configured processor and validates outbound messages", async ()
     };
     const response = {
       version: "1.0",
-      rendererFunctionResponse: { functionCallId: "stale-response", value: null },
+      rendererFunctionResponse: {
+        functionCallId: "stale-response",
+        value: null,
+      },
     };
     const error = {
       version: "1.0",
@@ -89,6 +92,42 @@ test("connects a configured processor and validates outbound messages", async ()
   } finally {
     console.error = originalConsoleError;
   }
+});
+
+test("registers runtime catalogs before processing messages", async () => {
+  const order = [];
+  const document = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "test:commands",
+    protocolVersion: "1.0",
+    catalogId: "test:commands",
+    components: {},
+    functions: {},
+  };
+  const connected = connectMessageProcessor(
+    {
+      connect() {
+        return {
+          catalogs: Promise.resolve([document]),
+          messages: (async function* () {
+            order.push("message");
+            yield { version: "1.0", deleteSurface: { surfaceId: "main" } };
+          })(),
+          send() {},
+          close() {},
+        };
+      },
+    },
+    () => ({
+      addCatalog(catalog) {
+        order.push(catalog.id);
+      },
+      processMessages() {},
+    })
+  );
+
+  await connected.done;
+  assert.deepEqual(order, ["test:commands", "message"]);
 });
 
 test("rejects done and closes the transport when the transport stream fails", async () => {

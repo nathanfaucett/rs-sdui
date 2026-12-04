@@ -58,6 +58,19 @@ impl<S: Serialize + 'static> WasmApplication<S> {
         }
     }
 
+    /// Serializes the standard catalog documents collected from the mounted view.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for concurrent borrows, an unmounted application, or JSON serialization.
+    pub fn catalog_documents(&self) -> Result<String, JsValue> {
+        let slot = self.application.try_borrow().map_err(js_error)?;
+        let Some(LocalApplication::Mounted(application)) = slot.as_ref() else {
+            return Err(js_error("the local application is not mounted"));
+        };
+        serde_json::to_string(application.catalog_documents()).map_err(js_error)
+    }
+
     /// Serializes a complete surface snapshot for a newly connected renderer.
     ///
     /// # Errors

@@ -179,7 +179,7 @@ let (mounted, initial_messages) = application.mount("counter")?;
 
 The existing view walk collects handlers from actions, nested children, and disconnected list templates. Mount installs the collected registry. Direct `callAgentFunction` messages and rendered calls therefore share behavior without central registration. Use `.command(handler)` on any element to declare a headless command with no button action. Neither operation serializes Rust callbacks.
 
-`export_catalogs()` uses the same collector without mounting a surface. It returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. Serialize these values as generated interoperability artifacts; Rust remains the source of truth.
+`export_catalogs()` uses the same collector without mounting a surface. It returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. `MountedApplication::catalog_documents()` exposes the same documents after mount. Hosts can send them during connection bootstrap so generic clients can register schemas before the first surface. Rust remains the source of truth; no checked-in application command JSON is required.
 
 Calls are validated against the collected catalog and deserialized into the Rust argument type before the transition runs. A successful command commits the next state, emits path-scoped `updateDataModel` messages, and then emits its correlated `agentFunctionResponse` with `value: null`. `state()` and `snapshot()` expose the committed state. Validation, transition, effect, and next-state serialization failures emit no updates, preserve the previous state, and return a correlated standard function error.
 

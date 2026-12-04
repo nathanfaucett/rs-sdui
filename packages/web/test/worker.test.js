@@ -4,6 +4,14 @@ import { startApplicationWorker } from "../dist/worker.js";
 
 const SURFACE_ID = "worker.mount";
 const CATALOG_ID = "test:catalog";
+const CATALOGS = [
+  {
+    protocolVersion: "1.0",
+    catalogId: CATALOG_ID,
+    components: {},
+    functions: {},
+  },
+];
 
 class MockPort {
   messages = [];
@@ -55,6 +63,10 @@ test("worker supplies mount identity before snapshots and serialized actions", a
       calls.push(["initial", surfaceId]);
       return JSON.stringify([surfaceMessage("initial")]);
     },
+    catalog_documents() {
+      calls.push(["catalogs"]);
+      return JSON.stringify(CATALOGS);
+    },
     snapshot_messages() {
       calls.push(["snapshot"]);
       return JSON.stringify([surfaceMessage("snapshot")]);
@@ -65,7 +77,11 @@ test("worker supplies mount identity before snapshots and serialized actions", a
       return JSON.stringify([
         {
           version: "1.0",
-          updateDataModel: { surfaceId: SURFACE_ID, path: "/value", value: "updated" },
+          updateDataModel: {
+            surfaceId: SURFACE_ID,
+            path: "/value",
+            value: "updated",
+          },
         },
       ]);
     },
@@ -87,14 +103,14 @@ test("worker supplies mount identity before snapshots and serialized actions", a
   assert.equal(first.messages.length, 0);
 
   finishInitialization();
-  await waitFor(() => first.messages.length === 1);
+  await waitFor(() => first.messages.length === 2);
   assert.deepEqual(calls.slice(0, 2), [["initialize"], ["initial", SURFACE_ID]]);
-  assert.deepEqual(first.messages, [surfaceMessage("snapshot")]);
+  assert.deepEqual(first.messages, [CATALOGS, surfaceMessage("snapshot")]);
 
   const second = new MockPort();
   workerScope.onconnect({ ports: [second] });
-  await waitFor(() => second.messages.length === 1);
-  assert.deepEqual(second.messages, [surfaceMessage("snapshot")]);
+  await waitFor(() => second.messages.length === 2);
+  assert.deepEqual(second.messages, [CATALOGS, surfaceMessage("snapshot")]);
   assert.equal(calls.filter(([name]) => name === "initial").length, 1);
 
   const action = {
@@ -108,14 +124,18 @@ test("worker supplies mount identity before snapshots and serialized actions", a
     },
   };
   first.onmessage({ data: action });
-  await waitFor(() => first.messages.length === 2 && second.messages.length === 2);
+  await waitFor(() => first.messages.length === 3 && second.messages.length === 3);
 
   const update = {
     version: "1.0",
-    updateDataModel: { surfaceId: SURFACE_ID, path: "/value", value: "updated" },
+    updateDataModel: {
+      surfaceId: SURFACE_ID,
+      path: "/value",
+      value: "updated",
+    },
   };
-  assert.deepEqual(first.messages[1], update);
-  assert.deepEqual(second.messages[1], update);
+  assert.deepEqual(first.messages[2], update);
+  assert.deepEqual(second.messages[2], update);
   assert.deepEqual(calls.at(-1), ["message", action]);
 });
 
@@ -133,6 +153,9 @@ test("worker accepts the complete standard renderer message union in order", asy
     initial_messages() {
       return JSON.stringify([surfaceMessage("initial")]);
     },
+    catalog_documents() {
+      return JSON.stringify(CATALOGS);
+    },
     snapshot_messages() {
       return JSON.stringify([surfaceMessage("snapshot")]);
     },
@@ -148,7 +171,7 @@ test("worker accepts the complete standard renderer message union in order", asy
   });
   const port = new MockPort();
   workerScope.onconnect({ ports: [port] });
-  await waitFor(() => port.messages.length === 1);
+  await waitFor(() => port.messages.length === 2);
 
   const messages = [
     {
@@ -165,7 +188,10 @@ test("worker accepts the complete standard renderer message union in order", asy
     },
     {
       version: "1.0",
-      rendererFunctionResponse: { functionCallId: "stale-response", value: null },
+      rendererFunctionResponse: {
+        functionCallId: "stale-response",
+        value: null,
+      },
     },
     {
       version: "1.0",
@@ -181,5 +207,5 @@ test("worker accepts the complete standard renderer message union in order", asy
 
   assert.deepEqual(received, messages);
   assert.equal("sourceComponentId" in received[0].callAgentFunction, false);
-  assert.equal(port.messages.length, 1);
+  assert.equal(port.messages.length, 2);
 });

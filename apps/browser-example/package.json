@@ -23,7 +23,6 @@
     "@sdui/a2ui-svelte": "workspace:*",
     "@sdui/a2ui-svelte-basic": "workspace:*",
     "@sdui/web": "workspace:*",
-
     "svelte": "5.59.2"
   },
   "devDependencies": {

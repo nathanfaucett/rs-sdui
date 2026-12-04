@@ -1,4 +1,5 @@
 import type { ComponentApi, MessageProcessor, OutboundMessageListener } from "@a2ui/web_core";
+import { Catalog } from "@a2ui/web_core";
 import { RendererToAgentMessageSchema } from "@a2ui/web_core/v1_0";
 import type { Connection, Transport } from "./transport.js";
 
@@ -30,6 +31,11 @@ export function connectMessageProcessor<T extends ComponentApi>(
   connection = transport.connect();
   const consume = async () => {
     try {
+      for (const document of (await connection.catalogs) ?? []) {
+        processor.addCatalog(
+          Catalog.fromJson(document as Record<string, unknown>) as Catalog<ComponentApi>
+        );
+      }
       for await (const message of connection.messages) processor.processMessages(message);
     } catch (error) {
       connection.close();

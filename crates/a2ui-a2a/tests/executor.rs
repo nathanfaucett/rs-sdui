@@ -341,16 +341,22 @@ async fn registered_function_error_does_not_fall_back_to_an_application_command(
     let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, {
         let handler_calls = Arc::clone(&handler_calls);
         move || {
-            let catalogs = CatalogSet::new([
+            let mut inputs = vec![
                 Catalog::from_json(include_str!(
                     "../../../packages/a2ui-svelte-basic/catalog.json"
                 ))
                 .unwrap(),
                 Catalog::from_json(include_str!("../../sdui/tests/function/test_catalog.json"))
                     .unwrap(),
-                Catalog::from_json(include_str!("../../../apps/todo/catalog.json")).unwrap(),
-            ])
-            .unwrap();
+            ];
+            inputs.extend(
+                application()
+                    .export_catalogs()
+                    .unwrap()
+                    .into_iter()
+                    .map(|document| Catalog::from_value(document).unwrap()),
+            );
+            let catalogs = CatalogSet::new(inputs).unwrap();
             let mut processor = RendererMessageProcessor::new(catalogs);
             processor
                 .agent_functions_mut()

@@ -91,12 +91,14 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
 
   const first = new MockPort();
   workerScope.onconnect({ ports: [first] });
-  await waitFor(() => first.messages.length === 1 && initialMessages.length === 1);
+  await waitFor(() => first.messages.length === 2 && initialMessages.length === 1);
 
   assert.deepEqual(initialSurfaceIds, [SURFACE_ID]);
   const initial = initialMessages[0].createSurface;
   assert.equal(initial.surfaceId, SURFACE_ID);
-  const firstSnapshot = first.messages[0].createSurface;
+  assert.equal(first.messages[0][0].catalogId, TODO_CATALOG_ID);
+  assert.ok(first.messages[0][0].functions.addTodo);
+  const firstSnapshot = first.messages[1].createSurface;
   assert.equal(firstSnapshot.surfaceId, SURFACE_ID);
   assert.deepEqual(firstSnapshot, initial);
 
@@ -120,8 +122,8 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
 
   const second = new MockPort();
   workerScope.onconnect({ ports: [second] });
-  await waitFor(() => second.messages.length === 1);
-  assert.deepEqual(second.messages[0].createSurface, initial);
+  await waitFor(() => second.messages.length === 2);
+  assert.deepEqual(second.messages[1].createSurface, initial);
 
   async function execute(id, message) {
     const start = first.messages.length;
@@ -168,8 +170,8 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
 
   const late = new MockPort();
   workerScope.onconnect({ ports: [late] });
-  await waitFor(() => late.messages.length === 1);
-  const lateSnapshot = late.messages[0].createSurface;
+  await waitFor(() => late.messages.length === 2);
+  const lateSnapshot = late.messages[1].createSurface;
   assert.equal(lateSnapshot.surfaceId, SURFACE_ID);
   assert.deepEqual(lateSnapshot.components, initial.components);
   assert.deepEqual(lateSnapshot.dataModel.todos, [
@@ -223,8 +225,8 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
 
   const final = new MockPort();
   workerScope.onconnect({ ports: [final] });
-  await waitFor(() => final.messages.length === 1);
-  assert.deepEqual(final.messages[0].createSurface.dataModel, unchangedDataModel);
+  await waitFor(() => final.messages.length === 2);
+  assert.deepEqual(final.messages[1].createSurface.dataModel, unchangedDataModel);
 
   const start = first.messages.length;
   first.onmessage({
@@ -257,5 +259,5 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
   });
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(first.messages.length, start);
-  assert.deepEqual(final.messages[0].createSurface.dataModel, unchangedDataModel);
+  assert.deepEqual(final.messages[1].createSurface.dataModel, unchangedDataModel);
 });

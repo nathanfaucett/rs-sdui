@@ -28,6 +28,8 @@ export interface AgentMessageStream {
 }
 
 export interface Connection {
+  /** Standard catalog documents sent before the first A2UI message, when provided. */
+  catalogs?: Promise<unknown[]>;
   messages: AsyncIterable<AgentToRendererMessage>;
   send(message: RendererToAgentMessage): void;
   close(): void;

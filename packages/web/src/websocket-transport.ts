@@ -6,6 +6,11 @@ export function webSocketConnection(socket: WebSocket): Connection {
   const pending: string[] = [];
   let closed = false;
   let opened = false;
+  let catalogsPending = true;
+  let resolveCatalogs!: (documents: unknown[]) => void;
+  const catalogs = new Promise<unknown[]>((resolve) => {
+    resolveCatalogs = resolve;
+  });
 
   function removeListeners(): void {
     socket.removeEventListener("open", onOpen);
@@ -16,6 +21,10 @@ export function webSocketConnection(socket: WebSocket): Connection {
   function finish(error?: unknown): void {
     if (closed) return;
     closed = true;
+    if (catalogsPending) {
+      catalogsPending = false;
+      resolveCatalogs([]);
+    }
     pending.length = 0;
     removeListeners();
     socket.close();
@@ -47,7 +56,16 @@ export function webSocketConnection(socket: WebSocket): Connection {
     }
 
     try {
-      const parsed = AgentToRendererMessageSchema.safeParse(JSON.parse(event.data));
+      const message = JSON.parse(event.data) as unknown;
+      if (catalogsPending) {
+        catalogsPending = false;
+        if (Array.isArray(message)) {
+          resolveCatalogs(message);
+          return;
+        }
+        resolveCatalogs([]);
+      }
+      const parsed = AgentToRendererMessageSchema.safeParse(message);
       if (parsed.success) {
         stream.publish(parsed.data);
       } else {
@@ -76,6 +94,7 @@ export function webSocketConnection(socket: WebSocket): Connection {
   socket.addEventListener("close", onClose);
 
   return {
+    catalogs,
     messages: stream.messages,
     send: (message) => {
       if (closed) return;

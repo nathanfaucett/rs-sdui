@@ -4,8 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate:catalog": "cargo run -p sdui-todo --bin catalog",
-    "check:catalog": "cargo run -p sdui-todo --bin catalog -- --check",
-    "check": "pnpm run check:catalog"
+    "check": "cargo test -p sdui-todo"
   }
 }

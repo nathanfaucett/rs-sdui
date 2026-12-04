@@ -15,6 +15,11 @@ macro_rules! export_application {
         }
 
         #[::wasm_bindgen::prelude::wasm_bindgen]
+        pub fn catalog_documents() -> Result<String, ::wasm_bindgen::JsValue> {
+            APPLICATION.with($crate::WasmApplication::catalog_documents)
+        }
+
+        #[::wasm_bindgen::prelude::wasm_bindgen]
         pub fn snapshot_messages() -> Result<String, ::wasm_bindgen::JsValue> {
             APPLICATION.with($crate::WasmApplication::snapshot_messages)
         }

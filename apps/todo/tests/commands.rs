@@ -378,10 +378,24 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
 }
 
 #[test]
-fn rust_catalog_export_matches_the_checked_in_standard_artifact() {
-    let generated = sdui_todo::catalog_json().expect("Rust catalog export");
-    assert_eq!(generated, include_str!("../catalog.json"));
-    CatalogSet::from_json(&generated).expect("standard catalog validation");
+fn mounted_runtime_exposes_a_valid_standard_catalog() {
+    let (application, _) = application().mount("main").expect("mount");
+    let documents = application.catalog_documents();
+    assert_eq!(documents.len(), 1);
+    let catalogs = CatalogSet::from_json(&documents[0].to_string()).expect("catalog validation");
+    let catalog = catalogs
+        .get(COMMAND_CATALOG_ID)
+        .expect("Todo command catalog");
+    for name in [
+        "addTodo",
+        "renameTodo",
+        "toggleTodo",
+        "deleteTodo",
+        "setFilter",
+        "clearCompleted",
+    ] {
+        assert!(catalog.function(name).is_some(), "missing {name}");
+    }
 }
 
 fn call(id: &str, function_call: FunctionCall) -> RendererToAgentMessage {

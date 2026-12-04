@@ -4,10 +4,9 @@ Renderer-independent processor connections, browser transports, and SharedWorker
 
 This package does not mount components, create renderer elements, or depend on a UI framework. Use React, Svelte, Lit, native elements, or another A2UI-compatible renderer. The browser example mounts `@sdui/a2ui-svelte-basic`; other applications own their renderer adapters.
 
-
 ## Transport
 
-Every connection exposes inbound messages as an `AsyncIterable` and accepts standard outbound renderer messages. Worker names and transport URLs route sessions; they do not own or rewrite A2UI surface identity:
+Every connection exposes inbound messages as an `AsyncIterable` and accepts standard outbound renderer messages. A runtime can send one JSON array of standard catalog documents before its first A2UI message; the optional `connection.catalogs` promise exposes that bootstrap. Worker names and transport URLs route sessions; they do not own or rewrite A2UI surface identity:
 
 ```ts
 import { SharedWorkerTransport } from "@sdui/web";
@@ -30,7 +29,7 @@ connection.send(rendererMessage);
 
 Keep the worker URL inline in the `SharedWorker` constructor as shown. Vite requires this statically analyzable form to emit the worker and its WASM assets.
 
-`webSocketConnection` adapts an application-owned WebSocket to the same contract. Each text frame contains one standard A2UI JSON message:
+`webSocketConnection` adapts an application-owned WebSocket to the same contract. After optional catalog bootstrap, each text frame contains one standard A2UI JSON message:
 
 ```ts
 import { webSocketConnection } from "@sdui/web";
@@ -82,7 +81,7 @@ Keep future AG-UI, A2A, MCP, or other SDK-dependent adapters in transport-specif
 
 ## Message processor connection
 
-`connectMessageProcessor` validates outbound renderer messages, connects a transport, and passes inbound messages to the official `MessageProcessor`. The factory runs before connecting, so surface listeners are ready for the initial snapshot:
+`connectMessageProcessor` registers bootstrapped catalog documents with `Catalog.fromJson`, validates outbound renderer messages, connects a transport, and passes inbound messages to the official `MessageProcessor`. Catalog registration finishes before the first surface is processed. The factory runs before connecting, so surface listeners are ready for the initial snapshot:
 
 ```ts
 import { MessageProcessor } from "@a2ui/web_core";
@@ -115,13 +114,15 @@ import init, * as application from "./pkg/browser";
 startApplicationWorker({ application, initialize: init, surfaceId: "main" });
 ```
 
+The worker sends `application.catalog_documents()` as one JSON array before each new port's snapshot. These are schema declarations, not executable function implementations.
+
 The `sdui` Rust crate owns the `wasm_bindgen` lifecycle glue on WASM targets. Declare the application constructor and state type in the WASM crate:
 
 ```rust
 sdui::export_application!(crate::application, crate::TodoApp);
 ```
 
-The invoking Rust crate must depend directly on `wasm-bindgen`. The macro exports `initial_messages(surface_id)`, `snapshot_messages()`, and async `handle_message(input)`. The worker passes its configured `surfaceId` to the one-shot Rust mount before any initial messages or snapshots are generated. The unmounted application contains no surface ID or component IDs. These functions exchange JSON strings containing only standard A2UI messages, including actions, agent-function calls, renderer-function responses, and renderer errors. TypeScript owns worker synchronization; Rust owns application execution and FFI. Neither layer rewrites surface identity in renderer or transport adapters.
+The invoking Rust crate must depend directly on `wasm-bindgen`. The macro exports `initial_messages(surface_id)`, `catalog_documents()`, `snapshot_messages()`, and async `handle_message(input)`. The worker passes its configured `surfaceId` to the one-shot Rust mount before any initial messages or snapshots are generated. The unmounted application contains no surface ID or component IDs. These functions exchange JSON strings containing only standard A2UI messages, including actions, agent-function calls, renderer-function responses, and renderer errors. TypeScript owns worker synchronization; Rust owns application execution and FFI. Neither layer rewrites surface identity in renderer or transport adapters.
 
 The mounted application has fixed generated components and independently registered catalog commands. Commands emit only `updateDataModel` and a correlated `agentFunctionResponse` after those updates, while snapshots reuse those components with current data and do not replay calls. Standard events and stale renderer responses have no high-level state effect. Standard `Event` and `updateComponents` messages still pass through transports and processors for low-level A2UI protocol producers; high-level static applications do not emit component updates or source-keyed Rust event transitions.
 
@@ -137,4 +138,4 @@ If the application owner stops, snapshot recovery is unavailable until the appli
 
 ## Scope
 
-The package provides no renderer, persistence, executor, catalog negotiation, authentication, connection recovery, or custom A2UI envelopes. Its only official SDK dependency is `@a2ui/web_core` for protocol types and schema validation.
+The package provides no renderer, persistence, executor, catalog negotiation beyond runtime bootstrap, authentication, connection recovery, or custom A2UI envelopes. Its only official SDK dependency is `@a2ui/web_core` for protocol types and schema validation.

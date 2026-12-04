@@ -5,8 +5,8 @@ use std::sync::{
 };
 
 use a2ui::{
-    AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, Component, DataBinding,
-    FunctionCall, FunctionResult, ProtocolVersion, RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, Component, FunctionCall,
+    FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
 use sdui::{A2uiData, Application, CatalogDefinition, Command, CommandValue, Element, Template};
@@ -29,7 +29,7 @@ struct Increment {
     amount: i64,
 }
 
-fn view() -> Element {
+fn view(_scope: sdui::ViewScope<Counter>) -> Element {
     let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
         count: state.count + args.amount,
     });
@@ -156,7 +156,8 @@ struct Clear {}
 )]
 fn typed_arguments_and_headless_commands_share_the_public_runtime() {
     fn application() -> Application<Form> {
-        Application::new(CATALOG_ID, Form::default(), || {
+        Application::new(CATALOG_ID, Form::default(), |scope| {
+            let paths = scope.paths();
             let set = SetValues::handler(|_state: &Form, args: SetValues| Form {
                 name: args.user_name,
                 count: args.count,
@@ -173,13 +174,8 @@ fn typed_arguments_and_headless_commands_share_the_public_runtime() {
             column((
                 button(
                     text("Set"),
-                    set.call(
-                        DataBinding::new("name"),
-                        DataBinding::new("count"),
-                        true,
-                        Filter::Active,
-                    )
-                    .note("from view"),
+                    set.call(paths.name(), paths.count(), true, Filter::Active)
+                        .note("from view"),
                 ),
                 text("Headless").command(clear),
             ))
@@ -223,8 +219,8 @@ fn typed_arguments_and_headless_commands_share_the_public_runtime() {
                 "@call": "setValues",
                 "catalogId": CATALOG_ID,
                 "args": {
-                    "userName": {"@path": "name"},
-                    "count": {"@path": "count"},
+                    "userName": {"@path": "/name"},
+                    "count": {"@path": "/count"},
                     "enabled": true,
                     "filter": "active",
                     "note": "from view"
@@ -310,7 +306,7 @@ struct ListItem {
 }
 
 fn nested_application(evaluations: Arc<AtomicUsize>) -> Application<ListState> {
-    Application::new(CATALOG_ID, ListState::default(), move || {
+    Application::new(CATALOG_ID, ListState::default(), move |scope| {
         evaluations.fetch_add(1, Ordering::SeqCst);
         let increment = Increment::handler(|state: &ListState, args: Increment| ListState {
             count: state.count + args.amount,
@@ -325,10 +321,9 @@ fn nested_application(evaluations: Arc<AtomicUsize>) -> Application<ListState> {
                 "componentId",
                 [(Map::new(), button(text("Reference"), increment.call(3)))],
             ),
-            column(Template::new(
-                ListState::paths().items(),
-                button(text("Template"), increment.call(DataBinding::new("id"))),
-            )),
+            column(Template::new(scope.paths().items(), |item| {
+                button(text("Template"), increment.call(item.id()))
+            })),
         ))
     })
 }
@@ -362,7 +357,7 @@ fn collection_walks_all_child_relations_once_and_deduplicates_clones() {
 
 #[test]
 fn collection_rejects_conflicts_and_state_type_mismatches() {
-    let conflicting = Application::new(CATALOG_ID, Counter::default(), || {
+    let conflicting = Application::new(CATALOG_ID, Counter::default(), |_| {
         let first = Increment::handler(|state: &Counter, args: Increment| Counter {
             count: state.count + args.amount,
         });
@@ -386,7 +381,7 @@ fn collection_rejects_conflicts_and_state_type_mismatches() {
         assert!(error.to_string().contains("test:catalog:increment"));
     }
 
-    let mismatch = Application::new(CATALOG_ID, Counter::default(), || {
+    let mismatch = Application::new(CATALOG_ID, Counter::default(), |_| {
         text("Wrong state").command(Increment::handler(|_state: &Form, _args| Form::default()))
     });
     let error = mismatch.export_catalogs().unwrap_err();
@@ -402,7 +397,7 @@ struct Other {}
 
 #[test]
 fn collection_rejects_incompatible_catalog_metadata() {
-    let application = Application::new(CATALOG_ID, Counter::default(), || {
+    let application = Application::new(CATALOG_ID, Counter::default(), |_| {
         text("Metadata")
             .command(Clear::handler(|_state: &Counter, _args| Counter::default()))
             .command(Other::handler(|_state: &Counter, _args| Counter::default()))
@@ -425,7 +420,7 @@ struct Reject {}
 
 #[test]
 fn view_owned_effects_and_failures_preserve_runtime_contracts() {
-    let application = Application::new(CATALOG_ID, Counter::default(), || {
+    let application = Application::new(CATALOG_ID, Counter::default(), |_| {
         let load = Load::effect_handler(|_state: &Counter, _args: Load| {
             sdui::Effect::new(async { Ok(Counter { count: 42 }) })
         });

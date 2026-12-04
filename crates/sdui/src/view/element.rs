@@ -8,9 +8,9 @@ use serde_json::{Map, Value};
 
 use a2ui::{ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
 
-use crate::Action;
 #[cfg(feature = "function")]
 use crate::CommandRegistration;
+use crate::{A2uiData, Action, CollectionPath, StatePath};
 
 /// A catalog component and its nested children.
 ///
@@ -59,10 +59,15 @@ pub struct Template {
 }
 
 impl Template {
-    pub fn new(path: impl Into<DataBinding>, element: impl Into<Element>) -> Self {
+    pub fn new<T, E>(path: CollectionPath<T>, view: impl FnOnce(T::Path) -> E) -> Self
+    where
+        T: A2uiData,
+        E: Into<Element>,
+    {
+        let element = view(T::from_path(StatePath::relative())).into();
         Self {
-            path: path.into().path,
-            element: element.into(),
+            path: DataBinding::from(path).path,
+            element,
         }
     }
 }

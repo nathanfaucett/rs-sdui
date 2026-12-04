@@ -1,7 +1,7 @@
 use a2ui::{Event, RendererToAgentMessage};
 use futures::executor::block_on;
 use sdui::function::{CatalogSet, Dispatch, RendererMessageProcessor};
-use sdui::{A2uiData, Application, Element};
+use sdui::{A2uiData, Application, Element, ViewScope};
 use serde::Serialize;
 
 use crate::support::{CATALOG_ID, button, column, text};
@@ -11,9 +11,9 @@ struct Counter {
     count: i32,
 }
 
-fn view() -> Element {
+fn view(scope: ViewScope<Counter>) -> Element {
     column((
-        text(Counter::paths().count()),
+        text(scope.paths().count()),
         button(text("Notify"), Event::new("notify")),
     ))
 }

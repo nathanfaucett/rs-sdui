@@ -18,7 +18,7 @@ Cargo reads `packages/a2ui-svelte-basic/catalog.json` directly. It does not invo
 
 ## Commands and runtime catalogs
 
-Every Todo operation is defined in Rust beside its view. `application()` only selects initial state and the view; mount collects all six handlers and their schemas. Add binds `/draft`; rename, toggle, and delete bind the relative row `id` and `title` inside the standard Todo child template. Filter controls reuse one `setFilter` handler with the Rust `all`, `active`, or `completed` enum. Clear completed has no arguments. Unsigned Rust IDs need no floating-point conversion helper.
+Every Todo operation is defined in Rust beside its view. `application()` only selects initial state and the view; mount collects all six handlers and their schemas. Add binds the derived `/draft` path; rename, toggle, and delete use derived relative item paths inside the standard Todo child template. Filter controls reuse one `setFilter` handler with the Rust `all`, `active`, or `completed` enum. Clear completed has no arguments. Unsigned Rust IDs need no floating-point conversion helper.
 
 Strict argument schemas reject missing, unknown, and wrongly typed fields before Rust executes a transition. Rust also trims titles, rejects blank titles and invalid unsigned integer IDs, and checks for stale items. A direct component-free `callAgentFunction` and its fallback control execute the same collected handler. Successful commands emit path-scoped data updates before an empty correlated `agentFunctionResponse`; failed commands emit only a correlated error and preserve state.
 

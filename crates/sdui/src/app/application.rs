@@ -1,6 +1,6 @@
 use std::{collections::BTreeSet, fmt};
 
-use crate::{Element, MaybeSend, MaybeSync};
+use crate::{Element, MaybeSend, MaybeSync, ViewScope};
 #[cfg(feature = "function")]
 use a2ui::CallAgentFunctionMessage;
 #[cfg(not(feature = "function"))]
@@ -22,19 +22,19 @@ use super::command::{CollectedCommands, CommandRegistry};
 use super::{data, view::validate};
 
 #[cfg(not(target_arch = "wasm32"))]
-type View = Box<dyn Fn() -> Element + Send + Sync>;
+type View<S> = Box<dyn Fn(ViewScope<S>) -> Element + Send + Sync>;
 #[cfg(target_arch = "wasm32")]
-type View = Box<dyn Fn() -> Element>;
+type View<S> = Box<dyn Fn(ViewScope<S>) -> Element>;
 
 /// Owns initial serializable state and a state-independent declarative template.
 ///
-/// The template receives no state or component identity. Mount consumes this
-/// definition and supplies the surface identity.
+/// The template receives typed paths but no state or component identity. Mount
+/// consumes this definition and supplies the surface identity.
 #[must_use]
 pub struct Application<S> {
     catalog_id: String,
     state: S,
-    view: View,
+    view: View<S>,
 }
 
 impl<S: fmt::Debug> fmt::Debug for Application<S> {
@@ -50,13 +50,13 @@ impl<S: Serialize + 'static> Application<S> {
     /// Creates an unmounted application from owned state and a pure template function.
     pub fn new<F, V>(catalog_id: impl Into<String>, state: S, view: F) -> Self
     where
-        F: Fn() -> V + MaybeSend + MaybeSync + 'static,
+        F: Fn(ViewScope<S>) -> V + MaybeSend + MaybeSync + 'static,
         V: Into<Element>,
     {
         Self {
             catalog_id: catalog_id.into(),
             state,
-            view: Box::new(move || view().into()),
+            view: Box::new(move |scope| view(scope).into()),
         }
     }
 
@@ -67,7 +67,7 @@ impl<S: Serialize + 'static> Application<S> {
     /// Returns an error when command declarations conflict or target another state type.
     #[cfg(feature = "function")]
     pub fn export_catalogs(&self) -> Result<Vec<Value>, ApplicationError> {
-        let parts = (self.view)().into_parts();
+        let parts = (self.view)(ViewScope::root()).into_parts();
         Ok(CollectedCommands::collect::<S>(parts.commands)?.catalogs)
     }
 
@@ -83,7 +83,7 @@ impl<S: Serialize + 'static> Application<S> {
         surface_id: impl Into<String>,
     ) -> Result<(MountedApplication<S>, Vec<AgentToRendererMessage>), ApplicationError> {
         let data_model = serialize_state(&self.state)?;
-        let parts = (self.view)().into_parts();
+        let parts = (self.view)(ViewScope::root()).into_parts();
         let surface = CreateSurface::new(surface_id, self.catalog_id)
             .components(parts.components)
             .data_model(data_model);
@@ -119,7 +119,7 @@ impl<S: Serialize + 'static> Application<S> {
             view,
         } = self;
         let data_model = serialize_state(&state)?;
-        let parts = view().into_parts();
+        let parts = view(ViewScope::root()).into_parts();
         let collected = CollectedCommands::collect::<S>(parts.commands)?;
         let catalogs = collected.catalogs.clone();
         let commands = collected.into_registry::<S>()?;

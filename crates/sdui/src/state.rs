@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 
 use serde_json::{Number, Value};
 
-use a2ui::DataBinding;
+use a2ui::{DataBinding, DynamicString};
 
 /// A type that can produce a typed path into its serialized JSON value.
 ///
@@ -18,28 +18,112 @@ pub trait A2uiData {
 /// The serialized path carried by generated field builders.
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StatePath(String);
+pub struct StatePath {
+    value: String,
+    relative: bool,
+}
 
 impl StatePath {
     #[must_use]
     pub const fn root() -> Self {
-        Self(String::new())
+        Self {
+            value: String::new(),
+            relative: false,
+        }
+    }
+
+    #[must_use]
+    pub const fn relative() -> Self {
+        Self {
+            value: String::new(),
+            relative: true,
+        }
     }
 
     #[must_use]
     pub fn child(&self, name: &str) -> Self {
         let name = name.replace('~', "~0").replace('/', "~1");
-        Self(format!("{}/{name}", self.0))
+        self.segment(&name)
     }
 
     #[must_use]
     pub fn index(&self, index: usize) -> Self {
-        Self(format!("{}/{index}", self.0))
+        self.segment(&index.to_string())
+    }
+
+    fn segment(&self, segment: &str) -> Self {
+        let separator = if self.relative && self.value.is_empty() {
+            ""
+        } else {
+            "/"
+        };
+        Self {
+            value: format!("{}{separator}{segment}", self.value),
+            relative: self.relative,
+        }
     }
 
     #[must_use]
     pub fn into_string(self) -> String {
-        self.0
+        self.value
+    }
+}
+
+/// Supplies the state paths visible to one declarative application view.
+#[derive(Clone, Debug)]
+pub struct ViewScope<S> {
+    path: StatePath,
+    marker: PhantomData<fn() -> S>,
+}
+
+impl<S> ViewScope<S> {
+    pub(crate) const fn root() -> Self {
+        Self {
+            path: StatePath::root(),
+            marker: PhantomData,
+        }
+    }
+}
+
+impl<S: A2uiData> ViewScope<S> {
+    /// Returns strict paths rooted at this application's state slot.
+    #[must_use]
+    pub fn paths(self) -> S::Path {
+        S::from_path(self.path)
+    }
+}
+
+/// Builds formatting-function text with typed path placeholders.
+///
+/// Write `${name}` in the template, then attach the corresponding path with
+/// `.path("name", path)`. Replacement also works inside nested expressions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormatTemplate(String);
+
+impl FormatTemplate {
+    #[must_use]
+    pub fn new(template: impl Into<String>) -> Self {
+        Self(template.into())
+    }
+
+    #[must_use]
+    pub fn path(mut self, name: &str, path: impl Into<DataBinding>) -> Self {
+        let placeholder = format!("${{{name}}}");
+        let replacement = format!("${{{}}}", path.into().path);
+        self.0 = self.0.replace(&placeholder, &replacement);
+        self
+    }
+}
+
+impl From<FormatTemplate> for DynamicString {
+    fn from(template: FormatTemplate) -> Self {
+        Self::Literal(template.0)
+    }
+}
+
+impl From<FormatTemplate> for Value {
+    fn from(template: FormatTemplate) -> Self {
+        Self::String(template.0)
     }
 }
 

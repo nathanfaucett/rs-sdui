@@ -4,9 +4,9 @@ This guide covers the detailed `sdui` application contracts. See the [workspace 
 
 ## State and view templates
 
-Derive `A2uiData` on state, nested structs, and scalar enums. Structs provide `Type::paths()`; enums act as scalar fields. Generated bindings follow Serde names, and removed Rust fields fail at compile time. Collection fields use `.index(index)`. The derive follows Serde `rename`, `rename_all`, `flatten`, `skip`, and `skip_serializing`. It currently accepts named, non-generic structs and enums. Use typed paths for application state; reserve `DataBinding::new` for relative list-template bindings and wire-level protocol code.
+Derive `A2uiData` on state, nested structs, and scalar enums. Structs provide `Type::paths()` for low-level authoring; enums act as scalar fields. Application views instead receive `ViewScope<S>` and call `scope.paths()`. Generated bindings follow Serde names, and removed Rust fields fail at compile time. Collection fields use `.index(index)`. The derive follows Serde `rename`, `rename_all`, `flatten`, `skip`, and `skip_serializing`. It currently accepts named, non-generic structs and enums. Use scoped typed paths throughout application views. Reserve `DataBinding::new` for explicit advanced or wire-level protocol code.
 
-An unmounted `Application` owns initial state, a catalog, and a state-independent view template. The template receives no current state, surface ID, or component ID. State must implement `Serialize` and produce a JSON object. Use `#[serde(skip)]` for clients or other non-data fields.
+An unmounted `Application` owns initial state, a catalog, and a state-independent view template. Its view receives a typed scope with application paths and composition metadata, but no current state, surface ID, or component ID. State must implement `Serialize` and produce a JSON object. Use `#[serde(skip)]` for clients or other non-data fields.
 
 The mount caller owns surface identity and passes it to `Application::mount(surface_id)`. Mount consumes the definition and evaluates the template once. It generates deterministic, unique, UAX #31-compatible component IDs from unambiguous child keys where available and child indices otherwise, discovers bindings, validates the complete surface, and returns a `MountedApplication` with its initial `createSurface` message. The reserved A2UI `root` component ID is a mount implementation detail, not application-selected surface identity. Later commands and snapshots reuse the fixed components without evaluating the template again. Command registration never depends on these component IDs.
 
@@ -14,16 +14,27 @@ Static component definitions do not make the rendered interface static. Typed bi
 
 Component functions can return a concrete generated type, `impl Into<Element>`, or `Element` when composition needs type erasure. Tuples hold heterogeneous children. Arrays and `Vec` hold homogeneous children. `Children` can also collect an iterator of generated or erased views. No component macro is required.
 
-Use `Template` for a data-bound child list. It accepts a typed collection path and one template element. SDUI generates the disconnected template ID, emits the standard `{componentId, path}` child list, and retains template event handlers. Use relative `DataBinding::new` paths inside the template:
+Use `Template` for a data-bound child list. It accepts a typed collection path and an item-view callback. The callback receives the item's generated path type with a relative collection scope. SDUI generates the disconnected template ID, emits the standard `{componentId, path}` child list, and retains template event handlers:
 
 ```rust
-use a2ui::DataBinding;
-use sdui::Template;
+use sdui::{Template, ViewScope};
 
-let todo_list = List::new(Template::new(
-    State::paths().todos(),
-    Text::new(DataBinding::new("title")),
-));
+fn view(scope: ViewScope<State>) -> Element {
+    List::new(Template::new(scope.paths().todos(), |todo| {
+        Text::new(todo.title())
+    }))
+    .into()
+}
+```
+
+Typed paths also work in checks, command arguments, and action context. For formatting functions, use `FormatTemplate` placeholders instead of writing serialized paths. Placeholder replacement also applies inside nested expressions:
+
+```rust
+let remaining = scope.paths().summary().remaining();
+let label = basic::functions::format_string(
+    FormatTemplate::new("${remaining} ${pluralize(value:${remaining},one:'task',other:'tasks')}")
+        .path("remaining", remaining),
+);
 ```
 
 ## Standard events and command effects
@@ -165,7 +176,7 @@ struct Increment {
     amount: i64,
 }
 
-fn view() -> Element {
+fn view(_scope: ViewScope<Counter>) -> Element {
     let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
         count: state.count + args.amount,
     });

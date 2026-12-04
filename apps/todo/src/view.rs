@@ -1,9 +1,11 @@
 use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicString};
-use sdui::{CatalogDefinition, Command, CommandValue, Element, Template};
+use sdui::{
+    CatalogDefinition, Command, CommandValue, Element, FormatTemplate, Template, ViewScope,
+};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::state::{Filter, TodoApp};
+use crate::state::{Filter, FilterPaths, TodoApp, TodoAppPaths, TodoPaths};
 
 pub const COMMAND_CATALOG_ID: &str = "todo:commands";
 const COMMANDS: CatalogDefinition =
@@ -63,20 +65,22 @@ use crate::basic::v1::{
 
 impl TodoApp {
     #[must_use]
-    pub fn view() -> Element {
-        todo().into()
+    pub fn view(scope: ViewScope<Self>) -> Element {
+        todo(&scope.paths()).into()
     }
 }
 
-fn todo() -> Column {
+fn todo(paths: &TodoAppPaths) -> Column {
     let clear_completed =
         ClearCompleted::handler(|state: &TodoApp, _args: ClearCompleted| state.clear_completed());
-    let paths = TodoApp::paths();
     let filter = paths.filter();
     let summary = paths.summary();
     Column::new((
-        composer(),
-        List::new(Template::new(paths.todos(), todo_card())),
+        composer(paths.draft()),
+        List::new(Template::new(paths.todos(), {
+            let filter = filter.clone();
+            move |item| todo_card(&item, &filter)
+        })),
         empty_message(
             "No tasks yet. Add one above.",
             all([filter.all().into(), negate(summary.has_todos())]),
@@ -90,13 +94,17 @@ fn todo() -> Column {
             all([filter.completed().into(), negate(summary.has_completed())]),
         ),
         Text::new(v1::functions::format_string(
-            "${/summary/remaining} ${pluralize(value:${/summary/remaining},one:'task remaining',other:'tasks remaining')}",
+            FormatTemplate::new(
+                "${remaining} ${pluralize(value:${remaining},one:'task remaining',other:'tasks remaining')}",
+            )
+            .path("remaining", summary.remaining()),
         ))
         .variant(TextVariant::Caption),
-        filters(),
+        filters(&filter),
         Button::new(
             Text::new(v1::functions::format_string(
-                "Clear completed (${/summary/completed})",
+                FormatTemplate::new("Clear completed (${completed})")
+                    .path("completed", summary.completed()),
             )),
             clear_completed.call(),
         )
@@ -104,9 +112,8 @@ fn todo() -> Column {
     ))
 }
 
-fn composer() -> Row {
+fn composer(draft: DataBinding) -> Row {
     let add_todo = AddTodo::handler(|state: &TodoApp, args: AddTodo| state.add_title(&args.title));
-    let draft = TodoApp::paths().draft();
     let title_rule = non_empty_title(draft.clone());
     Row::new((
         TextField::new("New task", draft.clone())
@@ -126,7 +133,7 @@ fn empty_message(message: &'static str, visible: DynamicBoolean) -> Element {
     )
 }
 
-fn filters() -> Row {
+fn filters(filter: &FilterPaths) -> Row {
     let set_filter = SetFilter::handler(|state: &TodoApp, args: SetFilter| {
         state.with_filter(match args.filter {
             SetFilterFilter::All => Filter::all(),
@@ -134,7 +141,6 @@ fn filters() -> Row {
             SetFilterFilter::Completed => Filter::completed(),
         })
     });
-    let filter = TodoApp::paths().filter();
     let buttons = [
         filter_button(&set_filter, SetFilterFilter::All, "All", filter.all()),
         filter_button(
@@ -172,18 +178,17 @@ fn filter_button(
     ]
 }
 
-fn todo_card() -> Element {
+fn todo_card(item: &TodoPaths, filter: &FilterPaths) -> Element {
     let rename_todo =
         RenameTodo::handler(|state: &TodoApp, args: RenameTodo| state.rename(args.id, &args.title));
     let toggle_todo =
         ToggleTodo::handler(|state: &TodoApp, args: ToggleTodo| state.toggle(args.id));
     let delete_todo =
         DeleteTodo::handler(|state: &TodoApp, args: DeleteTodo| state.remove(args.id));
-    let id = DataBinding::new("id");
-    let title = DataBinding::new("title");
-    let completed = DataBinding::new("completed");
+    let id = item.id();
+    let title = item.title();
+    let completed = item.completed();
     let title_rule = non_empty_title(title.clone());
-    let filter = TodoApp::paths().filter();
     let visible = any([
         filter.all().into(),
         all([filter.active().into(), negate(completed.clone())]),
@@ -200,26 +205,33 @@ fn todo_card() -> Element {
                 Text::new("Completed").variant(TextVariant::Caption),
                 negate(completed.clone()),
             ),
-            TextField::new(v1::functions::format_string("Edit ${title}"), title.clone())
+            TextField::new(
+                v1::functions::format_string(
+                    FormatTemplate::new("Edit ${title}").path("title", title.clone()),
+                ),
+                title.clone(),
+            )
                 .checks([non_blank_title_if_present(title.clone())]),
             Row::new((
                 Element::from(
                     Button::new(
                         Text::new("Save"),
-                        rename_todo.call(id.clone(), title),
+                        rename_todo.call(id.clone(), title.clone()),
                     )
                     .checks([title_rule]),
                 )
                 .property(
                     "@accessibility",
-                    json!({"label": DynamicString::from(v1::functions::format_string("Save ${title}"))}),
+                    json!({"label": DynamicString::from(v1::functions::format_string(FormatTemplate::new("Save ${title}").path("title", title.clone())))}),
                 ),
                 labeled_hidden(
                     Button::new(
                         Text::new("Complete"),
                         toggle_todo.call(id.clone()),
                     ),
-                    v1::functions::format_string("Complete ${title}"),
+                    v1::functions::format_string(
+                        FormatTemplate::new("Complete ${title}").path("title", title.clone()),
+                    ),
                     completed.clone(),
                 ),
                 labeled_hidden(
@@ -227,7 +239,9 @@ fn todo_card() -> Element {
                         Text::new("Reopen"),
                         toggle_todo.call(id.clone()),
                     ),
-                    v1::functions::format_string("Reopen ${title}"),
+                    v1::functions::format_string(
+                        FormatTemplate::new("Reopen ${title}").path("title", title.clone()),
+                    ),
                     negate(completed),
                 ),
                 Element::from(
@@ -239,7 +253,7 @@ fn todo_card() -> Element {
                 )
                 .property(
                     "@accessibility",
-                    json!({"label": DynamicString::from(v1::functions::format_string("Delete ${title}"))}),
+                    json!({"label": DynamicString::from(v1::functions::format_string(FormatTemplate::new("Delete ${title}").path("title", title)))}),
                 ),
             )),
         ))),

@@ -5,7 +5,7 @@ use a2ui::{
     FunctionResponse, FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui::{A2uiData, Application, Effect, Element};
+use sdui::{A2uiData, Application, Effect, Element, ViewScope};
 use serde::{
     Serialize, Serializer,
     ser::{Error as _, SerializeStruct},
@@ -22,13 +22,13 @@ struct Counter {
     count: i64,
 }
 
-fn view() -> Element {
+fn view(scope: ViewScope<Counter>) -> Element {
     let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
         count: state.count + args.amount,
     });
     let set_count = SetCount::handler(|_: &Counter, args: SetCount| Counter { count: args.value });
     column((
-        text(Counter::paths().count()),
+        text(scope.paths().count()),
         button(text("Increment"), increment.call(1)),
     ))
     .command(set_count)
@@ -267,7 +267,7 @@ impl Serialize for FallibleCounter {
 }
 
 fn fallible_application() -> Application<FallibleCounter> {
-    Application::new(CATALOG_ID, FallibleCounter::default(), || {
+    Application::new(CATALOG_ID, FallibleCounter::default(), |_| {
         let fail_transition = FailTransition::handler(
             |_: &FallibleCounter, _| -> Result<FallibleCounter, sdui::BoxError> {
                 Err("injected transition failure".into())

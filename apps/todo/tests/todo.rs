@@ -117,9 +117,9 @@ fn empty_titles_roll_back_the_transition() {
 fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let template_evaluations = Arc::clone(&evaluations);
-    let application = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move || {
+    let application = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move |scope| {
         template_evaluations.fetch_add(1, Ordering::SeqCst);
-        TodoApp::view()
+        TodoApp::view(scope)
     });
     let (mut app, _) = application.mount(TEST_SURFACE_ID).unwrap();
 

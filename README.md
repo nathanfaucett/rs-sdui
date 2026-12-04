@@ -40,12 +40,12 @@ Deployable and demo applications live under `apps/`.
 
 ## Application quick start
 
-Use owned Rust state, Rust-defined view commands, and reusable static view templates. A template receives no current state, surface ID, or component ID. Catalog functions declare authoritative behavior independently of the components that call them. No application trait, message enum, reducer, or action-conversion impl is required.
+Use owned Rust state, Rust-defined view commands, and reusable static view templates. A template receives a typed view scope, but no current state, surface ID, or component ID. Catalog functions declare authoritative behavior independently of the components that call them. No application trait, message enum, reducer, or action-conversion impl is required.
 
 ```rust
 use a2ui::{DataBinding, RendererToAgentMessage};
 use crate::generated::basic::{self, Button, Column, Text};
-use sdui::{A2uiData, Application, CatalogDefinition, Command, Element};
+use sdui::{A2uiData, Application, CatalogDefinition, Command, Element, ViewScope};
 use serde::{Deserialize, Serialize};
 
 #[derive(A2uiData, Clone, Default, Serialize)]
@@ -67,12 +67,12 @@ struct Increment {
     amount: i64,
 }
 
-fn counter_view() -> Element {
+fn counter_view(scope: ViewScope<Counter>) -> Element {
     let increment = Increment::handler(|state: &Counter, args: Increment| Counter {
         value: state.value + args.amount,
     });
     Column::new((
-        value_label(Counter::paths().value()),
+        value_label(scope.paths().value()),
         Button::new(Text::new("Increment"), increment.call(1)),
     ))
     .into()

@@ -18,7 +18,7 @@ use crate::{
     A2uiData, Action, CollectionPath, StatePath, StateSlot,
     app::{
         APPLICATION_HOST_CATALOG_ID,
-        embed::{EmbeddedApplication, PendingEmbed, derived_surface_id},
+        embed::{DynamicEmbed, EmbedIdentity, EmbeddedApplication, ResolvedEmbeds},
         host::APPLICATION_HOST_COMPONENT,
     },
 };
@@ -31,7 +31,7 @@ pub struct Element {
     component: Component,
     relations: Vec<Relation>,
     scope: Option<String>,
-    embedded: Option<EmbeddedApplication>,
+    embedded: Option<Box<EmbeddedApplication>>,
     #[cfg(feature = "function")]
     commands: Vec<CommandRegistration>,
     #[cfg(feature = "function")]
@@ -52,28 +52,44 @@ impl ElementParts {
     pub(crate) fn resolve_embedded(
         &mut self,
         surface_id: &str,
-    ) -> Result<Vec<PendingEmbed>, crate::ApplicationError> {
-        take(&mut self.embedded)
-            .into_iter()
-            .map(|embedded| {
-                let child_surface_id = derived_surface_id(surface_id, &embedded.name)?;
-                let component = self
-                    .components
-                    .iter_mut()
-                    .find(|component| component.id() == Some(embedded.host_component_id.as_str()))
-                    .ok_or_else(|| {
-                        crate::ApplicationError::InvalidView(format!(
-                            "ApplicationHost component {:?} is missing",
-                            embedded.host_component_id
-                        ))
-                    })?;
+        model: &a2ui::DataModel,
+    ) -> Result<ResolvedEmbeds, crate::ApplicationError> {
+        let mut resolved = ResolvedEmbeds::default();
+        for embedded in take(&mut self.embedded) {
+            let target = match &embedded.name {
+                EmbedIdentity::Name(_) => None,
+                EmbedIdentity::Item(binding) => Some(format!("{surface_id}/${{{}}}", binding.path)),
+            };
+            let component = self
+                .components
+                .iter_mut()
+                .find(|component| component.id() == Some(embedded.host_component_id.as_str()))
+                .ok_or_else(|| {
+                    crate::ApplicationError::InvalidView(format!(
+                        "ApplicationHost component {:?} is missing",
+                        embedded.host_component_id
+                    ))
+                })?;
+            if let Some(target) = target {
+                component
+                    .0
+                    .insert("targetSurfaceId".to_owned(), Value::String(target));
+                let dynamic = DynamicEmbed::new(embedded)?;
+                let collection_index = resolved.dynamic.len();
+                resolved
+                    .pending
+                    .extend(dynamic.pending(surface_id, model, collection_index)?);
+                resolved.dynamic.push(dynamic);
+            } else {
+                let pending = embedded.into_static_pending(surface_id)?;
                 component.0.insert(
                     "targetSurfaceId".to_owned(),
-                    Value::String(child_surface_id.clone()),
+                    Value::String(pending.surface_id.clone()),
                 );
-                Ok(PendingEmbed::new(child_surface_id, embedded))
-            })
-            .collect()
+                resolved.pending.push(pending);
+            }
+        }
+        Ok(resolved)
     }
 }
 
@@ -109,11 +125,10 @@ impl Template {
         T: A2uiData,
         E: Into<Element>,
     {
-        let element = view(T::from_slot(StateSlot::at(StatePath::relative()))).into();
-        Self {
-            path: DataBinding::from(path).path,
-            element,
-        }
+        let mut element = view(T::from_slot(StateSlot::at(StatePath::relative()))).into();
+        let path = DataBinding::from(path).path;
+        element.embed_collection(&path);
+        Self { path, element }
     }
 }
 
@@ -133,14 +148,41 @@ impl Element {
         }
     }
 
-    pub(crate) fn embedded<S>(name: String, application: crate::Application<S>) -> Self
+    pub(crate) fn embedded<S>(name: EmbedIdentity, application: crate::Application<S>) -> Self
     where
-        S: serde::Serialize + crate::MaybeSend + crate::MaybeSync + 'static,
+        S: Clone + serde::Serialize + crate::MaybeSend + crate::MaybeSync + 'static,
     {
         let mut element = Self::new(Component::new("", APPLICATION_HOST_COMPONENT))
             .property("@catalogId", APPLICATION_HOST_CATALOG_ID);
-        element.embedded = Some(EmbeddedApplication::new(name, application));
+        element.embedded = Some(Box::new(EmbeddedApplication::new(name, application)));
         element
+    }
+
+    fn embed_collection(&mut self, path: &str) {
+        if let Some(embedded) = &mut self.embedded
+            && matches!(embedded.name, EmbedIdentity::Item(_))
+            && embedded.collection_path.is_none()
+        {
+            embedded.collection_path = Some(path.to_owned());
+        }
+        for relation in &mut self.relations {
+            match relation {
+                Relation::Child(_, child) => child.embed_collection(path),
+                Relation::Children(_, Children::Elements(children)) => {
+                    for child in children {
+                        child.embed_collection(path);
+                    }
+                }
+                Relation::Children(_, Children::Template(template)) => {
+                    template.element.embed_collection(path);
+                }
+                Relation::ChildReferences(_, _, children) => {
+                    for (_, child) in children {
+                        child.embed_collection(path);
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) fn inline_scope(mut self, identity: &str, catalog_id: &str) -> Self {
@@ -151,8 +193,10 @@ impl Element {
     }
 
     fn scope_embedded(&mut self, identity: &str) {
-        if let Some(embedded) = &mut self.embedded {
-            embedded.name = format!("{identity}:{}", embedded.name);
+        if let Some(embedded) = &mut self.embedded
+            && let EmbedIdentity::Name(name) = &mut embedded.name
+        {
+            *name = format!("{identity}:{name}");
         }
         for relation in &mut self.relations {
             match relation {
@@ -481,7 +525,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts, surface_root
     component = component.property("id", component_id.clone());
     if let Some(mut embedded) = embedded {
         embedded.host_component_id.clone_from(&component_id);
-        output.embedded.push(embedded);
+        output.embedded.push(*embedded);
     }
     #[cfg(feature = "function")]
     output.commands.extend(commands);

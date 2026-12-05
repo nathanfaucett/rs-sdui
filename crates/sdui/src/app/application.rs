@@ -1,5 +1,8 @@
-use std::{collections::BTreeSet, fmt, fmt::Write as _};
+#[cfg(feature = "function")]
+use std::mem::take;
+use std::{collections::BTreeSet, fmt, fmt::Write as _, sync::Arc};
 
+use crate::app::embed::EmbedIdentity;
 use crate::{Element, MaybeSend, MaybeSync, StateSlot, ViewScope};
 #[cfg(feature = "function")]
 use a2ui::CallAgentFunctionMessage;
@@ -28,22 +31,41 @@ use super::{
 };
 
 #[cfg(not(target_arch = "wasm32"))]
-type View<S> = Box<dyn Fn(ViewScope<S>) -> Element + Send + Sync>;
+type View<S> = Arc<dyn Fn(ViewScope<S>) -> Element + Send + Sync>;
 #[cfg(target_arch = "wasm32")]
-type View<S> = Box<dyn Fn(ViewScope<S>) -> Element>;
+type View<S> = Arc<dyn Fn(ViewScope<S>) -> Element>;
 
-type MountedChildren = Vec<Box<dyn ErasedMountedApplication>>;
+#[cfg_attr(
+    not(feature = "function"),
+    allow(dead_code, reason = "dynamic reconciliation requires command support")
+)]
+struct MountedChild {
+    surface_id: String,
+    dynamic_collection: Option<usize>,
+    application: Box<dyn ErasedMountedApplication>,
+}
+
+type MountedChildren = Vec<MountedChild>;
 type MountOutput = (MountedChildren, Vec<AgentToRendererMessage>);
 
 /// Owns initial serializable state and a state-independent declarative template.
 ///
 /// The template receives typed paths but no state or component identity. Mount
 /// consumes this definition and supplies the surface identity.
-#[must_use]
 pub struct Application<S> {
     catalog_id: String,
     state: S,
     view: View<S>,
+}
+
+impl<S: Clone> Clone for Application<S> {
+    fn clone(&self) -> Self {
+        Self {
+            catalog_id: self.catalog_id.clone(),
+            state: self.state.clone(),
+            view: Arc::clone(&self.view),
+        }
+    }
 }
 
 impl<S: fmt::Debug> fmt::Debug for Application<S> {
@@ -65,7 +87,7 @@ impl<S: Serialize + 'static> Application<S> {
         Self {
             catalog_id: catalog_id.into(),
             state,
-            view: Box::new(move |scope| view(scope).into()),
+            view: Arc::new(move |scope| view(scope).into()),
         }
     }
 
@@ -93,9 +115,9 @@ impl<S: Serialize + 'static> Application<S> {
 
     /// Places this application in an independent canonical child surface.
     #[must_use]
-    pub fn embed(self, name: impl Into<String>) -> Element
+    pub fn embed(self, name: impl Into<EmbedIdentity>) -> Element
     where
-        S: MaybeSend + MaybeSync,
+        S: Clone + MaybeSend + MaybeSync,
     {
         Element::embedded(name.into(), self)
     }
@@ -131,20 +153,22 @@ impl<S: Serialize + 'static> Application<S> {
         let surface_id = surface_id.into();
         let data_model = serialize_state(&self.state)?;
         let mut parts = (self.view)(ViewScope::root()).into_parts();
-        let pending = parts.resolve_embedded(&surface_id)?;
+        let resolved = parts.resolve_embedded(&surface_id, &data_model)?;
         let surface = CreateSurface::new(surface_id.clone(), self.catalog_id)
             .components(parts.components)
             .data_model(data_model);
         validate(&surface, &parts.references)?;
         let bindings = data::bindings(&surface);
         let (children, messages) =
-            mount_children(pending, surface_id, surface.clone().into_message())?;
+            mount_children(resolved.pending, surface_id, surface.clone().into_message())?;
+        let dynamic = resolved.dynamic;
         Ok((
             MountedApplication {
                 surface,
                 state: self.state,
                 bindings,
                 children,
+                dynamic,
             },
             messages,
         ))
@@ -171,7 +195,7 @@ impl<S: Serialize + 'static> Application<S> {
         let surface_id = surface_id.into();
         let data_model = serialize_state(&state)?;
         let mut parts = view(ViewScope::root()).into_parts();
-        let pending = parts.resolve_embedded(&surface_id)?;
+        let resolved = parts.resolve_embedded(&surface_id, &data_model)?;
         let collected = CollectedCommands::collect::<S>(parts.commands)?;
         let local_catalogs = collected.catalogs.clone();
         let commands = collected.into_registry::<S>()?;
@@ -181,11 +205,12 @@ impl<S: Serialize + 'static> Application<S> {
         validate(&surface, &parts.references)?;
         let bindings = data::bindings(&surface);
         let (children, messages) =
-            mount_children(pending, surface_id, surface.clone().into_message())?;
+            mount_children(resolved.pending, surface_id, surface.clone().into_message())?;
+        let dynamic = resolved.dynamic;
         let mut catalogs = CatalogDocuments::default();
         catalogs.extend(local_catalogs)?;
         for child in &children {
-            catalogs.extend(child.catalog_documents().iter().cloned())?;
+            catalogs.extend(child.application.catalog_documents().iter().cloned())?;
         }
         let catalogs = catalogs.into_vec();
         Ok((
@@ -194,6 +219,7 @@ impl<S: Serialize + 'static> Application<S> {
                 state,
                 bindings,
                 children,
+                dynamic,
                 commands,
                 catalogs,
             },
@@ -210,7 +236,12 @@ pub struct MountedApplication<S> {
     surface: CreateSurface,
     state: S,
     bindings: BTreeSet<String>,
-    children: Vec<Box<dyn ErasedMountedApplication>>,
+    children: MountedChildren,
+    #[cfg_attr(
+        not(feature = "function"),
+        allow(dead_code, reason = "dynamic reconciliation requires command support")
+    )]
+    dynamic: Vec<super::embed::DynamicEmbed>,
     #[cfg(feature = "function")]
     commands: Option<CommandRegistry<S>>,
     #[cfg(feature = "function")]
@@ -266,26 +297,26 @@ impl<S> MountedApplication<S> {
             || self
                 .children
                 .iter()
-                .any(|child| child.contains_surface(surface_id))
+                .any(|child| child.application.contains_surface(surface_id))
     }
 
     pub(crate) fn append_surface_ids(&self, output: &mut Vec<String>) {
         output.push(self.surface.surface_id.clone());
         for child in &self.children {
-            child.append_surface_ids(output);
+            child.application.append_surface_ids(output);
         }
     }
 
     pub(crate) fn append_snapshots(&self, output: &mut Vec<AgentToRendererMessage>) {
         output.push(self.surface.clone().into_message());
         for child in &self.children {
-            child.append_snapshots(output);
+            child.application.append_snapshots(output);
         }
     }
 
     pub(crate) fn close_into(self, output: &mut Vec<AgentToRendererMessage>) {
         for child in self.children {
-            child.close_into(output);
+            child.application.close_into(output);
         }
         output.push(DeleteSurface::new(self.surface.surface_id).into_message());
     }
@@ -317,14 +348,17 @@ impl<S: Serialize + 'static> MountedApplication<S> {
                     .then(|| {
                         self.children
                             .iter()
-                            .position(|child| child.contains_surface(surface_id))
+                            .position(|child| child.application.contains_surface(surface_id))
                     })
                     .flatten()
             }
             _ => None,
         };
         if let Some(child) = child {
-            return self.children[child].handle_message(message).await;
+            return self.children[child]
+                .application
+                .handle_message(message)
+                .await;
         }
         match message {
             RendererToAgentMessage::CallAgentFunction(call) => {
@@ -415,17 +449,112 @@ impl<S: Serialize + 'static> MountedApplication<S> {
                 return Err(error::execution_error(state_error.to_string()));
             }
         };
-        let messages = data::updates(
+        let (deletions, creations) = match self.reconcile_dynamic(&next_model) {
+            Ok(messages) => messages,
+            Err(reconciliation_error) => {
+                rollback.rollback(&mut self.state);
+                return Err(error::execution_error(reconciliation_error.to_string()));
+            }
+        };
+        let updates = data::updates(
             &self.surface.surface_id,
             &previous_model,
             &next_model,
             &self.bindings,
         )
         .into_iter()
-        .map(a2ui::UpdateDataModel::into_message)
-        .collect();
+        .map(a2ui::UpdateDataModel::into_message);
         self.surface.data_model = Some(next_model);
-        Ok(messages)
+        Ok(deletions
+            .into_iter()
+            .chain(updates)
+            .chain(creations)
+            .collect())
+    }
+
+    #[cfg(feature = "function")]
+    fn reconcile_dynamic(
+        &mut self,
+        model: &a2ui::DataModel,
+    ) -> Result<(Vec<AgentToRendererMessage>, Vec<AgentToRendererMessage>), ApplicationError> {
+        if self.dynamic.is_empty() {
+            return Ok((Vec::new(), Vec::new()));
+        }
+
+        let parent_surface_id = self.surface.surface_id.clone();
+        let mut desired = Vec::with_capacity(self.dynamic.len());
+        for (collection_index, dynamic) in self.dynamic.iter().enumerate() {
+            desired.push(dynamic.pending(&parent_surface_id, model, collection_index)?);
+        }
+
+        let mut live_ids = BTreeSet::from([parent_surface_id]);
+        for child in &self.children {
+            let mut ids = Vec::new();
+            child.application.append_surface_ids(&mut ids);
+            live_ids.extend(ids);
+        }
+        let mut desired_ids = BTreeSet::new();
+        let mut retained_ids = BTreeSet::new();
+        let mut new_children = Vec::new();
+        let mut creations = Vec::new();
+
+        for (collection_index, pending) in desired.into_iter().enumerate() {
+            for pending in pending {
+                if !desired_ids.insert(pending.surface_id.clone()) {
+                    return Err(ApplicationError::InvalidView(format!(
+                        "Surface ID {:?} is duplicated",
+                        pending.surface_id
+                    )));
+                }
+                if self.children.iter().any(|child| {
+                    child.dynamic_collection == Some(collection_index)
+                        && child.surface_id == pending.surface_id
+                }) {
+                    retained_ids.insert((collection_index, pending.surface_id));
+                    continue;
+                }
+                if live_ids.contains(&pending.surface_id) {
+                    return Err(ApplicationError::InvalidView(format!(
+                        "Surface ID {:?} is duplicated",
+                        pending.surface_id
+                    )));
+                }
+
+                let child_surface_id = pending.surface_id.clone();
+                let (child, child_messages) = pending.mount()?;
+                let mut child_ids = Vec::new();
+                child.append_surface_ids(&mut child_ids);
+                for surface_id in child_ids {
+                    if !live_ids.insert(surface_id.clone()) {
+                        return Err(ApplicationError::InvalidView(format!(
+                            "Surface ID {surface_id:?} is duplicated"
+                        )));
+                    }
+                }
+                creations.extend(child_messages);
+                new_children.push(MountedChild {
+                    surface_id: child_surface_id,
+                    dynamic_collection: Some(collection_index),
+                    application: child,
+                });
+            }
+        }
+
+        let mut deletions = Vec::new();
+        let mut children = Vec::with_capacity(self.children.len() + new_children.len());
+        for child in take(&mut self.children) {
+            let retain = child.dynamic_collection.is_none_or(|collection_index| {
+                retained_ids.contains(&(collection_index, child.surface_id.clone()))
+            });
+            if retain {
+                children.push(child);
+            } else {
+                child.application.close_into(&mut deletions);
+            }
+        }
+        children.extend(new_children);
+        self.children = children;
+        Ok((deletions, creations))
     }
 }
 
@@ -444,6 +573,8 @@ fn mount_children(
                 pending.surface_id
             )));
         }
+        let child_surface_id = pending.surface_id.clone();
+        let dynamic_collection = pending.dynamic_collection;
         let (child, child_messages) = pending.mount()?;
         let mut child_ids = Vec::new();
         child.append_surface_ids(&mut child_ids);
@@ -455,7 +586,11 @@ fn mount_children(
             }
         }
         messages.extend(child_messages);
-        children.push(child);
+        children.push(MountedChild {
+            surface_id: child_surface_id,
+            dynamic_collection,
+            application: child,
+        });
     }
     Ok((children, messages))
 }

@@ -84,11 +84,21 @@ fn dashboard_view(_scope: ViewScope<Dashboard>) -> Element {
 }
 ```
 
-Unlike inline composition, embedding retains the child application's own initial state, command registry, data model, and lifecycle. The two counters above mount independent surfaces. A static embed name is escaped and appended to the enclosing surface ID, producing `main/left` and `main/right` beneath a `main` parent. Names inside inline views also include their deterministic inline scope. Empty names and duplicate derived IDs fail mount without returning partial hierarchy messages.
+Unlike inline composition, embedding retains the child application's own initial state, command registry, data model, and lifecycle. Embedded state must implement `Clone`, so one application definition can mount independent instances. The two counters above mount independent surfaces. A static embed name is escaped and appended to the enclosing surface ID, producing `main/left` and `main/right` beneath a `main` parent. Names inside inline views also include their deterministic inline scope. Empty names and duplicate derived IDs fail mount without returning partial hierarchy messages.
 
 Mount and `snapshot()` return standard `createSurface` messages in deterministic parent-before-child order for the complete live hierarchy. `handle_message()` routes standard calls by `surfaceId`; child updates and correlated responses retain their child identity. Parent commands cannot read or mutate embedded child state. `close()` consumes the complete hierarchy and emits `deleteSurface` for descendants before parents.
 
 `export_catalogs()` and `catalog_documents()` recursively aggregate application command declarations. Identical documents are delivered once in deterministic catalog-ID order. Conflicting documents for one ID fail export or mount before any hierarchy messages are returned. Static embedding does not reconcile child additions, removals, or reordering after mount.
+
+Use a typed item string path inside `Template` for a dynamic embedded collection:
+
+```rust,ignore
+List::new(Template::new(scope.paths().instances(), |instance| {
+    counter_application().embed(instance.id())
+}))
+```
+
+The parent owns only child configuration, never embedded state. Each declaration mounts one application type for every item. Dynamic identities must be non-empty and cannot contain `~` or `/`; this keeps the standard dynamic-string host target identical to the derived child surface ID. Duplicate or invalid identities fail without partial changes. Adding an identity mounts fresh child state, removing one disposes its hierarchy, changing one is removal plus addition, and reordering preserves every mounted child. New children mount before any live child is changed, so a failure restores the previous parent state and all existing children. Successful mixed commands emit child deletions first, parent data updates second, child creations third, and the correlated response last. Snapshots contain every live child once in deterministic mounted order.
 
 `ApplicationHost` is an SDUI-owned, versioned, spec-compliant custom component. Its `targetSurfaceId` is a string or dynamic string, not a same-surface component reference. The catalog does not declare `Surface`; every application root remains the canonical surface created by `createSurface`. Use the generic Svelte host in `@sdui/a2ui-svelte` to resolve child surfaces through the existing official processor and surface renderer.
 

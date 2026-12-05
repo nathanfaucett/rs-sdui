@@ -4,6 +4,9 @@ mod application;
 #[path = "app/commands.rs"]
 mod commands;
 #[cfg(feature = "function")]
+#[path = "app/dynamic_embed.rs"]
+mod dynamic_embed;
+#[cfg(feature = "function")]
 #[path = "app/embed.rs"]
 mod embed;
 #[cfg(feature = "function")]

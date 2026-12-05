@@ -9,12 +9,12 @@ use serde_json::{Value, json};
 
 use crate::support::{button, column, text};
 
-#[derive(A2uiData, Debug, Serialize)]
+#[derive(A2uiData, Clone, Debug, Serialize)]
 struct Counter {
     count: i64,
 }
 
-#[derive(A2uiData, Debug, Serialize)]
+#[derive(A2uiData, Clone, Debug, Serialize)]
 struct InlineParent {
     child: Counter,
 }

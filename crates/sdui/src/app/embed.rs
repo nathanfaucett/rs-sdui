@@ -1,10 +1,9 @@
 #[cfg(feature = "function")]
 use std::collections::BTreeMap;
-use std::{fmt, pin::Pin};
+use std::{fmt, pin::Pin, sync::Arc};
 
-use a2ui::{AgentToRendererMessage, RendererToAgentMessage};
+use a2ui::{AgentToRendererMessage, DataBinding, DataModel, RendererToAgentMessage};
 use serde::Serialize;
-#[cfg(feature = "function")]
 use serde_json::Value;
 
 use crate::{Application, ApplicationError, MaybeSend, MaybeSync, MountedApplication};
@@ -39,10 +38,36 @@ pub trait ErasedMountedApplication {
     fn close_into(self: Box<Self>, output: &mut Vec<AgentToRendererMessage>);
 }
 
+/// A static embed name or a typed string path within a collection item.
+#[derive(Clone, Debug)]
+pub enum EmbedIdentity {
+    Name(String),
+    Item(DataBinding),
+}
+
+impl From<String> for EmbedIdentity {
+    fn from(value: String) -> Self {
+        Self::Name(value)
+    }
+}
+
+impl From<&str> for EmbedIdentity {
+    fn from(value: &str) -> Self {
+        Self::Name(value.to_owned())
+    }
+}
+
+impl From<DataBinding> for EmbedIdentity {
+    fn from(value: DataBinding) -> Self {
+        Self::Item(value)
+    }
+}
+
 pub struct EmbeddedApplication {
-    pub name: String,
+    pub name: EmbedIdentity,
     pub host_component_id: String,
-    application: Box<dyn ErasedApplication>,
+    pub collection_path: Option<String>,
+    application: Arc<dyn ErasedApplication>,
 }
 
 impl fmt::Debug for EmbeddedApplication {
@@ -50,20 +75,35 @@ impl fmt::Debug for EmbeddedApplication {
         f.debug_struct("EmbeddedApplication")
             .field("name", &self.name)
             .field("host_component_id", &self.host_component_id)
+            .field("collection_path", &self.collection_path)
             .finish_non_exhaustive()
     }
 }
 
 impl EmbeddedApplication {
-    pub fn new<S>(name: String, application: Application<S>) -> Self
+    pub fn new<S>(name: EmbedIdentity, application: Application<S>) -> Self
     where
-        S: Serialize + MaybeSend + MaybeSync + 'static,
+        S: Clone + Serialize + MaybeSend + MaybeSync + 'static,
     {
         Self {
             name,
             host_component_id: String::new(),
-            application: Box::new(ApplicationDefinition(application)),
+            collection_path: None,
+            application: Arc::new(ApplicationDefinition(application)),
         }
+    }
+
+    pub(crate) fn into_static_pending(
+        self,
+        parent_surface_id: &str,
+    ) -> Result<PendingEmbed, ApplicationError> {
+        let EmbedIdentity::Name(name) = self.name else {
+            return Err(ApplicationError::InvalidView(
+                "A static embed needs a stable name".to_owned(),
+            ));
+        };
+        let surface_id = derived_surface_id(parent_surface_id, &name)?;
+        Ok(PendingEmbed::new(surface_id, self.application, None))
     }
 
     #[cfg(feature = "function")]
@@ -72,20 +112,111 @@ impl EmbeddedApplication {
     }
 }
 
+pub struct DynamicEmbed {
+    collection_path: String,
+    item_path: String,
+    application: Arc<dyn ErasedApplication>,
+}
+
+impl DynamicEmbed {
+    pub(crate) fn new(embedded: EmbeddedApplication) -> Result<Self, ApplicationError> {
+        let EmbedIdentity::Item(binding) = embedded.name else {
+            return Err(ApplicationError::InvalidView(
+                "A dynamic embed needs a typed item string path".to_owned(),
+            ));
+        };
+        if binding.path.starts_with('/') {
+            return Err(ApplicationError::InvalidView(
+                "An embedded collection identity must use a relative item path".to_owned(),
+            ));
+        }
+        let collection_path = embedded.collection_path.ok_or_else(|| {
+            ApplicationError::InvalidView(
+                "A typed item embed identity must be declared inside a collection template"
+                    .to_owned(),
+            )
+        })?;
+        Ok(Self {
+            collection_path,
+            item_path: binding.path,
+            application: embedded.application,
+        })
+    }
+
+    pub(crate) fn pending(
+        &self,
+        parent_surface_id: &str,
+        model: &DataModel,
+        collection_index: usize,
+    ) -> Result<Vec<PendingEmbed>, ApplicationError> {
+        let model = Value::Object(model.0.clone());
+        let items = model
+            .pointer(&self.collection_path)
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                ApplicationError::InvalidView(format!(
+                    "Embedded collection path {:?} must select an array",
+                    self.collection_path
+                ))
+            })?;
+        items
+            .iter()
+            .map(|item| {
+                let identity = if self.item_path.is_empty() {
+                    item.as_str()
+                } else {
+                    item.pointer(&format!("/{}", self.item_path))
+                        .and_then(Value::as_str)
+                }
+                .ok_or_else(|| {
+                    ApplicationError::InvalidView(format!(
+                        "Embedded identity path {:?} must select a string in every item of {:?}",
+                        self.item_path, self.collection_path
+                    ))
+                })?;
+                if identity.is_empty() || identity.contains(['~', '/']) {
+                    return Err(ApplicationError::InvalidView(
+                        "A dynamic embedded identity must be non-empty and cannot contain '~' or '/'"
+                            .to_owned(),
+                    ));
+                }
+                let surface_id = derived_surface_id(parent_surface_id, identity)?;
+                Ok(PendingEmbed::new(
+                    surface_id,
+                    Arc::clone(&self.application),
+                    Some(collection_index),
+                ))
+            })
+            .collect()
+    }
+}
+
+#[derive(Default)]
+pub struct ResolvedEmbeds {
+    pub pending: Vec<PendingEmbed>,
+    pub dynamic: Vec<DynamicEmbed>,
+}
+
 pub struct PendingEmbed {
     pub surface_id: String,
-    application: EmbeddedApplication,
+    pub dynamic_collection: Option<usize>,
+    application: Arc<dyn ErasedApplication>,
 }
 
 impl PendingEmbed {
-    pub const fn new(surface_id: String, application: EmbeddedApplication) -> Self {
+    pub(crate) const fn new(
+        surface_id: String,
+        application: Arc<dyn ErasedApplication>,
+        dynamic_collection: Option<usize>,
+    ) -> Self {
         Self {
             surface_id,
+            dynamic_collection,
             application,
         }
     }
 
-    pub fn mount(
+    pub(crate) fn mount(
         self,
     ) -> Result<
         (
@@ -94,16 +225,16 @@ impl PendingEmbed {
         ),
         ApplicationError,
     > {
-        self.application.application.mount(self.surface_id)
+        self.application.mount(self.surface_id)
     }
 }
 
 struct ApplicationDefinition<S>(Application<S>);
 
 #[cfg(not(target_arch = "wasm32"))]
-trait ErasedApplication: Send {
+pub trait ErasedApplication: Send + Sync {
     fn mount(
-        self: Box<Self>,
+        &self,
         surface_id: String,
     ) -> Result<
         (
@@ -118,9 +249,9 @@ trait ErasedApplication: Send {
 }
 
 #[cfg(target_arch = "wasm32")]
-trait ErasedApplication {
+pub trait ErasedApplication {
     fn mount(
-        self: Box<Self>,
+        &self,
         surface_id: String,
     ) -> Result<
         (
@@ -136,10 +267,10 @@ trait ErasedApplication {
 
 impl<S> ErasedApplication for ApplicationDefinition<S>
 where
-    S: Serialize + MaybeSend + MaybeSync + 'static,
+    S: Clone + Serialize + MaybeSend + MaybeSync + 'static,
 {
     fn mount(
-        self: Box<Self>,
+        &self,
         surface_id: String,
     ) -> Result<
         (
@@ -148,7 +279,7 @@ where
         ),
         ApplicationError,
     > {
-        let (mounted, messages) = self.0.mount(surface_id)?;
+        let (mounted, messages) = self.0.clone().mount(surface_id)?;
         Ok((Box::new(mounted), messages))
     }
 

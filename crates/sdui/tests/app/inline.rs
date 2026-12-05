@@ -153,7 +153,7 @@ fn two_inline_instances_share_one_surface_and_parent_owned_state() {
     );
     assert_eq!(app.state().left.count, 1);
     assert_eq!(app.state().right.count, 2);
-    assert_eq!(serde_json::to_value(app.snapshot()).unwrap(), initial[0]);
+    assert_eq!(serde_json::to_value(app.snapshot()).unwrap()[0], initial[0]);
 
     let closed = app.close();
     assert_eq!(closed.len(), 1);
@@ -296,7 +296,7 @@ fn inline_commands_share_scoped_definitions_and_adapt_pure_and_effect_handlers()
         assert_eq!(messages.len(), 3);
         assert_eq!(app.state().left.count, 4);
         assert_eq!(app.state().right.count, 12);
-        let snapshot = serde_json::to_value(app.snapshot()).expect("snapshot JSON");
+        let snapshot = serde_json::to_value(app.snapshot()).expect("snapshot JSON")[0].clone();
         assert_eq!(
             snapshot["createSurface"]["components"],
             initial[0]["createSurface"]["components"]
@@ -389,7 +389,7 @@ fn nested_inline_composition_uses_the_full_static_path() {
             .expect("nested command");
         assert_eq!(messages.len(), 2);
         assert_eq!(app.state().branch.inner.count, 5);
-        let snapshot = serde_json::to_value(app.snapshot()).expect("nested snapshot");
+        let snapshot = serde_json::to_value(app.snapshot()).expect("nested snapshot")[0].clone();
         assert_eq!(
             snapshot["createSurface"]["dataModel"],
             json!({"branch": {"inner": {"count": 5}}})

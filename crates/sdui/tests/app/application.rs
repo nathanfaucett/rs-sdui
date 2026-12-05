@@ -45,6 +45,64 @@ fn mounted_counter() -> MountedApplication<Counter> {
     app
 }
 
+#[test]
+fn embed_mounts_an_isolated_child_surface() {
+    let application = Application::new(CATALOG_ID, Counter::default(), |_| {
+        column((
+            text("Parent"),
+            Application::new(CATALOG_ID, Counter { count: 7 }, |scope| {
+                text(scope.paths().count())
+            })
+            .embed("counter"),
+        ))
+    });
+
+    let (_app, messages) = application.mount("main").unwrap();
+
+    assert_eq!(
+        serde_json::to_value(messages).unwrap(),
+        json!([
+            {
+                "version": "1.0",
+                "createSurface": {
+                    "surfaceId": "main",
+                    "catalogId": CATALOG_ID,
+                    "components": [
+                        {
+                            "id": "root",
+                            "component": "Column",
+                            "children": ["root_i0", "root_i1"]
+                        },
+                        { "id": "root_i0", "component": "Text", "text": "Parent" },
+                        {
+                            "id": "root_i1",
+                            "component": "ApplicationHost",
+                            "@catalogId": "https://sdui.dev/catalogs/application-host/v1/catalog.json",
+                            "targetSurfaceId": "main/counter"
+                        }
+                    ],
+                    "dataModel": { "count": 0 }
+                }
+            },
+            {
+                "version": "1.0",
+                "createSurface": {
+                    "surfaceId": "main/counter",
+                    "catalogId": CATALOG_ID,
+                    "components": [
+                        {
+                            "id": "root",
+                            "component": "Text",
+                            "text": { "@path": "/count" }
+                        }
+                    ],
+                    "dataModel": { "count": 7 }
+                }
+            }
+        ])
+    );
+}
+
 #[derive(A2uiData, Clone, Debug, Default, Serialize)]
 struct ListState {
     items: Vec<ListItem>,
@@ -227,7 +285,7 @@ fn visibility_changes_emit_only_data_and_keep_snapshot_components_fixed() {
                 if message.update_data_model.path.as_deref() == Some("/detail_hidden")
         ));
 
-        let snapshot = serde_json::to_value(app.snapshot()).unwrap();
+        let snapshot = serde_json::to_value(app.snapshot()).unwrap()[0].clone();
         assert_eq!(
             snapshot["createSurface"]["components"],
             initial["createSurface"]["components"]
@@ -270,7 +328,7 @@ fn async_effects_apply_io_results_and_failed_effects_roll_back() {
             .await
             .unwrap();
         assert_eq!(app.state().count, 42);
-        let components = serde_json::to_value(app.snapshot()).unwrap();
+        let components = serde_json::to_value(app.snapshot()).unwrap()[0].clone();
         let messages = app
             .handle_message(call("main", "fail", "failEffect"))
             .await
@@ -278,7 +336,7 @@ fn async_effects_apply_io_results_and_failed_effects_roll_back() {
         assert_error(&messages, "EXECUTION_ERROR");
         assert_eq!(app.state().count, 42);
         assert_eq!(
-            serde_json::to_value(app.snapshot()).unwrap()["createSurface"]["components"],
+            serde_json::to_value(app.snapshot()).unwrap()[0]["createSurface"]["components"],
             components["createSurface"]["components"]
         );
     });

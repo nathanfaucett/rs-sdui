@@ -126,7 +126,9 @@ async fn handle_socket(
         (catalogs, snapshot, updates)
     };
     send_catalogs(&mut outbound, &catalogs).await?;
-    send(&mut outbound, &snapshot).await?;
+    for message in snapshot {
+        send(&mut outbound, &message).await?;
+    }
 
     loop {
         tokio::select! {

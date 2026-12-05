@@ -70,6 +70,28 @@ Child pure transitions and effects read and replace only their selected parent f
 
 Initial inline support is limited to static named struct fields and composition beneath those fields. It does not select map entries, generate per-item command catalogs, or inline dynamic collections. Ordinary `Template` list membership remains available for data-bound views, but it does not create inline application instances.
 
+## Embedded applications
+
+`Application<Child>::embed` mounts an application as an independent canonical child surface and places an `ApplicationHost` declaration in the parent view:
+
+```rust,ignore
+fn dashboard_view(_scope: ViewScope<Dashboard>) -> Element {
+    Column::new((
+        counter_application().embed("left"),
+        counter_application().embed("right"),
+    ))
+    .into()
+}
+```
+
+Unlike inline composition, embedding retains the child application's own initial state, command registry, data model, and lifecycle. The two counters above mount independent surfaces. A static embed name is escaped and appended to the enclosing surface ID, producing `main/left` and `main/right` beneath a `main` parent. Names inside inline views also include their deterministic inline scope. Empty names and duplicate derived IDs fail mount without returning partial hierarchy messages.
+
+Mount and `snapshot()` return standard `createSurface` messages in deterministic parent-before-child order for the complete live hierarchy. `handle_message()` routes standard calls by `surfaceId`; child updates and correlated responses retain their child identity. Parent commands cannot read or mutate embedded child state. `close()` consumes the complete hierarchy and emits `deleteSurface` for descendants before parents.
+
+`export_catalogs()` and `catalog_documents()` recursively aggregate application command declarations. Identical documents are delivered once in deterministic catalog-ID order. Conflicting documents for one ID fail export or mount before any hierarchy messages are returned. Static embedding does not reconcile child additions, removals, or reordering after mount.
+
+`ApplicationHost` is an SDUI-owned, versioned, spec-compliant custom component. Its `targetSurfaceId` is a string or dynamic string, not a same-surface component reference. The catalog does not declare `Surface`; every application root remains the canonical surface created by `createSurface`. Use the generic Svelte host in `@sdui/a2ui-svelte` to resolve child surfaces through the existing official processor and surface renderer.
+
 ## Standard events and command effects
 
 `Event::context` keeps standard A2UI expressions and data bindings in JSON. The official renderer evaluates them before sending the action. `Event` and `ActionMessage` remain low-level protocol types for producers, processors, and transports. A high-level `Application` does not attach Rust transitions to source component IDs. Its `handle_message` boundary accepts standard event envelopes without changing state or emitting messages.
@@ -130,18 +152,18 @@ The complete visual tree and state are JSON. Registered Rust transitions and I/O
 
 ## Emission and state rules
 
-- `Application::mount(surface_id)` validates the complete template and emits one `createSurface` with the exact caller-supplied surface ID. Serialize the returned messages directly to a file, stream, or transport.
-- `snapshot()` clones fixed components and current data into one complete `createSurface` for a newly connected renderer. It does not evaluate the template, replay commands, or change lifecycle state.
+- `Application::mount(surface_id)` validates the complete template and emits one `createSurface` per live surface, parent before child. The root uses the exact caller-supplied surface ID. Serialize the returned messages directly to a file, stream, or transport.
+- `snapshot()` returns a message array containing every live surface parent before child. It clones fixed components and current data without evaluating templates, replaying commands, or changing lifecycle state.
 - `handle_message()` executes a registered catalog command independently of source components. Validation, transition, effect, and state-serialization failures roll back Rust state without changing components or command registration. External side effects cannot roll back.
 - Changed state emits only path-scoped `updateDataModel` messages. Arrays and scalar values update at their exact paths. A successful command emits its correlated empty `agentFunctionResponse` after those updates.
 - Removing an object key replaces the smallest parent object because A2UI has no key-deletion message. Other changes do not send the root model.
 - Bound paths are refreshed after each completed command. A2UI inputs can change renderer-local data without notifying Rust, so these small updates restore application-owned values.
 - Unchanged, unbound state emits no data-model messages; its command still returns a success response.
 - Application commands never emit `updateComponents`, including list-membership and visibility changes. Snapshots retain byte-equivalent component definitions.
-- `handle_message()` accepts the complete standard renderer-to-agent union. Wrong-surface or unknown commands return correlated standard errors. Standard events, stale renderer-function responses, and renderer errors return no messages and do not change application state.
-- `close()` consumes the mounted runtime and emits `deleteSurface` for the mount-selected ID. Mount a fresh `Application` to materialize another surface.
+- `handle_message()` accepts the complete standard renderer-to-agent union and routes calls to the addressed surface. Wrong-surface or unknown commands return correlated standard errors. Standard events, stale renderer-function responses, and renderer errors return no messages and do not change application state.
+- `close()` consumes the mounted hierarchy and emits `deleteSurface` for descendants before the mount-selected root. Mount a fresh `Application` to materialize another hierarchy.
 
-The unmounted `Application` owns no surface ID. Each `MountedApplication` owns the surface ID supplied by its mount caller, one surface catalog, and optional command catalogs. Use separate mounted instances with unique surface IDs for multiple surfaces. Renderers and transport adapters consume that identity from standard messages; they do not rewrite or independently generate it. Capture clients and other external resources in command/effect callbacks instead of storing them in cloned UI state.
+The unmounted `Application` owns no surface ID. Each `MountedApplication` owns the root surface ID supplied by its mount caller, its live embedded children, and the recursively aggregated command catalogs. Use separate mounted instances with unique root surface IDs for independent hierarchies. Renderers and transport adapters consume surface identities from standard messages; they do not rewrite or independently generate them. Capture clients and other external resources in command/effect callbacks instead of storing them in cloned UI state.
 
 Use `sdui::function::RendererMessageProcessor` when an agent also needs general function RPC and pending renderer-call correlation. The application runtime does not evaluate expressions.
 
@@ -223,7 +245,7 @@ let (mounted, initial_messages) = application.mount("counter")?;
 
 The existing view walk collects handlers from actions, nested children, and disconnected list templates. Mount installs the collected registry. Direct `callAgentFunction` messages and rendered calls therefore share behavior without central registration. Use `.command(handler)` on any element to declare a headless command with no button action. Neither operation serializes Rust callbacks.
 
-`export_catalogs()` uses the same collector without mounting a surface. It returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. `MountedApplication::catalog_documents()` exposes the same documents after mount. Hosts can send them during connection bootstrap so generic clients can register schemas before the first surface. Rust remains the source of truth; no checked-in application command JSON is required.
+`export_catalogs()` uses the same collector without mounting a surface. It recursively deduplicates declarations and returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. `MountedApplication::catalog_documents()` exposes the same documents after mount. Hosts can send them during connection bootstrap so generic clients can register schemas before the first surface. Rust remains the source of truth; no checked-in application command JSON is required.
 
 Calls are validated against the collected catalog and deserialized into the Rust argument type before the transition runs. A successful command commits the next state, emits path-scoped `updateDataModel` messages, and then emits its correlated `agentFunctionResponse` with `value: null`. `state()` and `snapshot()` expose the committed state. Validation, transition, effect, and next-state serialization failures emit no updates, preserve the previous state, and return a correlated standard function error.
 

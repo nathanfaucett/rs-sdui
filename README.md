@@ -22,11 +22,11 @@ Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does
 
 ## TypeScript packages
 
-| Package                   | Purpose                                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@sdui/web`               | Renderer-independent processor connections, async transports, and SharedWorker synchronization.                                                     |
-| `@sdui/a2ui-svelte`       | Svelte 5 surfaces, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. Applications retain processors and transports. |
-| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles.                                  |
+| Package                   | Purpose                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@sdui/web`               | Renderer-independent processor connections, async transports, and SharedWorker synchronization.                                            |
+| `@sdui/a2ui-svelte`       | Svelte 5 surfaces, generic embedded-application hosting, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. |
+| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles.                         |
 
 Reusable TypeScript, WASM, and npm packages live under `packages/`. See the [`@sdui/web` guide](packages/web/README.md) for transport, worker, and reconnection APIs.
 
@@ -90,7 +90,7 @@ let update_messages = app.handle_message(message).await?;
 
 Static components still support dynamic data. Typed bindings, standard expressions and functions, validation, formatting, data-bound visibility, and `Template` list membership change renderer-evaluated values without changing component definitions.
 
-Applications can also be inlined through generated static-field slots. Inline children contribute native components and scoped commands to the parent surface while the parent owns the complete state and atomic transition. See the [`sdui` application guide](crates/sdui/README.md#inline-applications) for ownership, nesting, renderer-function boundaries, and static-field limits.
+Applications can also be inlined through generated static-field slots. Inline children contribute native components and scoped commands to the parent surface while the parent owns the complete state and atomic transition. Embedded applications instead retain independent state and canonical child surfaces rendered through `ApplicationHost`. The modes compose recursively. See the [`sdui` application guide](crates/sdui/README.md#inline-applications) for inline ownership and [embedded applications](crates/sdui/README.md#embedded-applications) for surface identity, routing, snapshots, catalogs, and lifecycle.
 
 A component-free `callAgentFunction` for `increment` with `functionCallId: "increment-1"` emits the changed state and then its correlated success response:
 

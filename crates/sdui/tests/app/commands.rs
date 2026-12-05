@@ -130,7 +130,7 @@ fn fallback_and_component_free_calls_share_commands_and_current_state() {
                 if response.agent_function_response.function_call_id() == "direct-call"
         ));
         assert_eq!(
-            serde_json::to_value(app.snapshot()).expect("snapshot JSON")["createSurface"]["dataModel"],
+            serde_json::to_value(app.snapshot()).expect("snapshot JSON")[0]["createSurface"]["dataModel"],
             json!({"count": 8})
         );
     });
@@ -345,7 +345,7 @@ fn command_failures_are_atomic_and_effects_use_the_same_contract() {
                 if response.agent_function_response.function_call_id() == "effect-success"
         ));
         assert_eq!(
-            serde_json::to_value(app.snapshot()).expect("snapshot")["createSurface"]["dataModel"],
+            serde_json::to_value(app.snapshot()).expect("snapshot")[0]["createSurface"]["dataModel"],
             json!({"count": 42})
         );
     });

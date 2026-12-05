@@ -6,6 +6,7 @@
 
 #[cfg(feature = "function")]
 use std::collections::HashMap;
+use std::mem::take;
 
 use serde_json::{Map, Value};
 
@@ -13,7 +14,14 @@ use a2ui::{ChildList, ChildTemplate, Component, CreateSurface, DataBinding};
 
 #[cfg(feature = "function")]
 use crate::CommandRegistration;
-use crate::{A2uiData, Action, CollectionPath, StatePath, StateSlot};
+use crate::{
+    A2uiData, Action, CollectionPath, StatePath, StateSlot,
+    app::{
+        APPLICATION_HOST_CATALOG_ID,
+        embed::{EmbeddedApplication, PendingEmbed, derived_surface_id},
+        host::APPLICATION_HOST_COMPONENT,
+    },
+};
 
 /// A catalog component and its nested children.
 ///
@@ -23,6 +31,7 @@ pub struct Element {
     component: Component,
     relations: Vec<Relation>,
     scope: Option<String>,
+    embedded: Option<EmbeddedApplication>,
     #[cfg(feature = "function")]
     commands: Vec<CommandRegistration>,
     #[cfg(feature = "function")]
@@ -34,8 +43,38 @@ pub struct Element {
 pub struct ElementParts {
     pub(crate) components: Vec<Component>,
     pub(crate) references: Vec<(String, String)>,
+    pub(crate) embedded: Vec<EmbeddedApplication>,
     #[cfg(feature = "function")]
     pub(crate) commands: Vec<CommandRegistration>,
+}
+
+impl ElementParts {
+    pub(crate) fn resolve_embedded(
+        &mut self,
+        surface_id: &str,
+    ) -> Result<Vec<PendingEmbed>, crate::ApplicationError> {
+        take(&mut self.embedded)
+            .into_iter()
+            .map(|embedded| {
+                let child_surface_id = derived_surface_id(surface_id, &embedded.name)?;
+                let component = self
+                    .components
+                    .iter_mut()
+                    .find(|component| component.id() == Some(embedded.host_component_id.as_str()))
+                    .ok_or_else(|| {
+                        crate::ApplicationError::InvalidView(format!(
+                            "ApplicationHost component {:?} is missing",
+                            embedded.host_component_id
+                        ))
+                    })?;
+                component.0.insert(
+                    "targetSurfaceId".to_owned(),
+                    Value::String(child_surface_id.clone()),
+                );
+                Ok(PendingEmbed::new(child_surface_id, embedded))
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug)]
@@ -86,6 +125,7 @@ impl Element {
             component,
             relations: Vec::new(),
             scope: None,
+            embedded: None,
             #[cfg(feature = "function")]
             commands: Vec::new(),
             #[cfg(feature = "function")]
@@ -93,10 +133,45 @@ impl Element {
         }
     }
 
-    pub(crate) fn inline_scope(mut self, identity: String, catalog_id: &str) -> Self {
-        self.scope = Some(identity);
+    pub(crate) fn embedded<S>(name: String, application: crate::Application<S>) -> Self
+    where
+        S: serde::Serialize + crate::MaybeSend + crate::MaybeSync + 'static,
+    {
+        let mut element = Self::new(Component::new("", APPLICATION_HOST_COMPONENT))
+            .property("@catalogId", APPLICATION_HOST_CATALOG_ID);
+        element.embedded = Some(EmbeddedApplication::new(name, application));
+        element
+    }
+
+    pub(crate) fn inline_scope(mut self, identity: &str, catalog_id: &str) -> Self {
+        self.scope = Some(identity.to_owned());
         self.set_default_catalog(catalog_id);
+        self.scope_embedded(identity);
         self
+    }
+
+    fn scope_embedded(&mut self, identity: &str) {
+        if let Some(embedded) = &mut self.embedded {
+            embedded.name = format!("{identity}:{}", embedded.name);
+        }
+        for relation in &mut self.relations {
+            match relation {
+                Relation::Child(_, child) => child.scope_embedded(identity),
+                Relation::Children(_, Children::Elements(children)) => {
+                    for child in children {
+                        child.scope_embedded(identity);
+                    }
+                }
+                Relation::Children(_, Children::Template(template)) => {
+                    template.element.scope_embedded(identity);
+                }
+                Relation::ChildReferences(_, _, children) => {
+                    for (_, child) in children {
+                        child.scope_embedded(identity);
+                    }
+                }
+            }
+        }
     }
 
     fn set_default_catalog(&mut self, catalog_id: &str) {
@@ -282,6 +357,7 @@ impl Element {
         let mut parts = ElementParts {
             components: Vec::new(),
             references: Vec::new(),
+            embedded: Vec::new(),
             #[cfg(feature = "function")]
             commands: Vec::new(),
         };
@@ -391,6 +467,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts, surface_root
         mut component,
         relations,
         scope,
+        embedded,
         #[cfg(feature = "function")]
         commands,
         ..
@@ -402,6 +479,10 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts, surface_root
         path.clone()
     };
     component = component.property("id", component_id.clone());
+    if let Some(mut embedded) = embedded {
+        embedded.host_component_id.clone_from(&component_id);
+        output.embedded.push(embedded);
+    }
     #[cfg(feature = "function")]
     output.commands.extend(commands);
 

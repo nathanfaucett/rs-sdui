@@ -19,12 +19,21 @@ use serde_json::Value;
 
 #[cfg(feature = "function")]
 use super::command::{CollectedCommands, CommandRegistry};
-use super::{data, view::validate};
+#[cfg(feature = "function")]
+use super::embed::CatalogDocuments;
+use super::{
+    data,
+    embed::{ErasedMountedApplication, PendingEmbed},
+    view::validate,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 type View<S> = Box<dyn Fn(ViewScope<S>) -> Element + Send + Sync>;
 #[cfg(target_arch = "wasm32")]
 type View<S> = Box<dyn Fn(ViewScope<S>) -> Element>;
+
+type MountedChildren = Vec<Box<dyn ErasedMountedApplication>>;
+type MountOutput = (MountedChildren, Vec<AgentToRendererMessage>);
 
 /// Owns initial serializable state and a state-independent declarative template.
 ///
@@ -79,10 +88,19 @@ impl<S: Serialize + 'static> Application<S> {
         let element = view(ViewScope::at(path));
         #[cfg(feature = "function")]
         let element = element.inline_commands(&slot, &identity);
-        element.inline_scope(identity, &catalog_id)
+        element.inline_scope(&identity, &catalog_id)
     }
 
-    /// Exports the deterministic standard catalogs declared by the view.
+    /// Places this application in an independent canonical child surface.
+    #[must_use]
+    pub fn embed(self, name: impl Into<String>) -> Element
+    where
+        S: MaybeSend + MaybeSync,
+    {
+        Element::embedded(name.into(), self)
+    }
+
+    /// Exports the deterministic standard catalogs declared by the view hierarchy.
     ///
     /// # Errors
     ///
@@ -90,7 +108,13 @@ impl<S: Serialize + 'static> Application<S> {
     #[cfg(feature = "function")]
     pub fn export_catalogs(&self) -> Result<Vec<Value>, ApplicationError> {
         let parts = (self.view)(ViewScope::root()).into_parts();
-        Ok(CollectedCommands::collect::<S>(parts.commands)?.catalogs)
+        let collected = CollectedCommands::collect::<S>(parts.commands)?;
+        let mut catalogs = CatalogDocuments::default();
+        catalogs.extend(collected.catalogs)?;
+        for embedded in &parts.embedded {
+            catalogs.extend(embedded.export_catalogs()?)?;
+        }
+        Ok(catalogs.into_vec())
     }
 
     /// Materializes and validates the template once for the supplied surface.
@@ -104,19 +128,23 @@ impl<S: Serialize + 'static> Application<S> {
         self,
         surface_id: impl Into<String>,
     ) -> Result<(MountedApplication<S>, Vec<AgentToRendererMessage>), ApplicationError> {
+        let surface_id = surface_id.into();
         let data_model = serialize_state(&self.state)?;
-        let parts = (self.view)(ViewScope::root()).into_parts();
-        let surface = CreateSurface::new(surface_id, self.catalog_id)
+        let mut parts = (self.view)(ViewScope::root()).into_parts();
+        let pending = parts.resolve_embedded(&surface_id)?;
+        let surface = CreateSurface::new(surface_id.clone(), self.catalog_id)
             .components(parts.components)
             .data_model(data_model);
         validate(&surface, &parts.references)?;
         let bindings = data::bindings(&surface);
-        let messages = vec![surface.clone().into_message()];
+        let (children, messages) =
+            mount_children(pending, surface_id, surface.clone().into_message())?;
         Ok((
             MountedApplication {
                 surface,
                 state: self.state,
                 bindings,
+                children,
             },
             messages,
         ))
@@ -140,22 +168,32 @@ impl<S: Serialize + 'static> Application<S> {
             state,
             view,
         } = self;
+        let surface_id = surface_id.into();
         let data_model = serialize_state(&state)?;
-        let parts = view(ViewScope::root()).into_parts();
+        let mut parts = view(ViewScope::root()).into_parts();
+        let pending = parts.resolve_embedded(&surface_id)?;
         let collected = CollectedCommands::collect::<S>(parts.commands)?;
-        let catalogs = collected.catalogs.clone();
+        let local_catalogs = collected.catalogs.clone();
         let commands = collected.into_registry::<S>()?;
-        let surface = CreateSurface::new(surface_id, catalog_id)
+        let surface = CreateSurface::new(surface_id.clone(), catalog_id)
             .components(parts.components)
             .data_model(data_model);
         validate(&surface, &parts.references)?;
         let bindings = data::bindings(&surface);
-        let messages = vec![surface.clone().into_message()];
+        let (children, messages) =
+            mount_children(pending, surface_id, surface.clone().into_message())?;
+        let mut catalogs = CatalogDocuments::default();
+        catalogs.extend(local_catalogs)?;
+        for child in &children {
+            catalogs.extend(child.catalog_documents().iter().cloned())?;
+        }
+        let catalogs = catalogs.into_vec();
         Ok((
             MountedApplication {
                 surface,
                 state,
                 bindings,
+                children,
                 commands,
                 catalogs,
             },
@@ -172,6 +210,7 @@ pub struct MountedApplication<S> {
     surface: CreateSurface,
     state: S,
     bindings: BTreeSet<String>,
+    children: Vec<Box<dyn ErasedMountedApplication>>,
     #[cfg(feature = "function")]
     commands: Option<CommandRegistry<S>>,
     #[cfg(feature = "function")]
@@ -206,16 +245,49 @@ impl<S> MountedApplication<S> {
         }
     }
 
-    /// Clones the fixed components and current data for a newly connected renderer.
+    /// Clones every live surface parent-before-child for a newly connected renderer.
     #[must_use]
-    pub fn snapshot(&self) -> AgentToRendererMessage {
-        self.surface.clone().into_message()
+    pub fn snapshot(&self) -> Vec<AgentToRendererMessage> {
+        let mut messages = Vec::new();
+        self.append_snapshots(&mut messages);
+        messages
     }
 
-    /// Consumes the mounted runtime and deletes its mount-selected surface.
+    /// Consumes the hierarchy and deletes descendants before their parent.
     #[must_use]
     pub fn close(self) -> Vec<AgentToRendererMessage> {
-        vec![DeleteSurface::new(self.surface.surface_id).into_message()]
+        let mut messages = Vec::new();
+        self.close_into(&mut messages);
+        messages
+    }
+
+    pub(crate) fn owns_surface(&self, surface_id: &str) -> bool {
+        self.surface.surface_id == surface_id
+            || self
+                .children
+                .iter()
+                .any(|child| child.contains_surface(surface_id))
+    }
+
+    pub(crate) fn append_surface_ids(&self, output: &mut Vec<String>) {
+        output.push(self.surface.surface_id.clone());
+        for child in &self.children {
+            child.append_surface_ids(output);
+        }
+    }
+
+    pub(crate) fn append_snapshots(&self, output: &mut Vec<AgentToRendererMessage>) {
+        output.push(self.surface.clone().into_message());
+        for child in &self.children {
+            child.append_snapshots(output);
+        }
+    }
+
+    pub(crate) fn close_into(self, output: &mut Vec<AgentToRendererMessage>) {
+        for child in self.children {
+            child.close_into(output);
+        }
+        output.push(DeleteSurface::new(self.surface.surface_id).into_message());
     }
 }
 
@@ -238,6 +310,22 @@ impl<S: Serialize + 'static> MountedApplication<S> {
         &mut self,
         message: RendererToAgentMessage,
     ) -> Result<Vec<AgentToRendererMessage>, ApplicationError> {
+        let child = match &message {
+            RendererToAgentMessage::CallAgentFunction(call) => {
+                let surface_id = call.call_agent_function.surface_id();
+                (surface_id != self.surface.surface_id)
+                    .then(|| {
+                        self.children
+                            .iter()
+                            .position(|child| child.contains_surface(surface_id))
+                    })
+                    .flatten()
+            }
+            _ => None,
+        };
+        if let Some(child) = child {
+            return self.children[child].handle_message(message).await;
+        }
         match message {
             RendererToAgentMessage::CallAgentFunction(call) => {
                 #[cfg(feature = "function")]
@@ -339,6 +427,37 @@ impl<S: Serialize + 'static> MountedApplication<S> {
         self.surface.data_model = Some(next_model);
         Ok(messages)
     }
+}
+
+fn mount_children(
+    pending: Vec<PendingEmbed>,
+    parent_surface_id: String,
+    parent_message: AgentToRendererMessage,
+) -> Result<MountOutput, ApplicationError> {
+    let mut surface_ids = BTreeSet::from([parent_surface_id]);
+    let mut children = Vec::with_capacity(pending.len());
+    let mut messages = vec![parent_message];
+    for pending in pending {
+        if surface_ids.contains(&pending.surface_id) {
+            return Err(ApplicationError::InvalidView(format!(
+                "Surface ID {:?} is duplicated",
+                pending.surface_id
+            )));
+        }
+        let (child, child_messages) = pending.mount()?;
+        let mut child_ids = Vec::new();
+        child.append_surface_ids(&mut child_ids);
+        for surface_id in child_ids {
+            if !surface_ids.insert(surface_id.clone()) {
+                return Err(ApplicationError::InvalidView(format!(
+                    "Surface ID {surface_id:?} is duplicated"
+                )));
+            }
+        }
+        messages.extend(child_messages);
+        children.push(child);
+    }
+    Ok((children, messages))
 }
 
 fn inline_identity(path: &str) -> String {

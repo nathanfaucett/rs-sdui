@@ -258,7 +258,8 @@ fn command_message(id: &str, name: &str, args: Value) -> RendererToAgentMessage 
 }
 
 fn snapshot(app: &sdui::MountedApplication<TodoApp>) -> Value {
-    serde_json::to_value(app.snapshot()).expect("application snapshot must serialize")
+    serde_json::to_value(app.snapshot().into_iter().next().expect("root snapshot"))
+        .expect("application snapshot must serialize")
 }
 
 fn mount() -> sdui::MountedApplication<TodoApp> {

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sdui.dev/catalogs/application-host/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "title": "SDUI Application Host",
+  "description": "Places an independent canonical A2UI surface inside another surface.",
+  "catalogId": "https://sdui.dev/catalogs/application-host/v1/catalog.json",
+  "components": {
+    "ApplicationHost": {
+      "type": "object",
+      "properties": {
+        "component": {
+          "const": "ApplicationHost"
+        },
+        "targetSurfaceId": {
+          "$ref": "common_types.json#/$defs/DynamicString",
+          "description": "The globally unique canonical surface ID rendered inside this host."
+        }
+      },
+      "required": [
+        "component",
+        "targetSurfaceId"
+      ]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {
+          "$ref": "#/components/ApplicationHost"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "component"
+      }
+    }
+  }
+}

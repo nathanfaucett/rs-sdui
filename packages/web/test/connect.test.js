@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Catalog } from "@a2ui/web_core";
 import { connectMessageProcessor } from "../dist/connect.js";
 
 test("connects a configured processor and validates outbound messages", async () => {
@@ -128,6 +129,91 @@ test("registers runtime catalogs before processing messages", async () => {
 
   await connected.done;
   assert.deepEqual(order, ["test:commands", "message"]);
+});
+
+test("bootstrap deduplicates identical documents and preserves executable catalogs", async () => {
+  const document = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "test:executable",
+    protocolVersion: "1.0",
+    catalogId: "test:executable",
+    components: {},
+    functions: {},
+    $defs: { anyFunction: { oneOf: [] } },
+  };
+  const executable = Catalog.fromJson(document);
+  let additions = 0;
+  let processed = 0;
+  const connected = connectMessageProcessor(
+    {
+      connect() {
+        return {
+          catalogs: Promise.resolve([document, document]),
+          messages: (async function* () {
+            yield { version: "1.0", deleteSurface: { surfaceId: "main" } };
+          })(),
+          send() {},
+          close() {},
+        };
+      },
+    },
+    () => ({
+      catalogs: [executable],
+      addCatalog() {
+        additions += 1;
+      },
+      processMessages() {
+        processed += 1;
+      },
+    })
+  );
+
+  await connected.done;
+  assert.equal(additions, 0);
+  assert.equal(processed, 1);
+  assert.equal(connected.processor.catalogs[0], executable);
+});
+
+test("bootstrap rejects conflicting catalog documents before surface messages", async () => {
+  const document = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "test:conflict",
+    protocolVersion: "1.0",
+    catalogId: "test:conflict",
+    components: {},
+    functions: {},
+    $defs: { anyFunction: { oneOf: [] } },
+  };
+  let processed = 0;
+  let closed = false;
+  const connected = connectMessageProcessor(
+    {
+      connect() {
+        return {
+          catalogs: Promise.resolve([document, { ...document, title: "Conflict" }]),
+          messages: (async function* () {
+            processed += 1;
+            yield { version: "1.0", deleteSurface: { surfaceId: "main" } };
+          })(),
+          send() {},
+          close() {
+            closed = true;
+          },
+        };
+      },
+    },
+    () => ({
+      catalogs: [],
+      addCatalog(catalog) {
+        this.catalogs.push(catalog);
+      },
+      processMessages() {},
+    })
+  );
+
+  await assert.rejects(connected.done, /conflicting documents/);
+  assert.equal(processed, 0);
+  assert.equal(closed, true);
 });
 
 test("rejects done and closes the transport when the transport stream fails", async () => {

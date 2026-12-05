@@ -81,7 +81,7 @@ Keep future AG-UI, A2A, MCP, or other SDK-dependent adapters in transport-specif
 
 ## Message processor connection
 
-`connectMessageProcessor` registers bootstrapped catalog documents with `Catalog.fromJson`, validates outbound renderer messages, connects a transport, and passes inbound messages to the official `MessageProcessor`. Catalog registration finishes before the first surface is processed. The factory runs before connecting, so surface listeners are ready for the initial snapshot:
+`connectMessageProcessor` registers bootstrapped catalog documents with `Catalog.fromJson`, validates outbound renderer messages, connects a transport, and passes inbound messages to the official `MessageProcessor`. Identical documents are registered once, preserving already registered executable Basic and `ApplicationHost` catalogs. A conflicting document for an existing ID rejects the connection. Catalog registration finishes before the first surface is processed. The factory runs before connecting, so surface listeners are ready for the initial snapshot:
 
 ```ts
 import { MessageProcessor } from "@a2ui/web_core";
@@ -114,7 +114,7 @@ import init, * as application from "./pkg/browser";
 startApplicationWorker({ application, initialize: init, surfaceId: "main" });
 ```
 
-The worker sends `application.catalog_documents()` as one JSON array before each new port's snapshot. These are schema declarations, not executable function implementations.
+The worker sends `application.catalog_documents()` as one JSON array before each new port's snapshot. These are schema declarations, not executable function implementations. Recursive declarations are deduplicated by Rust. Initial messages and snapshots contain every live embedded surface in parent-before-child order.
 
 The `sdui` Rust crate owns the `wasm_bindgen` lifecycle glue on WASM targets. Declare the application constructor and state type in the WASM crate:
 
@@ -132,7 +132,7 @@ After any unexpected `done` rejection, close the old connection and create a new
 
 The application owns authentication, reconnect policy, backoff, and cancellation; transports do not reconnect. Use capped exponential backoff with jitter to avoid retry storms, and stop the loop when the application intentionally closes. Reset backoff only after a stable connection. Use open or idle timeouts and server heartbeats where needed: browser WebSockets do not expose ping/pong events to application code.
 
-The example worker and WebSocket server send a complete snapshot before new updates. Do not apply `createSurface` to a renderer that still has that surface. Durable transports can replay missed sequence numbers instead. Do not blindly replay outbound actions because their side effects can already have run.
+The example worker and WebSocket server send every message in a complete recursive snapshot before new updates. Do not apply `createSurface` to a renderer that still has that surface. Durable transports can replay missed sequence numbers instead. Do not blindly replay outbound actions because their side effects can already have run.
 
 If the application owner stops, snapshot recovery is unavailable until the application restores its state. Persistence remains application-owned.
 

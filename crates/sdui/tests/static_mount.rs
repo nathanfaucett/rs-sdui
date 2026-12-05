@@ -154,7 +154,7 @@ fn snapshots_reuse_fixed_components_with_current_data() {
         .mount("mounted.counter")
         .unwrap();
         let initial = messages.into_iter().next().unwrap();
-        assert_eq!(app.snapshot(), initial);
+        assert_eq!(app.snapshot(), vec![initial.clone()]);
 
         app.handle_message(command("mounted.counter", "increment", "increment"))
             .await
@@ -162,10 +162,13 @@ fn snapshots_reuse_fixed_components_with_current_data() {
         let initial = serde_json::to_value(initial).unwrap();
         let snapshot = serde_json::to_value(app.snapshot()).unwrap();
         assert_eq!(
-            snapshot["createSurface"]["components"],
+            snapshot[0]["createSurface"]["components"],
             initial["createSurface"]["components"]
         );
-        assert_eq!(snapshot["createSurface"]["dataModel"], json!({"count": 1}));
+        assert_eq!(
+            snapshot[0]["createSurface"]["dataModel"],
+            json!({"count": 1})
+        );
         assert_eq!(evaluations.load(Ordering::SeqCst), 1);
     });
 }

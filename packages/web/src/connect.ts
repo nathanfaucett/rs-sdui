@@ -31,10 +31,23 @@ export function connectMessageProcessor<T extends ComponentApi>(
   connection = transport.connect();
   const consume = async () => {
     try {
+      const catalogs = new Map(
+        (processor.catalogs ?? []).map((catalog) => [catalog.id, catalog as Catalog<ComponentApi>])
+      );
       for (const document of (await connection.catalogs) ?? []) {
-        processor.addCatalog(
-          Catalog.fromJson(document as Record<string, unknown>) as Catalog<ComponentApi>
-        );
+        const catalog = Catalog.fromJson(
+          document as Record<string, unknown>
+        ) as Catalog<ComponentApi>;
+        const existing = catalogs.get(catalog.id);
+        if (existing) {
+          if (jsonKey(existing.toJson()) !== jsonKey(catalog.toJson())) {
+            throw new Error(`Catalog "${catalog.id}" has conflicting documents`);
+          }
+          // Preserve executable built-ins and attach schema-only catalogs only once.
+          continue;
+        }
+        processor.addCatalog(catalog);
+        catalogs.set(catalog.id, catalog);
       }
       for await (const message of connection.messages) processor.processMessages(message);
     } catch (error) {
@@ -44,4 +57,14 @@ export function connectMessageProcessor<T extends ComponentApi>(
   };
   const done = consume();
   return { processor, connection, done };
+}
+
+function jsonKey(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) as string;
+  if (Array.isArray(value)) return `[${value.map(jsonKey).join(",")}]`;
+  const record = value as Record<string, unknown>;
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${jsonKey(record[key])}`)
+    .join(",")}}`;
 }

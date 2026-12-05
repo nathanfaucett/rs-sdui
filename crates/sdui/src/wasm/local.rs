@@ -81,7 +81,7 @@ impl<S: Serialize + 'static> WasmApplication<S> {
         let Some(LocalApplication::Mounted(application)) = slot.as_ref() else {
             return Err(js_error("the local application is not mounted"));
         };
-        serde_json::to_string(&[application.snapshot()]).map_err(js_error)
+        serde_json::to_string(&application.snapshot()).map_err(js_error)
     }
 
     /// Decodes one standard renderer message and serializes its standard A2UI updates.

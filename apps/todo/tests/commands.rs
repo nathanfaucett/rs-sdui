@@ -424,5 +424,6 @@ fn assert_success_after_updates(messages: &[AgentToRendererMessage], id: &str) {
 }
 
 fn snapshot(app: &sdui::MountedApplication<TodoApp>) -> Value {
-    serde_json::to_value(app.snapshot()).expect("snapshot JSON")
+    serde_json::to_value(app.snapshot().into_iter().next().expect("root snapshot"))
+        .expect("snapshot JSON")
 }

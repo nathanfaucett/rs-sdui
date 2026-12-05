@@ -12,6 +12,7 @@ mod view;
 mod wasm;
 
 pub use app::{
+    APPLICATION_HOST_CATALOG_ID,
     application::{Application, MountedApplication},
     error::ApplicationError,
 };

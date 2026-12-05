@@ -15,6 +15,7 @@ pub use app::{
     APPLICATION_HOST_CATALOG_ID,
     application::{Application, MountedApplication},
     error::ApplicationError,
+    remote::RemoteApplication,
 };
 pub use sdui_derive::{A2uiData, Command, CommandValue};
 pub use state::{A2uiData, CollectionPath, FormatTemplate, StatePath, StateSlot, ViewScope};

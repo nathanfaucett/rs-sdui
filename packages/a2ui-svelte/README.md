@@ -24,13 +24,13 @@ Zod 4 is an optional peer and is required only by authoring and Node-only genera
 
 ## Entry points
 
-| Import                                    | Purpose                                                                                                              | Dependencies                |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `@sdui/a2ui-svelte`                       | `A2uiApplication`, `A2uiSurface`, `A2uiNode`, `applicationHostCatalog`, view types, and resolved-property conversion | Svelte and `@a2ui/web_core` |
-| `@sdui/a2ui-svelte/authoring`             | Zod 4 definitions, wire helpers, annotations, and property types                                                     | Zod 4; no DOM or Node APIs  |
-| `@sdui/a2ui-svelte/runtime-catalog`       | Generated JSON to an executable, view-extended SDK `Catalog`                                                         | `@a2ui/web_core`; no Zod 4  |
-| `@sdui/a2ui-svelte/catalog-json`          | Deterministic emission and file writing                                                                              | Zod 4 and Node filesystem   |
-| `@sdui/a2ui-svelte/application-host.json` | Generated versioned `ApplicationHost` catalog document                                                               | JSON import                 |
+| Import                                    | Purpose                                                                                                                                           | Dependencies                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `@sdui/a2ui-svelte`                       | `A2uiApplication`, `A2uiSurface`, `A2uiNode`, `applicationHostCatalog`, `RemoteApplicationRegistry`, view types, and resolved-property conversion | Svelte and `@a2ui/web_core` |
+| `@sdui/a2ui-svelte/authoring`             | Zod 4 definitions, wire helpers, annotations, and property types                                                                                  | Zod 4; no DOM or Node APIs  |
+| `@sdui/a2ui-svelte/runtime-catalog`       | Generated JSON to an executable, view-extended SDK `Catalog`                                                                                      | `@a2ui/web_core`; no Zod 4  |
+| `@sdui/a2ui-svelte/catalog-json`          | Deterministic emission and file writing                                                                                                           | Zod 4 and Node filesystem   |
+| `@sdui/a2ui-svelte/application-host.json` | Generated versioned `ApplicationHost` catalog document                                                                                            | JSON import                 |
 
 The root and runtime entry points do not import authoring code, Zod 4, or Node modules. Keep `./catalog-json` in build scripts and other Node-only code.
 
@@ -163,6 +163,26 @@ const app = mount(A2uiApplication, {
 `A2uiApplication` owns one reactive surface registry and its processor subscriptions. It does not own the processor or transport. `ApplicationHost` resolves its string or dynamic-string `targetSurfaceId` through that registry, shows a placeholder while the child is absent, and mounts the existing `A2uiSurface` when `createSurface` arrives. `deleteSurface` removes the child and restores the placeholder. Multiple hosts in one processor resolve independent surfaces without copied models, rewritten bindings, or proxied commands.
 
 The generated `application-host.json` is SDUI infrastructure shared with Rust declarations. Its only component is `ApplicationHost`; it does not define `Surface`. `targetSurfaceId` uses the standard `DynamicString` schema because component references are valid only within one surface. Run `pnpm --filter @sdui/a2ui-svelte generate:application-host` after changing its authoring definition. The build checks that the document is current.
+
+## Render remote applications
+
+Pass a processor-scoped `RemoteApplicationRegistry` to `A2uiApplication`. Each registered factory resolves one backend key and returns a fresh processor, connection, and `done` promise. A Rust remote declaration supplies the application, backend, session, desired `online` state, target surface, and optional status call through the same `ApplicationHost` component used for local embedding:
+
+```ts
+const remoteApplications = new RemoteApplicationRegistry();
+remoteApplications.register("worker", ({ application, session, surfaceId }) => {
+  const transport = workerTransport(application, session);
+  return connectMessageProcessor(transport, (outboundListener) =>
+    createProcessor(outboundListener),
+  );
+});
+```
+
+The factory contains only generic transport and processor assembly. It has no application-specific views, catalogs, command adapters, or session state. Worker module URLs remain statically analyzable inside the registered factory. SharedWorker names and WebSocket URLs retain session routing.
+
+The host owns every returned resource. Application, backend, session, target, or connectivity changes close the old connection and dispose its processor before a fresh session starts. `online: false` renders a placeholder without connecting. A fresh remote processor receives catalog bootstrap before its first surface, so reconnect snapshots never encounter duplicate surfaces. Local and remote processors never share mutable surface state.
+
+The optional `statusCall` is a plain standard function-call declaration. Observed `connected`, `offline`, or `error` status replaces its `status` argument and goes through the parent processor's ordinary `callAgentFunction` path with the parent surface ID. There is no private status channel or custom envelope. Command implementations remain on their backend. Expected `CANCELLED` status responses during disposal are ignored; other status failures are reported.
 
 For a full reconnect, close the old connection and keep its stale UI while offline. Before the snapshot arrives, unmount the old application, dispose its processor, and create a fresh processor and renderer mount. Register the same runtime catalogs before connecting transport. Apply every message from `Application::snapshot()` only to the fresh processor because the old processor rejects duplicate `createSurface` messages. Do not replay outbound actions because their effects may already have run. The browser example implements this lifecycle in `apps/browser-example/src/main.ts` and its two mount adapters.
 

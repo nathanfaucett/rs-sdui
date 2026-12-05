@@ -14,7 +14,46 @@
         },
         "targetSurfaceId": {
           "$ref": "common_types.json#/$defs/DynamicString",
-          "description": "The globally unique canonical surface ID rendered inside this host."
+          "description": "The canonical surface ID rendered inside this host."
+        },
+        "application": {
+          "description": "The application key resolved by the selected remote backend.",
+          "$ref": "common_types.json#/$defs/DynamicString"
+        },
+        "backend": {
+          "description": "The registered remote transport backend key.",
+          "$ref": "common_types.json#/$defs/DynamicString"
+        },
+        "session": {
+          "description": "The remote transport session identity.",
+          "$ref": "common_types.json#/$defs/DynamicString"
+        },
+        "online": {
+          "description": "Whether the remote connection should be online.",
+          "$ref": "common_types.json#/$defs/DynamicBoolean"
+        },
+        "statusCall": {
+          "description": "An agent function call that receives observed remote status.",
+          "type": "object",
+          "properties": {
+            "@call": {
+              "type": "string"
+            },
+            "catalogId": {
+              "type": "string"
+            },
+            "args": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "@call"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

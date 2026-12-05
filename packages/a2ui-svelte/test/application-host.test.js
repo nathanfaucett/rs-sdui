@@ -102,7 +102,7 @@ test("ApplicationHost catalog validates a dynamic surface string without definin
   assert.equal(hostDocument.components.Surface, undefined);
   assert.deepEqual(hostDocument.components.ApplicationHost.properties.targetSurfaceId, {
     $ref: "common_types.json#/$defs/DynamicString",
-    description: "The globally unique canonical surface ID rendered inside this host.",
+    description: "The canonical surface ID rendered inside this host.",
   });
   assert.deepEqual(hostDocument.components.ApplicationHost.required, [
     "component",

@@ -45,6 +45,7 @@
   },
   "devDependencies": {
     "@a2ui/web_core": "0.16.1",
+    "@sdui/web": "workspace:*",
     "@sveltejs/package": "^2.5.8",
     "@types/node": "^26.6.6",
     "happy-dom": "^21.0.4",

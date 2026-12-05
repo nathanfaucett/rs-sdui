@@ -5,5 +5,11 @@ export {
   APPLICATION_HOST_CATALOG_ID,
   applicationHostCatalog,
 } from "./application-host.js";
+export {
+  type RemoteApplicationConfig,
+  type RemoteApplicationFactory,
+  RemoteApplicationRegistry,
+  type RemoteApplicationSession,
+} from "./remote-application.js";
 export { toViewProps } from "./runtime-properties.js";
 export type { SvelteView, ViewComponent } from "./view.js";

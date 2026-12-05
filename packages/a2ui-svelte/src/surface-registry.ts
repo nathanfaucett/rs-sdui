@@ -1,4 +1,5 @@
 import type { MessageProcessor, SurfaceModel } from "@a2ui/web_core";
+import type { FunctionCall } from "@a2ui/web_core/v1_0";
 import { getContext, setContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { ViewComponent } from "./view.js";
@@ -10,11 +11,15 @@ type Subscription = { unsubscribe(): void };
 const contextKey = Symbol("a2ui-surface-registry");
 
 export class SurfaceRegistry {
+  readonly #processor: Processor;
+  readonly #surfaceId: string;
   readonly #surfaces = new SvelteMap<string, Surface>();
   readonly #created: Subscription;
   readonly #deleted: Subscription;
 
-  constructor(processor: Processor) {
+  constructor(processor: Processor, surfaceId: string) {
+    this.#processor = processor;
+    this.#surfaceId = surfaceId;
     for (const [id, surface] of processor.getSurfaces()) this.#surfaces.set(id, surface);
     this.#created = processor.onSurfaceCreated((surface) => {
       this.#surfaces.set(surface.id, surface);
@@ -26,6 +31,10 @@ export class SurfaceRegistry {
 
   get(id: string): Surface | undefined {
     return this.#surfaces.get(id);
+  }
+
+  callAgentFunction(call: FunctionCall): Promise<unknown> {
+    return this.#processor.callAgentFunction(this.#surfaceId, call);
   }
 
   dispose(): void {

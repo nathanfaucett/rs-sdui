@@ -353,6 +353,24 @@ impl Element {
         self
     }
 
+    #[cfg(feature = "function")]
+    pub(crate) fn command_function(
+        mut self,
+        property: impl Into<String>,
+        action: crate::Action,
+    ) -> Self {
+        let property = property.into();
+        let a2ui::Action::FunctionCall(call) = action.wire else {
+            panic!("a command function property needs an agent function call");
+        };
+        if let Some(registration) = action.registration {
+            self.command_actions.push(property.clone());
+            self.commands.push(registration);
+        }
+        self.component = self.component.property(property, Value::from(call));
+        self
+    }
+
     /// Declares a command without attaching it to this element's action.
     #[cfg(feature = "function")]
     pub fn command(mut self, handler: impl Into<CommandRegistration>) -> Self {

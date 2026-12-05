@@ -3,6 +3,7 @@ import ApplicationHostView from "./ApplicationHostView.svelte";
 import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.js";
 import {
   type CatalogDefinition,
+  DynamicBoolean,
   DynamicString,
   defineCatalog,
   defineComponent,
@@ -11,9 +12,22 @@ import {
 const ApplicationHost = defineComponent({
   name: "ApplicationHost",
   schema: z.object({
-    targetSurfaceId: DynamicString.describe(
-      "The globally unique canonical surface ID rendered inside this host."
+    targetSurfaceId: DynamicString.describe("The canonical surface ID rendered inside this host."),
+    application: DynamicString.optional().describe(
+      "The application key resolved by the selected remote backend."
     ),
+    backend: DynamicString.optional().describe("The registered remote transport backend key."),
+    session: DynamicString.optional().describe("The remote transport session identity."),
+    online: DynamicBoolean.optional().describe("Whether the remote connection should be online."),
+    statusCall: z
+      .object({
+        "@call": z.string(),
+        catalogId: z.string().optional(),
+        args: z.record(z.string(), z.unknown()).optional(),
+      })
+      .strict()
+      .optional()
+      .describe("An agent function call that receives observed remote status."),
   }),
   view: ApplicationHostView,
 });

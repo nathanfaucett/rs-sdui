@@ -102,6 +102,22 @@ The parent owns only child configuration, never embedded state. Each declaration
 
 `ApplicationHost` is an SDUI-owned, versioned, spec-compliant custom component. Its `targetSurfaceId` is a string or dynamic string, not a same-surface component reference. The catalog does not declare `Surface`; every application root remains the canonical surface created by `createSurface`. Use the generic Svelte host in `@sdui/a2ui-svelte` to resolve child surfaces through the existing official processor and surface renderer.
 
+## Remote embedded applications
+
+`RemoteApplication` declares remote execution without pretending to own local Rust state. Supply application and backend keys, then set session and desired connectivity from literals or typed paths. `embed` selects the canonical surface ID inside the remote processor and emits the same `ApplicationHost` component as local embedding:
+
+```rust,ignore
+RemoteApplication::new("todo", paths.backend())
+    .session(paths.session())
+    .online(paths.online())
+    .on_status(SetConnectionStatus::handler(update_status).call(""))
+    .embed("main")
+```
+
+The generic host resolves the backend through a registered factory and owns a fresh processor and connection for each remote session. It recreates those resources when application, backend, session, target, or desired connectivity changes. The remote backend supplies catalog declarations before surfaces and retains all command implementations. No Rust callback crosses the transport.
+
+The optional status command receives the observed `status` string as an ordinary surface-addressed agent function call. Its declared catalog and handler are collected like any other view command, including inline command scoping. Desired connectivity stays in the `online` property and is distinct from observed status. Remote persistence, authentication, retry policy, and cross-runtime transactions remain application-owned.
+
 ## Standard events and command effects
 
 `Event::context` keeps standard A2UI expressions and data bindings in JSON. The official renderer evaluates them before sending the action. `Event` and `ActionMessage` remain low-level protocol types for producers, processors, and transports. A high-level `Application` does not attach Rust transitions to source component IDs. Its `handle_message` boundary accepts standard event envelopes without changing state or emitting messages.

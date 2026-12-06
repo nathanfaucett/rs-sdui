@@ -5,7 +5,7 @@ import type { ResolveDynamicValue } from "./properties.js";
 export interface CatalogComponent {
   readonly name: string;
   readonly schema: z.ZodType;
-  readonly view: unknown;
+  readonly view?: unknown;
   readonly allowedParents?: readonly string[];
   readonly allowedChildren?: readonly string[];
   readonly metadata?: Record<string, unknown>;

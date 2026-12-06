@@ -1,20 +1,11 @@
-import { type ComponentDefinition, defineComponent } from "@sdui/a2ui-svelte/authoring";
-import { z } from "zod";
-import { Weight } from "../weight.js";
+import type { ComponentDefinition } from "@sdui/a2ui-svelte/authoring";
 import DividerView from "./DividerView.svelte";
+import { dividerSchema, Divider as SchemaDivider } from "./divider-schema.ts";
 
-export const dividerSchema = z.object({
-  axis: z
-    .enum(["horizontal", "vertical"])
-    .default("horizontal")
-    .describe("The orientation of the divider."),
-  weight: Weight.optional(),
-});
+export { dividerSchema };
 
-export const Divider: ComponentDefinition<typeof dividerSchema, typeof DividerView> =
-  defineComponent({
-    name: "Divider",
-    schema: dividerSchema,
-    view: DividerView,
-  });
+export const Divider: ComponentDefinition<typeof dividerSchema, typeof DividerView> = {
+  ...SchemaDivider,
+  view: DividerView,
+};
 export { default as DividerView } from "./DividerView.svelte";

@@ -5,7 +5,8 @@
     "checkJs": false,
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.svelte", "test/**/*.test-d.ts"]
 }

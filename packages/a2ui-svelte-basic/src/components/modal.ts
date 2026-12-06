@@ -1,19 +1,11 @@
-import { Child, type ComponentDefinition, defineComponent } from "@sdui/a2ui-svelte/authoring";
-import { z } from "zod";
-import { Weight } from "../weight.js";
+import type { ComponentDefinition } from "@sdui/a2ui-svelte/authoring";
 import ModalView from "./ModalView.svelte";
+import { modalSchema, Modal as SchemaModal } from "./modal-schema.ts";
 
-export const modalSchema = z.object({
-  trigger: Child.describe(
-    "The ID of the component that opens the modal when interacted with (e.g., a button)."
-  ),
-  content: Child.describe("The ID of the component to be displayed inside the modal."),
-  weight: Weight.optional(),
-});
+export { modalSchema };
 
-export const Modal: ComponentDefinition<typeof modalSchema, typeof ModalView> = defineComponent({
-  name: "Modal",
-  schema: modalSchema,
+export const Modal: ComponentDefinition<typeof modalSchema, typeof ModalView> = {
+  ...SchemaModal,
   view: ModalView,
-});
+};
 export { default as ModalView } from "./ModalView.svelte";

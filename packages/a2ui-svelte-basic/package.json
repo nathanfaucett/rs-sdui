@@ -117,13 +117,13 @@
     "README.md"
   ],
   "scripts": {
-    "generate:catalog": "node --import ./scripts/register-svelte-server.js scripts/generate-catalog.js",
-    "check:catalog": "node --import ./scripts/register-svelte-server.js scripts/generate-catalog.js --check",
-    "generate:stories": "node --import ./scripts/register-svelte-server.js scripts/generate-stories.js",
-    "check:stories": "node --import ./scripts/register-svelte-server.js scripts/generate-stories.js --check",
+    "generate:catalog": "node scripts/generate-catalog.js",
+    "check:catalog": "node scripts/generate-catalog.js --check",
+    "generate:stories": "node scripts/generate-stories.js",
+    "check:stories": "node scripts/generate-stories.js --check",
     "storybook": "pnpm run generate:stories && storybook dev --port 6006 --no-open",
     "build:storybook": "pnpm run generate:stories && storybook build",
-    "check:catalog:official": "node --import ./scripts/register-svelte-server.js scripts/check-official-catalog.js",
+    "check:catalog:official": "node scripts/check-official-catalog.js",
     "build:styles": "tailwindcss -i src/styles.css -o styles.css --minify",
     "build": "pnpm run generate:catalog && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run build:styles && pnpm run check:catalog",
     "check": "pnpm run build && pnpm run check:stories && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",

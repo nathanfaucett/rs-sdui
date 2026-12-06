@@ -1,26 +1,11 @@
-import { ChildList, type ComponentDefinition, defineComponent } from "@sdui/a2ui-svelte/authoring";
-import { z } from "zod";
-import { Weight } from "../weight.js";
+import type { ComponentDefinition } from "@sdui/a2ui-svelte/authoring";
 import ListView from "./ListView.svelte";
+import { listSchema, List as SchemaList } from "./list-schema.ts";
 
-export const listSchema = z.object({
-  children: ChildList.describe(
-    "Defines the children. Use an array of strings for a fixed set of children, or a template object to generate children from a data list."
-  ),
-  direction: z
-    .enum(["vertical", "horizontal"])
-    .default("vertical")
-    .describe("The direction in which the list items are laid out."),
-  align: z
-    .enum(["start", "center", "end", "stretch"])
-    .default("stretch")
-    .describe("Defines the alignment of children along the cross axis."),
-  weight: Weight.optional(),
-});
+export { listSchema };
 
-export const List: ComponentDefinition<typeof listSchema, typeof ListView> = defineComponent({
-  name: "List",
-  schema: listSchema,
+export const List: ComponentDefinition<typeof listSchema, typeof ListView> = {
+  ...SchemaList,
   view: ListView,
-});
+};
 export { default as ListView } from "./ListView.svelte";

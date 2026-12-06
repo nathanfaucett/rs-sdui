@@ -6,11 +6,11 @@ type ViewForSchema<Schema extends z.ZodType> = SvelteView<ResolveViewProperties<
 
 export interface ComponentDefinition<
   Schema extends z.ZodType = z.ZodType,
-  View extends ViewForSchema<Schema> = ViewForSchema<Schema>,
+  View extends ViewForSchema<Schema> | undefined = undefined,
 > {
   readonly name: string;
   readonly schema: Schema;
-  readonly view: View;
+  readonly view?: View;
   readonly allowedParents?: readonly string[];
   readonly allowedChildren?: readonly string[];
   readonly metadata?: Record<string, unknown>;
@@ -27,12 +27,27 @@ export type ViewProps<Definition extends { readonly schema: z.ZodType }> = Resol
 export function defineComponent<
   const Schema extends z.ZodType,
   const View extends ViewForSchema<Schema>,
+>(
+  definition: ComponentDefinition<Schema, View> & { view: View }
+): ComponentDefinition<Schema, View> & { view: View };
+
+export function defineComponent<const Schema extends z.ZodType>(
+  definition: Omit<ComponentDefinition<Schema, undefined>, "view">
+): ComponentDefinition<Schema, undefined>;
+
+export function defineComponent<
+  const Schema extends z.ZodType,
+  const View extends ViewForSchema<Schema> | undefined,
 >(definition: ComponentDefinition<Schema, View>): ComponentDefinition<Schema, View> {
   return definition;
 }
 
 export type { A2uiSchemaAnnotation, JsonSchemaObject } from "./annotations.js";
-export { annotateSchema, externalReference, localDefinition } from "./annotations.js";
+export {
+  annotateSchema,
+  externalReference,
+  localDefinition,
+} from "./annotations.js";
 export type {
   CatalogComponent,
   CatalogDefinition,
@@ -41,5 +56,9 @@ export type {
   FunctionExecutor,
 } from "./catalog-definition.js";
 export { defineCatalog, defineFunction } from "./catalog-definition.js";
-export type { ResolveDynamicValue, ResolveViewProperties, ResolveViewValue } from "./properties.js";
+export type {
+  ResolveDynamicValue,
+  ResolveViewProperties,
+  ResolveViewValue,
+} from "./properties.js";
 export * from "./wire.js";

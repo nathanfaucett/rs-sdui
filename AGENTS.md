@@ -31,9 +31,9 @@ After Vite, worker, transport, or bundle changes, also validate the production b
 
 After `cargo update`, inspect Clippy output carefully for duplicate dependency versions. A lockfile can select a coherent older branch without changing public dependency ranges. Follow the dependency rules in `CODING_STANDARDS.md`.
 
-## Pre-release
+## Compatibility
 
-Before release, replace old APIs directly. Do not retain compatibility shims, legacy modules, or parallel API versions.
+This project is unreleased. Break APIs freely. Do not add migrations, versioning, compatibility shims, legacy paths, or dual implementations. Delete and rewrite instead of preserving old behavior.
 
 ## Final review
 

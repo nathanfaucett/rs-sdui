@@ -1,6 +1,6 @@
 import type { MessageProcessor } from "@a2ui/web_core";
+import type { ViewComponent } from "@sdui/a2ui-svelte";
 import { createContext } from "svelte";
-import type { ViewComponent } from "./view.js";
 
 export interface RemoteApplicationConfig {
   readonly application: string;

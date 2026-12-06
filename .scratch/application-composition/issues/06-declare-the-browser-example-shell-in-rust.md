@@ -6,12 +6,18 @@
 
 **Status:** ready-for-agent
 
-- [ ] Rust owns the page heading, explanatory content, instance collection, backend controls, session editing, desired connectivity, and observed status presentation.
-- [ ] The example starts with two instances and preserves add/remove, shared-session synchronization, independent sessions, offline/online behavior, and fresh-snapshot recovery.
-- [ ] The page demonstrates both native inline composition and isolated local or remote embedding without a second command or catalog source.
-- [ ] Application-specific Svelte shell components and their local instance, transport, and renderer state are removed.
-- [ ] Remaining TypeScript is limited to generic bootstrap, transport-factory registration, styles, and statically required worker entry modules.
-- [ ] Superseded high-level authoring and browser-shell APIs are replaced directly without compatibility shims or parallel documentation.
-- [ ] All affected application, host-client, browser, and protocol guides describe inline, embed, state ownership, and A2UI compliance boundaries.
-- [ ] Full sequential workspace Rust and TypeScript validation passes without new warnings.
-- [ ] Production preview verifies required worker and WASM assets, Rust-declared controls, inline and embedded rendering, remote synchronization, offline/online behavior, and reconnection; preview processes are stopped afterward.
+- [x] Rust owns the page heading, explanatory content, instance collection, backend controls, session editing, desired connectivity, and observed status presentation.
+- [x] The example starts with two instances and preserves add/remove, shared-session synchronization, independent sessions, offline/online behavior, and fresh-snapshot recovery.
+- [x] The page demonstrates both native inline composition and isolated local or remote embedding without a second command or catalog source.
+- [x] Application-specific Svelte shell components and their local instance, transport, and renderer state are removed.
+- [x] Remaining TypeScript is limited to generic bootstrap, transport-factory registration, styles, and statically required worker entry modules.
+- [x] Superseded high-level authoring and browser-shell APIs are replaced directly without compatibility shims or parallel documentation.
+- [x] All affected application, host-client, browser, and protocol guides describe inline, embed, state ownership, and A2UI compliance boundaries.
+- [x] Full sequential workspace Rust and TypeScript validation passes without new warnings.
+- [x] Production preview verifies required worker and WASM assets, Rust-declared controls, inline and embedded rendering, remote synchronization, offline/online behavior, and reconnection; preview processes are stopped afterward.
+
+## Comments
+
+Implemented the complete Rust browser shell with inline Todo and dynamic remote instances. TypeScript retains only generic bootstrap, transport factories, and worker entry points. Production preview validated inline commands, shared-worker synchronization, independent sessions, session editing on focusout, offline/online recovery, WebSocket backend, and fresh-snapshot reconnection. All preview processes stopped.
+
+Validation: `cargo test --workspace --all-features`; `cargo clippy --workspace --all-targets --all-features`; `pnpm run check`; `pnpm run build`; `pnpm run preview` + Playwriter headless; all preview processes stopped.

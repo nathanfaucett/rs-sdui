@@ -32,6 +32,10 @@
           "description": "Whether the remote connection should be online.",
           "$ref": "common_types.json#/$defs/DynamicBoolean"
         },
+        "statusId": {
+          "description": "The application-instance identity included in declared status arguments.",
+          "$ref": "common_types.json#/$defs/DynamicString"
+        },
         "statusCall": {
           "description": "An agent function call that receives observed remote status.",
           "type": "object",

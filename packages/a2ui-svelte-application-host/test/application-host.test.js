@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Catalog, MessageProcessor } from "@a2ui/web_core";
-import { flushSync, mount, unmount } from "svelte";
-import { z } from "zod";
-import hostDocument from "../application-host.json" with { type: "json" };
-import { applicationHostDefinition } from "../dist/application-host-definition.js";
 import {
   Action,
   ChildList,
   DynamicString,
   defineCatalog,
   defineComponent,
-} from "../dist/authoring.js";
-import { emitCatalogJson } from "../dist/catalog-json.js";
+} from "@sdui/a2ui-svelte/authoring";
+import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
+import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
+import { flushSync, mount, unmount } from "svelte";
+import { z } from "zod";
+import hostDocument from "../application-host.json" with { type: "json" };
+import { applicationHostDefinition } from "../dist/application-host-definition.js";
 import {
   A2uiApplication,
   APPLICATION_HOST_CATALOG_ID,
   applicationHostCatalog,
 } from "../dist/index.js";
-import { createRuntimeCatalog } from "../dist/runtime-catalog.js";
 import { document, target } from "./dom.js";
 import ActionView from "./fixtures/ActionView.svelte";
 import LabelView from "./fixtures/LabelView.svelte";

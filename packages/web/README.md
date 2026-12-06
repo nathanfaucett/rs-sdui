@@ -103,7 +103,7 @@ const { processor, connection, done } = connectMessageProcessor(
 
 Keep `unifiedOutbound: true` when actions must use the transport. The helper does not select catalogs, processor options, a renderer, or surface identity. Renderer adapters consume the surface created by the official processor, including its `surface.id`; they must not require a duplicate configured application surface ID or rewrite the incoming ID. Call the helper with a fresh processor and transport connection after every disconnect. `done` rejects when the transport stream or processor fails.
 
-A generic remote-application factory in `@sdui/a2ui-svelte` can return this helper's `{ processor, connection, done }` result directly. The remote host closes the connection and disposes the processor on configuration changes or unmount. The factory retains only transport construction and executable catalog registration; it does not add application-specific UI declarations or command implementations.
+A generic remote-application factory in `@sdui/a2ui-svelte-application-host` can return this helper's `{ processor, connection, done }` result directly. The remote host closes the connection and disposes the processor on configuration changes or unmount. The factory retains only transport construction and executable catalog registration; it does not add application-specific UI declarations or command implementations.
 
 ## SharedWorker application
 

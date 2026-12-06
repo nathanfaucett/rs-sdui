@@ -1,8 +1,8 @@
 import type { MessageProcessor, SurfaceModel } from "@a2ui/web_core";
 import type { FunctionCall } from "@a2ui/web_core/v1_0";
+import type { ViewComponent } from "@sdui/a2ui-svelte";
 import { getContext, setContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
-import type { ViewComponent } from "./view.js";
 
 type Processor = MessageProcessor<ViewComponent>;
 type Surface = SurfaceModel<ViewComponent>;

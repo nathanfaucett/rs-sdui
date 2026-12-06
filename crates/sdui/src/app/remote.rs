@@ -16,6 +16,7 @@ pub struct RemoteApplication {
     backend: DynamicString,
     session: DynamicString,
     online: DynamicBoolean,
+    status_id: Option<DynamicString>,
     #[cfg(feature = "function")]
     status: Option<crate::Action>,
 }
@@ -28,6 +29,7 @@ impl RemoteApplication {
             backend: backend.into(),
             session: DynamicString::Literal("default".to_owned()),
             online: DynamicBoolean::Literal(true),
+            status_id: None,
             #[cfg(feature = "function")]
             status: None,
         }
@@ -42,6 +44,12 @@ impl RemoteApplication {
     /// Sets desired connectivity from a literal or typed Boolean path.
     pub fn online(mut self, online: impl Into<DynamicBoolean>) -> Self {
         self.online = online.into();
+        self
+    }
+
+    /// Includes a typed application-instance identity in observed status calls.
+    pub fn status_id(mut self, status_id: impl Into<DynamicString>) -> Self {
+        self.status_id = Some(status_id.into());
         self
     }
 
@@ -74,6 +82,9 @@ impl RemoteApplication {
             .property("session", self.session)
             .property("online", self.online)
             .property("targetSurfaceId", target_surface_id.into());
+        if let Some(status_id) = self.status_id {
+            element = element.property("statusId", status_id);
+        }
         #[cfg(feature = "function")]
         if let Some(status) = self.status {
             element = element.command_function("statusCall", status);

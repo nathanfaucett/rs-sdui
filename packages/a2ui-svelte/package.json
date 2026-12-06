@@ -19,17 +19,13 @@
     "./catalog-json": {
       "types": "./dist/catalog-json.d.ts",
       "import": "./dist/catalog-json.js"
-    },
-    "./application-host.json": "./application-host.json"
+    }
   },
   "files": [
-    "dist",
-    "application-host.json"
+    "dist"
   ],
   "scripts": {
-    "generate:application-host": "node --import ./scripts/register-svelte-server.js scripts/generate-application-host-catalog.js",
-    "check:application-host": "node --import ./scripts/register-svelte-server.js scripts/generate-application-host-catalog.js --check",
-    "build": "pnpm run generate:application-host && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run check:application-host",
+    "build": "svelte-package -i src -o dist --tsconfig tsconfig.build.json",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js"
   },
@@ -45,7 +41,6 @@
   },
   "devDependencies": {
     "@a2ui/web_core": "0.16.1",
-    "@sdui/web": "workspace:*",
     "@sveltejs/package": "^2.5.8",
     "@types/node": "^26.6.6",
     "happy-dom": "^21.0.4",

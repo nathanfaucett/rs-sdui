@@ -5,7 +5,7 @@
     import A2uiApplication from "./A2uiApplication.svelte";
     import type { RemoteApplicationRegistry } from "./remote-application.js";
     import { getSurfaceRegistry } from "./surface-registry.js";
-    import type { ViewComponent } from "./view.js";
+    import type { ViewComponent } from "@sdui/a2ui-svelte";
 
     interface Props {
         application?: string | undefined;
@@ -13,6 +13,7 @@
         session?: string | undefined;
         online?: boolean | undefined;
         targetSurfaceId: string;
+        statusId?: string | undefined;
         statusCall?: FunctionCall | undefined;
         remoteApplications: RemoteApplicationRegistry;
     }
@@ -23,6 +24,7 @@
         session = "default",
         online = true,
         targetSurfaceId,
+        statusId,
         statusCall,
         remoteApplications,
     }: Props = $props();
@@ -37,6 +39,10 @@
     let processor = $state.raw<MessageProcessor<ViewComponent>>();
     let ready = $state(false);
     let destroyed = false;
+    let editingSession = $state(false);
+    // svelte-ignore state_referenced_locally
+    let acceptedSession = $state(session);
+    let effectiveSession = $derived(editingSession ? acceptedSession : session);
 
     onDestroy(() => {
         destroyed = true;
@@ -45,13 +51,29 @@
     function reportStatus(status: string): void {
         const call = untrack(() => statusCall);
         const name = call?.["@call"];
+        const context = untrack(() => ({
+            id: statusId,
+            application,
+            backend,
+            session: (effectiveSession ?? "").trim(),
+            online,
+        }));
 
         if (!call || !name || destroyed) return;
+        const args: Record<string, unknown> = { ...call.args, status };
+        if (call.args && "id" in call.args) args["id"] = context.id;
+        if (call.args && "application" in call.args)
+            args["application"] = context.application;
+        if (call.args && "backend" in call.args)
+            args["backend"] = context.backend;
+        if (call.args && "session" in call.args)
+            args["session"] = context.session;
+        if (call.args && "online" in call.args) args["online"] = context.online;
         void parentRegistry
             .callAgentFunction({
                 "@call": name,
                 catalogId: call.catalogId,
-                args: { ...call.args, status },
+                args,
             })
             .catch((error: unknown) => {
                 if ((error as { code?: string }).code !== "CANCELLED") {
@@ -64,7 +86,7 @@
         const config = {
             application: application ?? "",
             backend,
-            session,
+            session: (effectiveSession ?? "").trim(),
             surfaceId: targetSurfaceId,
         };
         if (!online) {
@@ -127,18 +149,34 @@
             ready = false;
         };
     });
+
+    function beginSessionEdit(): void {
+        acceptedSession = session;
+        editingSession = true;
+    }
+
+    function endSessionEdit(): void {
+        acceptedSession = session;
+        editingSession = false;
+    }
 </script>
 
-{#if processor && ready}
-    {#key processor}
-        <A2uiApplication
-            {processor}
-            surfaceId={targetSurfaceId}
-            {remoteApplications}
-        />
-    {/key}
-{:else}
-    <span role="status" data-application-host-placeholder={targetSurfaceId}>
-        {online ? "Loading application…" : "Application offline"}
-    </span>
-{/if}
+<div
+    style:display="contents"
+    onfocusin={beginSessionEdit}
+    onfocusout={endSessionEdit}
+>
+    {#if processor && ready}
+        {#key processor}
+            <A2uiApplication
+                {processor}
+                surfaceId={targetSurfaceId}
+                {remoteApplications}
+            />
+        {/key}
+    {:else}
+        <span role="status" data-application-host-placeholder={targetSurfaceId}>
+            {online ? "Loading application…" : "Application offline"}
+        </span>
+    {/if}
+</div>

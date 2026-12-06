@@ -12,6 +12,10 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["wasm-export"]
+wasm-export = []
+
 [dependencies]
 a2ui.workspace = true
 sdui = { workspace = true, features = ["function"] }

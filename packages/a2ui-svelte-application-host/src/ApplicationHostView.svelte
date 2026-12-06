@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { FunctionCall } from "@a2ui/web_core/v1_0";
-    import A2uiSurface from "./A2uiSurface.svelte";
+    import { A2uiSurface } from "@sdui/a2ui-svelte";
     import RemoteApplicationHost from "./RemoteApplicationHost.svelte";
     import {
         getRemoteApplicationRegistry,
@@ -14,6 +14,7 @@
         backend?: string | undefined;
         session?: string | undefined;
         online?: boolean | undefined;
+        statusId?: string | undefined;
         statusCall?: FunctionCall | undefined;
     }
 
@@ -23,6 +24,7 @@
         backend,
         session,
         online = true,
+        statusId,
         statusCall,
     }: Props = $props();
 
@@ -50,6 +52,7 @@
         {backend}
         {session}
         {online}
+        {statusId}
         {targetSurfaceId}
         {statusCall}
         remoteApplications={remoteApplications!}

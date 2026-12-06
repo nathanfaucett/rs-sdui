@@ -22,11 +22,12 @@ Use `a2ui` alone for wire-level protocol code. `sdui` depends on `a2ui` but does
 
 ## TypeScript packages
 
-| Package                   | Purpose                                                                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@sdui/web`               | Renderer-independent processor connections, async transports, and SharedWorker synchronization.                                            |
-| `@sdui/a2ui-svelte`       | Svelte 5 surfaces, generic embedded-application hosting, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading. |
-| `@sdui/a2ui-svelte-basic` | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles.                         |
+| Package                              | Purpose                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `@sdui/web`                          | Renderer-independent processor connections, async transports, and SharedWorker synchronization.                    |
+| `@sdui/a2ui-svelte`                  | Svelte 5 surfaces, Zod 4 catalog authoring, deterministic JSON generation, and runtime JSON loading.               |
+| `@sdui/a2ui-svelte-application-host` | SDUI-owned local and remote application composition, the custom `ApplicationHost` catalog, and its Svelte views.   |
+| `@sdui/a2ui-svelte-basic`            | The 18 Basic Svelte views, official Basic function implementations, generated `catalog.json`, and compiled styles. |
 
 Reusable TypeScript, WASM, and npm packages live under `packages/`. See the [`@sdui/web` guide](packages/web/README.md) for transport, worker, and reconnection APIs.
 

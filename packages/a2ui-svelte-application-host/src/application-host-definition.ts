@@ -1,13 +1,13 @@
-import { z } from "zod";
-import ApplicationHostView from "./ApplicationHostView.svelte";
-import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.js";
 import {
   type CatalogDefinition,
   DynamicBoolean,
   DynamicString,
   defineCatalog,
   defineComponent,
-} from "./authoring.js";
+} from "@sdui/a2ui-svelte/authoring";
+import { z } from "zod";
+import ApplicationHostView from "./ApplicationHostView.svelte";
+import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.js";
 
 const ApplicationHost = defineComponent({
   name: "ApplicationHost",
@@ -19,6 +19,9 @@ const ApplicationHost = defineComponent({
     backend: DynamicString.optional().describe("The registered remote transport backend key."),
     session: DynamicString.optional().describe("The remote transport session identity."),
     online: DynamicBoolean.optional().describe("Whether the remote connection should be online."),
+    statusId: DynamicString.optional().describe(
+      "The application-instance identity included in declared status arguments."
+    ),
     statusCall: z
       .object({
         "@call": z.string(),

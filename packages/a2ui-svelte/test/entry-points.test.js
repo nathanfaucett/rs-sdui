@@ -44,7 +44,6 @@ test("root and runtime entries exclude Zod 4, Node, and authoring modules", asyn
     "./authoring",
     "./runtime-catalog",
     "./catalog-json",
-    "./application-host.json",
   ]);
 });
 

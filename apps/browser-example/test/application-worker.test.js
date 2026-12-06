@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { startApplicationWorker } from "@sdui/web/worker";
-import init, * as application from "../src/pkg/browser.js";
+import init, * as application from "../src/pkg/todo/todo.js";
 
 const SURFACE_ID = "main";
 const TODO_CATALOG_ID = "todo:commands";
@@ -81,7 +81,7 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
       };
     },
   });
-  const moduleOrPath = await readFile(new URL("../src/pkg/browser_bg.wasm", import.meta.url));
+  const moduleOrPath = await readFile(new URL("../src/pkg/todo/todo_bg.wasm", import.meta.url));
 
   startApplicationWorker({
     application: tracedApplication,
@@ -108,7 +108,9 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
   assert.ok(addButton, "the generated tree contains the addTodo function-call action");
   assert.match(addButton.id, /^root_/);
   assert.equal(addButton.action.functionCall.catalogId, TODO_CATALOG_ID);
-  assert.deepEqual(addButton.action.functionCall.args, { title: { "@path": "/draft" } });
+  assert.deepEqual(addButton.action.functionCall.args, {
+    title: { "@path": "/draft" },
+  });
   for (const name of ["renameTodo", "toggleTodo", "deleteTodo", "setFilter", "clearCompleted"]) {
     assert.ok(
       initial.components.some((component) => component.action?.functionCall?.["@call"] === name),
@@ -178,7 +180,11 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
     { id: 2, title: "Renamed WASM task", completed: false },
   ]);
   assert.equal(lateSnapshot.dataModel.nextId, 4);
-  assert.deepEqual(lateSnapshot.dataModel.filter, { all: false, active: true, completed: false });
+  assert.deepEqual(lateSnapshot.dataModel.filter, {
+    all: false,
+    active: true,
+    completed: false,
+  });
   const unchangedDataModel = lateSnapshot.dataModel;
 
   const errors = [
@@ -189,7 +195,11 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
         callAgentFunction: {
           surfaceId: SURFACE_ID,
           functionCallId: "missing-title",
-          callFunction: { "@call": "addTodo", catalogId: TODO_CATALOG_ID, args: {} },
+          callFunction: {
+            "@call": "addTodo",
+            catalogId: TODO_CATALOG_ID,
+            args: {},
+          },
         },
       },
       "INVALID_FUNCTION_CALL",
@@ -203,7 +213,11 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
         callAgentFunction: {
           surfaceId: SURFACE_ID,
           functionCallId: "unknown-function",
-          callFunction: { "@call": "missing", catalogId: TODO_CATALOG_ID, args: {} },
+          callFunction: {
+            "@call": "missing",
+            catalogId: TODO_CATALOG_ID,
+            args: {},
+          },
         },
       },
       "UNKNOWN_FUNCTION",
@@ -244,7 +258,10 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
   first.onmessage({
     data: {
       version: "1.0",
-      rendererFunctionResponse: { functionCallId: "stale-response", value: null },
+      rendererFunctionResponse: {
+        functionCallId: "stale-response",
+        value: null,
+      },
     },
   });
   first.onmessage({

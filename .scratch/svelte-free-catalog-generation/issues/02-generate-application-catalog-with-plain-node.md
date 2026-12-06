@@ -4,15 +4,15 @@
 
 **Blocked by:** 01 — Generate the Application Host catalog with plain Node.
 
-**Status:** completed
+**Status:** ready-for-agent
 
-- [x] Container's schema and catalog metadata have one canonical viewless definition.
-- [x] The existing Container component adapter preserves its component, schema, and view exports without duplicating metadata.
-- [x] The Application catalog authoring graph imports only viewless component definitions.
-- [x] Application generation and freshness checks run before package compilation with plain Node and no custom loader.
-- [x] The Application server-generation loader is deleted; unrelated test and development loaders remain unchanged.
-- [x] The generated Application document is byte-identical to its prior version.
-- [x] Published Application JavaScript and declarations contain no relative source `.ts` specifiers.
-- [x] The runtime Application catalog still attaches ContainerView and preserves its public document.
-- [x] Relevant Application and shared authoring checks and builds pass sequentially.
-- [x] No new dependency, public subpath, compatibility shim, or parallel definition is introduced.
+- [ ] Container's schema and catalog metadata have one canonical viewless definition.
+- [ ] The existing Container component adapter preserves its component, schema, and view exports without duplicating metadata.
+- [ ] The Application catalog authoring graph imports only viewless component definitions.
+- [ ] Application generation and freshness checks run before package compilation with plain Node and no custom loader.
+- [ ] The Application server-generation loader is deleted; unrelated test and development loaders remain unchanged.
+- [ ] The generated Application document is byte-identical to its prior version.
+- [ ] Published Application JavaScript and declarations contain no relative source `.ts` specifiers.
+- [ ] The runtime Application catalog still attaches ContainerView and preserves its public document.
+- [ ] Relevant Application and shared authoring checks and builds pass sequentially.
+- [ ] No new dependency, public subpath, compatibility shim, or parallel definition is introduced.

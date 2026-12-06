@@ -1,9 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
-import { applicationHostDefinition } from "../src/application-host-schema.ts";
+import { applicationHostDefinition } from "../src/application-host-definition.ts";
 
-const output = `${JSON.stringify(emitCatalogJson(applicationHostDefinition), null, 2)}
-`;
+const output = `${JSON.stringify(emitCatalogJson(applicationHostDefinition), null, 2)}\n`;
 const url = new URL("../application-host.json", import.meta.url);
 if (process.argv.includes("--check")) {
   let current;

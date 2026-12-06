@@ -98,7 +98,6 @@
       "!**/common_types.json",
       "!**/catalog.json",
       "!**/application-host.json",
-      "!**/application.json",
       "!packages/a2ui-svelte-basic/stories/generated",
       "!packages/a2ui-svelte-basic/styles.css",
       "!**/.svelte-kit",

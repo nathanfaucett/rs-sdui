@@ -15,8 +15,8 @@
     "application-host.json"
   ],
   "scripts": {
-    "generate:application-host": "node scripts/generate-application-host-catalog.js",
-    "check:application-host": "node scripts/generate-application-host-catalog.js --check",
+    "generate:application-host": "node --import ./scripts/register-svelte-server.js scripts/generate-application-host-catalog.js",
+    "check:application-host": "node --import ./scripts/register-svelte-server.js scripts/generate-application-host-catalog.js --check",
     "build": "pnpm --filter @sdui/a2ui-svelte build && pnpm run generate:application-host && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run check:application-host",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js"

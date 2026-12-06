@@ -1986,6 +1986,7 @@ dependencies = [
  "form_urlencoded",
  "futures",
  "sdui",
+ "sdui-codegen",
  "sdui-todo",
  "serde",
  "serde_json",

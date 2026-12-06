@@ -5,7 +5,10 @@ import { compile, compileModule } from "svelte/compiler";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.endsWith(".js") && context.parentURL?.includes("/src/")) {
-      const source = new URL(specifier.replace(/\.js$/, ".ts"), context.parentURL);
+      const source = new URL(
+        specifier.replace(/\.js$/, ".ts"),
+        context.parentURL,
+      );
       if (existsSync(source)) return { url: source.href, shortCircuit: true };
     }
     if (specifier.endsWith(".svelte")) {
@@ -18,7 +21,8 @@ registerHooks({
   },
   load(url, context, nextLoad) {
     const isComponent = url.endsWith(".svelte");
-    const isRuneModule = url.endsWith(".svelte.js") || url.endsWith(".svelte.ts");
+    const isRuneModule =
+      url.endsWith(".svelte.js") || url.endsWith(".svelte.ts");
     if (!isComponent && !isRuneModule) return nextLoad(url, context);
 
     const source = readFileSync(new URL(url), "utf8");

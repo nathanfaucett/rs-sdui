@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:packages": "pnpm --filter @sdui/web --filter @sdui/a2ui-svelte --filter @sdui/a2ui-svelte-application-host --filter @sdui/a2ui-svelte-basic build",
+    "build:packages": "pnpm --filter @sdui/web --filter @sdui/a2ui-svelte --filter @sdui/a2ui-svelte-application-host --filter @sdui/a2ui-svelte-basic --filter @sdui/a2ui-svelte-application build",
     "build:wasm": "wasm-pack build --target web --out-dir ../browser-example/src/pkg/todo --out-name todo ../todo && wasm-pack build --target web --out-dir ../src/pkg/shell --out-name shell ./rust",
     "predev": "pnpm run build:packages && pnpm run build:wasm",
     "dev": "node scripts/serve.ts dev",
@@ -22,6 +22,7 @@
     "@sdui/a2ui-svelte": "workspace:*",
     "@sdui/a2ui-svelte-application-host": "workspace:*",
     "@sdui/a2ui-svelte-basic": "workspace:*",
+    "@sdui/a2ui-svelte-application": "workspace:*",
     "@sdui/web": "workspace:*",
     "svelte": "5.59.2"
   },

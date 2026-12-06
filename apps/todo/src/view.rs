@@ -60,7 +60,7 @@ pub struct SetFilter {
 #[command(catalog = COMMANDS)]
 pub struct ClearCompleted {}
 use crate::basic::v1::{
-    self, Button, ButtonVariant, Card, Column, List, Row, RowAlign, Text, TextField, TextVariant,
+    self, Button, ButtonVariant, Card, Column, List, Row, RowAlign, RowJustify, Text, TextField, TextVariant,
 };
 
 impl TodoApp {
@@ -116,14 +116,25 @@ fn composer(draft: DataBinding) -> Row {
     let add_todo = AddTodo::handler(|state: &TodoApp, args: AddTodo| state.add_title(&args.title));
     let title_rule = non_empty_title(draft.clone());
     Row::new((
-        TextField::new("New task", draft.clone())
-            .placeholder("What needs to be done?")
-            .checks([non_blank_title_if_present(draft.clone())]),
+        Column::new((
+            TextField::new("New task", draft.clone())
+                .placeholder("What needs to be done?")
+                .checks([non_blank_title_if_present(draft.clone())]),
+            hidden(
+                Text::new("Enter a non-whitespace title").variant(TextVariant::Caption),
+                DynamicBoolean::from(v1::functions::or(json!([
+                    DynamicBoolean::from(v1::functions::not(v1::functions::required(draft.clone()))),
+                    DynamicBoolean::from(v1::functions::regex("\\S", draft.clone()))
+                ]))),
+            ),
+        ))
+        .weight(serde_json::json!(1)),
         Button::new(Text::new("+"), add_todo.call(draft))
             .variant(ButtonVariant::Primary)
             .checks([title_rule]),
     ))
-    .align(RowAlign::Start)
+    .align(RowAlign::End)
+    .justify(RowJustify::Start)
 }
 
 fn empty_message(message: &'static str, visible: DynamicBoolean) -> Element {

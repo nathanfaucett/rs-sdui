@@ -6,8 +6,9 @@ use sdui::{
 use sdui_todo::{TodoApp, basic::v1};
 use serde::{Deserialize, Serialize};
 
+use crate::application::app::Container;
 use v1::{
-    Button, ButtonVariant, Card, Column, List, Row, Text, TextField, TextFieldVariant, TextVariant,
+    Button, ButtonVariant, Card, Column, Row, RowAlign, RowJustify, Text, TextField, TextFieldVariant, TextVariant,
 };
 
 const COMMANDS: CatalogDefinition = CatalogDefinition::new("browser:commands", "Browser commands");
@@ -148,30 +149,37 @@ struct SetConnectionStatus {
     online: bool,
 }
 
-fn browser_view(paths: &BrowserAppPaths) -> Column {
+fn browser_view(paths: &BrowserAppPaths) -> Container {
     let add = AddInstance::handler(|state: &BrowserApp, _args: AddInstance| state.add_instance());
-    Column::new((
-        Row::new((
-            Column::new((
-                Text::new("Rust + A2UI").variant(TextVariant::Caption),
-                Text::new("A2UI Todo List"),
-                Text::new(
-                    "Run the same Rust Todo application inline, in a WASM SharedWorker, or on the Rust WebSocket server. Instances with the same backend and session ID share state; a different ID creates an independent runtime.",
-                )
+    Container::new(
+        Column::new((
+            Row::new((
+                Column::new((
+                    Text::new("Rust + A2UI").variant(TextVariant::Caption),
+                    Text::new("A2UI Todo List"),
+                    Text::new(
+                        "Run the same Rust Todo application inline, in a WASM SharedWorker, or on the Rust WebSocket server. Instances with the same backend and session ID share state; a different ID creates an independent runtime.",
+                    )
+                    .variant(TextVariant::Caption),
+                )),
+                Button::new(Text::new("Add instance"), add.call()).variant(ButtonVariant::Primary),
+            ))
+            .justify(RowJustify::SpaceBetween)
+            .align(RowAlign::Center),
+            Card::new(Column::new((
+                Text::new("Inline Todo \u{00b7} native shared-surface composition"),
+                sdui_todo::application().inline(paths.inline_todo()),
+            ))),
+            Row::new(Template::new(paths.instances(), |item| {
+                instance_view(&item)
+            }))
+            .align(RowAlign::Start)
+            .justify(RowJustify::Start),
+            Text::new("Standard A2UI JSON \u{00b7} shared Rust sessions \u{00b7} renderer-independent transports")
                 .variant(TextVariant::Caption),
-            )),
-            Button::new(Text::new("Add instance"), add.call()).variant(ButtonVariant::Primary),
         )),
-        Card::new(Column::new((
-            Text::new("Inline Todo · native shared-surface composition"),
-            sdui_todo::application().inline(paths.inline_todo()),
-        ))),
-        List::new(Template::new(paths.instances(), |item| {
-            instance_view(&item)
-        })),
-        Text::new("Standard A2UI JSON · shared Rust sessions · renderer-independent transports")
-            .variant(TextVariant::Caption),
-    ))
+    )
+    .max_width(crate::application::app::ContainerMaxWidth::Xl)
 }
 
 fn instance_view(item: &BrowserInstancePaths<BrowserInstance>) -> Element {

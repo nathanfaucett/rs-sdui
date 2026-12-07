@@ -4,6 +4,7 @@
 @import "@ui-sdk/core/web.css" layer(components);
 
 @source "./**/*.{ts,svelte}";
+@source inline("mx-auto max-w-2xl max-w-3xl max-w-5xl max-w-7xl max-w-9xl");
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -46,6 +47,19 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --radius-card: var(--radius);
+  --width-xs: 20rem;
+  --width-sm: 24rem;
+  --width-md: 28rem;
+  --width-lg: 32rem;
+  --width-xl: 36rem;
+  --width-2xl: 42rem;
+  --width-3xl: 48rem;
+  --width-4xl: 56rem;
+  --width-5xl: 64rem;
+  --width-6xl: 72rem;
+  --width-7xl: 80rem;
+  --width-8xl: 88rem;
+  --width-9xl: 96rem;
 }
 
 /* Default shadcn neutral theme: https://ui.shadcn.com/docs/theming */

@@ -20,11 +20,11 @@
     }: Props = $props();
 
     const maxWidthClasses = {
-        sm: "max-w-screen-sm",
-        md: "max-w-screen-md",
-        lg: "max-w-screen-lg",
-        xl: "max-w-screen-xl",
-        xxl: "max-w-screen-2xl",
+        sm: "max-w-2xl",
+        md: "max-w-3xl",
+        lg: "max-w-5xl",
+        xl: "max-w-7xl",
+        xxl: "max-w-9xl",
         full: "max-w-full",
     } as const;
 </script>
@@ -32,7 +32,7 @@
 <div
     data-a2ui-container
     class={[
-        "mx-auto w-full",
+        "mx-auto",
         maxWidthClasses[maxWidth],
         padding && "px-4 py-6 sm:px-6 lg:px-8",
         weight !== undefined && "min-w-0 shrink basis-0 grow-(--a2ui-weight)",

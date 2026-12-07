@@ -3,7 +3,10 @@ use a2ui::{
     RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui::{A2uiData, Application, ApplicationError, CatalogDefinition, Command, Element};
+use sdui::{
+    A2uiData, APPLICATION_HOST_CATALOG_ID, Application, ApplicationError, CatalogDefinition,
+    Command, Element,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -275,8 +278,9 @@ fn recursive_catalogs_deduplicate_and_conflicts_fail_before_messages() {
         ))
     });
     let exported = application.export_catalogs().expect("recursive export");
-    assert_eq!(exported.len(), 1);
+    assert_eq!(exported.len(), 2);
     assert_eq!(exported[0]["catalogId"], json!("embed:commands"));
+    assert_eq!(exported[1]["catalogId"], json!(APPLICATION_HOST_CATALOG_ID));
     let (mounted, _) = application.mount("main").expect("recursive bootstrap");
     assert_eq!(mounted.catalog_documents(), exported);
 

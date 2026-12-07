@@ -335,6 +335,21 @@ pub struct CatalogDocuments(BTreeMap<String, Value>);
 
 #[cfg(feature = "function")]
 impl CatalogDocuments {
+    pub fn extend_json(
+        &mut self,
+        documents: impl IntoIterator<Item = &'static str>,
+    ) -> Result<(), ApplicationError> {
+        for document in documents {
+            let document = serde_json::from_str(document).map_err(|error| {
+                ApplicationError::InvalidView(format!(
+                    "An exported component catalog is not valid JSON: {error}"
+                ))
+            })?;
+            self.extend([document])?;
+        }
+        Ok(())
+    }
+
     pub fn extend(
         &mut self,
         documents: impl IntoIterator<Item = Value>,

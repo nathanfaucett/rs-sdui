@@ -39,9 +39,9 @@ Going offline closes only the selected remote connection. Other remote instances
 
 ## Catalogs
 
-Rust view definitions remain the only application command source. The Todo crate generates Basic component helpers from `packages/a2ui-svelte-basic/catalog.json`. The separate host package generates `packages/a2ui-svelte-application-host/application-host.json` from its Zod 4 authoring definition.
+Rust view definitions remain the only application command source. The Todo crate generates Basic component helpers from `packages/a2ui-svelte-basic/catalog.json`. The browser crate generates its `Container` helper from `packages/a2ui-svelte-application/catalog.json`. The separate host package generates `packages/a2ui-svelte-application-host/catalog.json` from its Zod 4 authoring definition. Custom catalog IDs are the GitHub Raw URLs for these root package documents.
 
-Each mounted runtime exposes collected catalog documents. Workers and the WebSocket server send those documents before the first A2UI surface. `connectMessageProcessor` registers schema-only application commands while preserving executable Basic and `ApplicationHost` catalogs. The client never receives Rust command implementations.
+Each mounted runtime exposes the component catalogs used by generated builders, the `ApplicationHost` catalog, and collected command catalogs. Workers and the WebSocket server send those documents before the first A2UI surface. `connectMessageProcessor` registers schema-only catalogs while preserving executable Basic, application, and `ApplicationHost` catalogs. The client never receives Rust command implementations.
 
 Build the packages and both WASM modules from the repository root:
 

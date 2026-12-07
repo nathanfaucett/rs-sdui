@@ -12,7 +12,7 @@ import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";
 import { z } from "zod";
-import hostDocument from "../application-host.json" with { type: "json" };
+import hostDocument from "../catalog.json" with { type: "json" };
 import { applicationHostDefinition } from "../dist/application-host-definition.js";
 import {
   A2uiApplication,

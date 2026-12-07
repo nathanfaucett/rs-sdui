@@ -10,7 +10,8 @@ use futures::{
     io::{AsyncReadExt, Cursor},
 };
 use sdui::{
-    A2uiData, Application, Effect, Element, FormatTemplate, MountedApplication, Template, ViewScope,
+    A2uiData, APPLICATION_HOST_CATALOG_ID, Application, Effect, Element, FormatTemplate,
+    MountedApplication, Template, ViewScope,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -77,7 +78,7 @@ fn embed_mounts_an_isolated_child_surface() {
                         {
                             "id": "root_i1",
                             "component": "ApplicationHost",
-                            "@catalogId": "https://sdui.dev/catalogs/application-host/v1/catalog.json",
+                            "@catalogId": APPLICATION_HOST_CATALOG_ID,
                             "targetSurfaceId": "main/counter"
                         }
                     ],

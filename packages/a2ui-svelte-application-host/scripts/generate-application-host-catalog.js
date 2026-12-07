@@ -3,7 +3,7 @@ import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { applicationHostDefinition } from "../src/application-host-definition.ts";
 
 const output = `${JSON.stringify(emitCatalogJson(applicationHostDefinition), null, 2)}\n`;
-const url = new URL("../application-host.json", import.meta.url);
+const url = new URL("../catalog.json", import.meta.url);
 if (process.argv.includes("--check")) {
   let current;
   try {
@@ -12,7 +12,7 @@ if (process.argv.includes("--check")) {
     current = "";
   }
   if (current !== output) {
-    throw new Error("application-host.json is stale; run generate:application-host");
+    throw new Error("catalog.json is stale; run generate:application-host");
   }
 } else {
   await writeFile(url, output, "utf8");

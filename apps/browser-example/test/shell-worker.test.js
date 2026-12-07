@@ -50,6 +50,9 @@ test("real WASM shell worker mounts Rust composition and synchronizes instances"
   assert.ok(
     first.messages[0].some((catalog) => catalog.catalogId.startsWith("todo:commands:inline_"))
   );
+  assert.ok(first.messages[0].some((catalog) => catalog.components?.Container));
+  assert.ok(first.messages[0].some((catalog) => catalog.components?.ApplicationHost));
+  assert.ok(first.messages[0].some((catalog) => catalog.components?.Text));
   const initial = first.messages[1].createSurface;
   assert.equal(initial.surfaceId, "main");
   assert.equal(initial.dataModel.instances.length, 2);

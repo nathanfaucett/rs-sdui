@@ -342,10 +342,6 @@ async fn registered_function_error_does_not_fall_back_to_an_application_command(
         let handler_calls = Arc::clone(&handler_calls);
         move || {
             let mut inputs = vec![
-                Catalog::from_json(include_str!(
-                    "../../../packages/a2ui-svelte-basic/catalog.json"
-                ))
-                .unwrap(),
                 Catalog::from_json(include_str!("../../sdui/tests/function/test_catalog.json"))
                     .unwrap(),
             ];

@@ -240,6 +240,8 @@ match processor.process(renderer_message).await {
 
 Complex catalog schema shapes without a small safe Rust mapping accept `serde_json::Value`; the generator does not invent replacement semantics. Generated conversions respect the declared return type, caller permissions, and user-activation requirements. Raw `FunctionCall` remains the low-level escape hatch. Multiple catalogs can be used on one surface with the standard `@catalogId` and `catalogId` fields.
 
+Every generated component builder attaches its source catalog ID and document. Surface construction removes `@catalogId` only when it matches the surface's default `catalogId`; components from other catalogs retain their explicit ID. Component-only catalogs, including a catalog with only `Container`, need no command or function declarations.
+
 ### Rust-defined view commands
 
 Define application commands in Rust with `Command`. A shared `CatalogDefinition` owns the catalog ID and title. Argument structs follow Serde names and support strings, numbers, booleans, optional fields, empty arguments, and scalar enums derived with `CommandValue`. Rust documentation supplies command and argument descriptions.
@@ -271,7 +273,7 @@ let (mounted, initial_messages) = application.mount("counter")?;
 
 The existing view walk collects handlers from actions, nested children, and disconnected list templates. Mount installs the collected registry. Direct `callAgentFunction` messages and rendered calls therefore share behavior without central registration. Use `.command(handler)` on any element to declare a headless command with no button action. Neither operation serializes Rust callbacks.
 
-`export_catalogs()` uses the same collector without mounting a surface. It recursively deduplicates declarations and returns deterministically ordered standard schema-only A2UI v1.0 catalog JSON values. `MountedApplication::catalog_documents()` exposes the same documents after mount. Hosts can send them during connection bootstrap so generic clients can register schemas before the first surface. Rust remains the source of truth; no checked-in application command JSON is required.
+`export_catalogs()` uses the same view walk without mounting a surface. It collects source documents from generated component builders, embedded application hosts, and Rust command declarations. It recursively deduplicates documents and returns them in deterministic order as standard schema-only A2UI v1.0 catalog JSON values. `MountedApplication::catalog_documents()` exposes the same documents after mount. Hosts can send them during connection bootstrap so generic clients can register schemas before the first surface. Rust remains the source of command truth; no checked-in application command JSON is required.
 
 Calls are validated against the collected catalog and deserialized into the Rust argument type before the transition runs. A successful command commits the next state, emits path-scoped `updateDataModel` messages, and then emits its correlated `agentFunctionResponse` with `value: null`. `state()` and `snapshot()` expose the committed state. Validation, transition, effect, and next-state serialization failures emit no updates, preserve the previous state, and return a correlated standard function error.
 

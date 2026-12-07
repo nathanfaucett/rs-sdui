@@ -6,9 +6,10 @@ use sdui::{
 use sdui_todo::{TodoApp, basic::v1};
 use serde::{Deserialize, Serialize};
 
-use crate::application::app::Container;
+use crate::application::app::{Container, ContainerMaxWidth};
 use v1::{
-    Button, ButtonVariant, Card, Column, Row, RowAlign, RowJustify, Text, TextField, TextFieldVariant, TextVariant,
+    Button, ButtonVariant, Card, Column, Row, RowAlign, RowJustify, Text, TextField,
+    TextFieldVariant, TextVariant,
 };
 
 const COMMANDS: CatalogDefinition = CatalogDefinition::new("browser:commands", "Browser commands");
@@ -179,7 +180,7 @@ fn browser_view(paths: &BrowserAppPaths) -> Container {
                 .variant(TextVariant::Caption),
         )),
     )
-    .max_width(crate::application::app::ContainerMaxWidth::Xl)
+    .max_width(ContainerMaxWidth::Xl)
 }
 
 fn instance_view(item: &BrowserInstancePaths<BrowserInstance>) -> Element {

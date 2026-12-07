@@ -219,6 +219,7 @@ fn parse_session_id(uri: &Uri) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sdui_todo::basic::v1;
     use serde_json::{Value, json};
     use tokio::time::{Duration, timeout};
 
@@ -237,8 +238,17 @@ mod tests {
         let mut first = connect(address, "native-commands").await;
         let mut second = connect(address, "native-commands").await;
         let catalogs = receive(&mut first).await;
-        assert_eq!(catalogs[0]["catalogId"], "todo:commands");
-        assert!(catalogs[0]["functions"]["addTodo"].is_object());
+        let catalog_list = catalogs.as_array().expect("catalog list");
+        let commands = catalog_list
+            .iter()
+            .find(|catalog| catalog["catalogId"] == "todo:commands")
+            .expect("Todo commands catalog");
+        assert!(commands["functions"]["addTodo"].is_object());
+        assert!(
+            catalog_list
+                .iter()
+                .any(|catalog| catalog["catalogId"] == v1::CATALOG_ID)
+        );
         assert_eq!(receive(&mut second).await, catalogs);
         let initial = receive(&mut first).await;
         assert_eq!(receive(&mut second).await, initial);

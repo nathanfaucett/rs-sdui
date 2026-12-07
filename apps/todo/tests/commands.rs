@@ -3,8 +3,8 @@ use a2ui::{
     FunctionResult, ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui::function::CatalogSet;
-use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application};
+use sdui::function::{Catalog, CatalogSet};
+use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application, basic::v1};
 use serde_json::{Value, json};
 
 const SURFACE_ID: &str = "todo.commands";
@@ -381,8 +381,14 @@ fn clear_completed_preserves_active_todos_and_emits_standard_success() {
 fn mounted_runtime_exposes_a_valid_standard_catalog() {
     let (application, _) = application().mount("main").expect("mount");
     let documents = application.catalog_documents();
-    assert_eq!(documents.len(), 1);
-    let catalogs = CatalogSet::from_json(&documents[0].to_string()).expect("catalog validation");
+    assert_eq!(documents.len(), 2);
+    let catalogs = CatalogSet::new(
+        documents
+            .iter()
+            .map(|document| Catalog::from_value(document.clone()).expect("catalog validation")),
+    )
+    .expect("catalog set");
+    assert!(catalogs.get(v1::CATALOG_ID).is_some());
     let catalog = catalogs
         .get(COMMAND_CATALOG_ID)
         .expect("Todo command catalog");

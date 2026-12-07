@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://a2ui.org/specification/v1_0/catalogs/application/catalog.json",
+  "$id": "https://raw.githubusercontent.com/nathanfaucett/rs-sdui/main/packages/a2ui-svelte-application/catalog.json",
   "protocolVersion": "1.0",
   "title": "SDUI Application Components",
   "description": "Components for building full application experiences with A2UI.",
-  "catalogId": "https://a2ui.org/specification/v1_0/catalogs/application/catalog.json",
+  "catalogId": "https://raw.githubusercontent.com/nathanfaucett/rs-sdui/main/packages/a2ui-svelte-application/catalog.json",
   "components": {
     "Container": {
       "type": "object",

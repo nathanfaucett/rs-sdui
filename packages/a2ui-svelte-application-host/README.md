@@ -39,7 +39,7 @@ const app = mount(A2uiApplication, {
 
 `A2uiApplication` owns one reactive surface registry and its processor subscriptions. It does not own the processor or transport. `ApplicationHost` resolves its string or dynamic-string `targetSurfaceId` through that registry, shows a placeholder while the child is absent, and mounts the base `A2uiSurface` when `createSurface` arrives. `deleteSurface` removes the child and restores the placeholder. Multiple hosts in one processor resolve independent surfaces without copied models, rewritten bindings, or proxied commands.
 
-The generated `application-host.json` is SDUI infrastructure shared with Rust declarations. Its only component is `ApplicationHost`; it does not define `Surface`. `targetSurfaceId` uses the standard `DynamicString` schema because component references are valid only within one surface. Run `pnpm --filter @sdui/a2ui-svelte-application-host generate:application-host` after changing its authoring definition. The build checks that the document is current.
+The generated root `catalog.json` is SDUI infrastructure shared with Rust declarations and exported as `@sdui/a2ui-svelte-application-host/catalog.json`. Its catalog ID is the GitHub Raw URL for that file. Its only component is `ApplicationHost`; it does not define `Surface`. `targetSurfaceId` uses the standard `DynamicString` schema because component references are valid only within one surface. Run `pnpm --filter @sdui/a2ui-svelte-application-host generate:application-host` after changing its authoring definition. The build checks that the document is current.
 
 ## Render remote applications
 

@@ -96,8 +96,9 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
   assert.deepEqual(initialSurfaceIds, [SURFACE_ID]);
   const initial = initialMessages[0].createSurface;
   assert.equal(initial.surfaceId, SURFACE_ID);
-  assert.equal(first.messages[0][0].catalogId, TODO_CATALOG_ID);
-  assert.ok(first.messages[0][0].functions.addTodo);
+  const commands = first.messages[0].find((catalog) => catalog.catalogId === TODO_CATALOG_ID);
+  assert.ok(commands.functions.addTodo);
+  assert.ok(first.messages[0].some((catalog) => catalog.components?.Text));
   const firstSnapshot = first.messages[1].createSurface;
   assert.equal(firstSnapshot.surfaceId, SURFACE_ID);
   assert.deepEqual(firstSnapshot, initial);

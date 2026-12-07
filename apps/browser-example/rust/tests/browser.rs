@@ -3,10 +3,16 @@ use a2ui::{
     RendererToAgentMessage,
 };
 use futures::executor::block_on;
+use sdui::APPLICATION_HOST_CATALOG_ID;
 use sdui_browser_example::browser_application;
+use sdui_todo::basic::v1;
 use serde_json::{Value, json};
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one browser scenario covers catalog bootstrap, composition, and commands"
+)]
 fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
     block_on(async {
         let (mut app, initial) = browser_application().mount("shell").expect("shell mount");
@@ -32,6 +38,36 @@ fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
         assert_eq!(hosts[0]["statusId"], json!({"@path": "id"}));
         assert_eq!(hosts[0]["targetSurfaceId"], json!("main"));
         assert_eq!(hosts[0]["statusCall"]["args"]["id"], json!({"@path": "id"}));
+        assert_eq!(hosts[0]["@catalogId"], APPLICATION_HOST_CATALOG_ID);
+
+        let root = components
+            .iter()
+            .find(|component| component["id"] == "root")
+            .expect("root Container");
+        assert_eq!(root["component"], "Container");
+        let application_catalog_id = root["@catalogId"].as_str().expect("application catalog ID");
+        assert!(application_catalog_id.starts_with("https://raw.githubusercontent.com/"));
+        let basic = components
+            .iter()
+            .find(|component| component["component"] == "Column")
+            .expect("Basic Column");
+        assert!(basic.get("@catalogId").is_none());
+
+        let catalogs = app.catalog_documents();
+        let application_catalog = catalogs
+            .iter()
+            .find(|catalog| catalog["catalogId"] == application_catalog_id)
+            .expect("application component catalog");
+        assert!(application_catalog["components"]["Container"].is_object());
+        assert!(application_catalog.get("functions").is_none());
+        for catalog_id in [v1::CATALOG_ID, APPLICATION_HOST_CATALOG_ID] {
+            assert!(
+                catalogs
+                    .iter()
+                    .any(|catalog| catalog["catalogId"] == catalog_id),
+                "missing component catalog {catalog_id}"
+            );
+        }
 
         let added = app
             .handle_message(call("shell", "add", "addInstance", json!({})))
@@ -63,7 +99,7 @@ fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
             ))
             .await
             .expect("status update");
-        assert!(!status.is_empty());
+        assert_ne!(status, []);
         assert_eq!(app.state().instances[0].status, "connected");
         assert_eq!(app.state().instances[0].backend, "websocket");
         assert_eq!(app.state().instances[0].session, "shared");

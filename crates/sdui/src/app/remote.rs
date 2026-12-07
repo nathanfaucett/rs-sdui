@@ -2,7 +2,10 @@ use a2ui::{Component, DynamicBoolean, DynamicString};
 
 use crate::{
     Element,
-    app::{APPLICATION_HOST_CATALOG_ID, host::APPLICATION_HOST_COMPONENT},
+    app::{
+        APPLICATION_HOST_CATALOG_ID,
+        host::{APPLICATION_HOST_CATALOG_DOCUMENT, APPLICATION_HOST_COMPONENT},
+    },
 };
 
 /// Declares an application executed by an independent remote processor.
@@ -76,6 +79,7 @@ impl RemoteApplication {
     /// the canonical surface with the supplied ID through `ApplicationHost`.
     pub fn embed(self, target_surface_id: impl Into<DynamicString>) -> Element {
         let mut element = Element::new(Component::new("", APPLICATION_HOST_COMPONENT))
+            .catalog_document(APPLICATION_HOST_CATALOG_DOCUMENT)
             .property("@catalogId", APPLICATION_HOST_CATALOG_ID)
             .property("application", self.application)
             .property("backend", self.backend)

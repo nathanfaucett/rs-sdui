@@ -8,11 +8,11 @@
       "svelte": "./dist/index.js",
       "import": "./dist/index.js"
     },
-    "./application-host.json": "./application-host.json"
+    "./catalog.json": "./catalog.json"
   },
   "files": [
     "dist",
-    "application-host.json"
+    "catalog.json"
   ],
   "scripts": {
     "generate:application-host": "node --import ./scripts/register-svelte-server.js scripts/generate-application-host-catalog.js",

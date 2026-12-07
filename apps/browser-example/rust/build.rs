@@ -2,7 +2,7 @@ use std::error::Error;
 
 const APPLICATION_CATALOG: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../packages/a2ui-svelte-application/application.json"
+    "/../../../packages/a2ui-svelte-application/catalog.json"
 );
 
 fn main() -> Result<(), Box<dyn Error>> {

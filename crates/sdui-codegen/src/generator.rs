@@ -88,6 +88,13 @@ fn render_catalog(module: &str, document: &Value) -> Result<TokenStream, Box<dyn
         }
     }
 
+    let catalog_document = if components.is_empty() {
+        TokenStream::new()
+    } else {
+        let document = serde_json::to_string(document)?;
+        quote!(const CATALOG_DOCUMENT: &str = #document;)
+    };
+
     let mut functions = Vec::new();
     if let Some(entries) = document.get("functions").and_then(Value::as_object) {
         for (name, schema) in entries {
@@ -98,7 +105,9 @@ fn render_catalog(module: &str, document: &Value) -> Result<TokenStream, Box<dyn
     Ok(quote! {
         pub mod #module {
             pub const CATALOG_ID: &str = #catalog_id;
+            #catalog_document
 
+            #[allow(dead_code, reason = "generated surface helpers are optional in each application")]
             #[must_use]
             pub fn surface(
                 surface_id: impl Into<String>,
@@ -367,8 +376,9 @@ fn render_component(
                 #(#parameters),*
             ) -> Self {
                 let element = ::sdui::Element::new(
-                    ::a2ui::Component::new("", #name)
-                );
+                    ::a2ui::Component::new("", #name).catalog_id(CATALOG_ID)
+                )
+                .catalog_document(CATALOG_DOCUMENT);
                 #(#required_setters)*
                 Self(element)
             }
@@ -957,6 +967,8 @@ mod tests {
         assert!(normalized.contains("text:implInto<::a2ui::DynamicString>"));
         assert!(generated.contains("pub fn variant"));
         assert!(generated.contains("pub enum TextVariant"));
+        assert!(normalized.contains(".catalog_id(CATALOG_ID)"));
+        assert!(normalized.contains(".catalog_document(CATALOG_DOCUMENT)"));
     }
 
     #[test]

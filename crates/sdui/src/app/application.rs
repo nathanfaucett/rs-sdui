@@ -133,6 +133,7 @@ impl<S: Serialize + 'static> Application<S> {
         let collected = CollectedCommands::collect::<S>(parts.commands)?;
         let mut catalogs = CatalogDocuments::default();
         catalogs.extend(collected.catalogs)?;
+        catalogs.extend_json(parts.catalog_documents)?;
         for embedded in &parts.embedded {
             catalogs.extend(embedded.export_catalogs()?)?;
         }
@@ -198,6 +199,7 @@ impl<S: Serialize + 'static> Application<S> {
         let resolved = parts.resolve_embedded(&surface_id, &data_model)?;
         let collected = CollectedCommands::collect::<S>(parts.commands)?;
         let local_catalogs = collected.catalogs.clone();
+        let component_catalogs = parts.catalog_documents;
         let commands = collected.into_registry::<S>()?;
         let surface = CreateSurface::new(surface_id.clone(), catalog_id)
             .components(parts.components)
@@ -209,6 +211,7 @@ impl<S: Serialize + 'static> Application<S> {
         let dynamic = resolved.dynamic;
         let mut catalogs = CatalogDocuments::default();
         catalogs.extend(local_catalogs)?;
+        catalogs.extend_json(component_catalogs)?;
         for child in &children {
             catalogs.extend(child.application.catalog_documents().iter().cloned())?;
         }

@@ -1,1 +1,2 @@
-export const APPLICATION_CATALOG_ID = "https://a2ui.org/specification/v1_0/catalogs/application/catalog.json";
+export const APPLICATION_CATALOG_ID =
+  "https://raw.githubusercontent.com/nathanfaucett/rs-sdui/main/packages/a2ui-svelte-application/catalog.json";

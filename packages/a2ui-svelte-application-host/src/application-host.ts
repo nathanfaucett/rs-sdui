@@ -1,5 +1,5 @@
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
-import catalogDocument from "../application-host.json" with { type: "json" };
+import catalogDocument from "../catalog.json" with { type: "json" };
 import ApplicationHostView from "./ApplicationHostView.svelte";
 import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.js";
 

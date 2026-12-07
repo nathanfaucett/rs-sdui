@@ -88,7 +88,18 @@ impl CreateSurface {
     }
 
     pub fn components(mut self, components: impl IntoIterator<Item = Component>) -> Self {
-        self.components = Some(components.into_iter().collect());
+        let components = components
+            .into_iter()
+            .map(|mut component| {
+                if self.catalog_id.as_deref().is_some_and(|catalog_id| {
+                    component.0.get("@catalogId").and_then(Value::as_str) == Some(catalog_id)
+                }) {
+                    component.0.remove("@catalogId");
+                }
+                component
+            })
+            .collect();
+        self.components = Some(components);
         self
     }
 
@@ -646,6 +657,26 @@ mod tests {
                     "dataModel": {"flights": [{"summary": "LH458 · BER -> SFO · $680"}]}
                 }
             })
+        );
+    }
+
+    #[test]
+    fn components_remove_only_the_default_catalog_id() {
+        let surface = CreateSurface::new("main", "root:components").components([
+            Component::new("root", "Column").catalog_id("root:components"),
+            Component::new("container", "Container").catalog_id("custom:components"),
+        ]);
+
+        assert_eq!(
+            serde_json::to_value(surface).expect("surface must serialize")["components"],
+            json!([
+                {"id": "root", "component": "Column"},
+                {
+                    "id": "container",
+                    "component": "Container",
+                    "@catalogId": "custom:components"
+                }
+            ])
         );
     }
 

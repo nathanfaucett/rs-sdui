@@ -19,7 +19,7 @@ use crate::{
     app::{
         APPLICATION_HOST_CATALOG_ID,
         embed::{DynamicEmbed, EmbedIdentity, EmbeddedApplication, ResolvedEmbeds},
-        host::APPLICATION_HOST_COMPONENT,
+        host::{APPLICATION_HOST_CATALOG_DOCUMENT, APPLICATION_HOST_COMPONENT},
     },
 };
 
@@ -32,6 +32,7 @@ pub struct Element {
     relations: Vec<Relation>,
     scope: Option<String>,
     embedded: Option<Box<EmbeddedApplication>>,
+    catalog_document: Option<&'static str>,
     #[cfg(feature = "function")]
     commands: Vec<CommandRegistration>,
     #[cfg(feature = "function")]
@@ -44,6 +45,8 @@ pub struct ElementParts {
     pub(crate) components: Vec<Component>,
     pub(crate) references: Vec<(String, String)>,
     pub(crate) embedded: Vec<EmbeddedApplication>,
+    #[cfg(feature = "function")]
+    pub(crate) catalog_documents: Vec<&'static str>,
     #[cfg(feature = "function")]
     pub(crate) commands: Vec<CommandRegistration>,
 }
@@ -141,6 +144,7 @@ impl Element {
             relations: Vec::new(),
             scope: None,
             embedded: None,
+            catalog_document: None,
             #[cfg(feature = "function")]
             commands: Vec::new(),
             #[cfg(feature = "function")]
@@ -153,6 +157,7 @@ impl Element {
         S: Clone + serde::Serialize + crate::MaybeSend + crate::MaybeSync + 'static,
     {
         let mut element = Self::new(Component::new("", APPLICATION_HOST_COMPONENT))
+            .catalog_document(APPLICATION_HOST_CATALOG_DOCUMENT)
             .property("@catalogId", APPLICATION_HOST_CATALOG_ID);
         element.embedded = Some(Box::new(EmbeddedApplication::new(name, application)));
         element
@@ -334,6 +339,13 @@ impl Element {
             .map_or(fallback, |scope| format!("{scope}_root"))
     }
 
+    /// Associates the generated source document used for catalog bootstrap.
+    #[doc(hidden)]
+    pub const fn catalog_document(mut self, document: &'static str) -> Self {
+        self.catalog_document = Some(document);
+        self
+    }
+
     /// Sets a standard component property.
     pub fn property(mut self, name: impl Into<String>, value: impl Into<Value>) -> Self {
         self.component = self.component.property(name, value);
@@ -420,6 +432,8 @@ impl Element {
             components: Vec::new(),
             references: Vec::new(),
             embedded: Vec::new(),
+            #[cfg(feature = "function")]
+            catalog_documents: Vec::new(),
             #[cfg(feature = "function")]
             commands: Vec::new(),
         };
@@ -530,6 +544,7 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts, surface_root
         relations,
         scope,
         embedded,
+        catalog_document,
         #[cfg(feature = "function")]
         commands,
         ..
@@ -545,6 +560,10 @@ fn flatten(element: Element, path: &str, output: &mut ElementParts, surface_root
         embedded.host_component_id.clone_from(&component_id);
         output.embedded.push(*embedded);
     }
+    #[cfg(not(feature = "function"))]
+    let _ = catalog_document;
+    #[cfg(feature = "function")]
+    output.catalog_documents.extend(catalog_document);
     #[cfg(feature = "function")]
     output.commands.extend(commands);
 

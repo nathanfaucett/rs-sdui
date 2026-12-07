@@ -45,6 +45,43 @@
       ]
     }
   },
+  "functions": {
+    "setTheme": {
+      "type": "object",
+      "description": "Sets the application theme (light, dark, or system).",
+      "returnType": "boolean",
+      "properties": {
+        "@call": {
+          "const": "setTheme"
+        },
+        "catalogId": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark",
+                "system"
+              ],
+              "description": "The theme mode to set."
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      },
+      "required": [
+        "@call",
+        "args"
+      ],
+      "unevaluatedProperties": false
+    }
+  },
   "$defs": {
     "anyComponent": {
       "oneOf": [
@@ -55,6 +92,13 @@
       "discriminator": {
         "propertyName": "component"
       }
+    },
+    "anyFunction": {
+      "oneOf": [
+        {
+          "$ref": "#/functions/setTheme"
+        }
+      ]
     }
   }
 }

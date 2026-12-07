@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { X } from "@lucide/svelte";
     import { A2uiNode } from "@sdui/a2ui-svelte";
     import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
     import type { z } from "zod";
@@ -15,8 +14,6 @@
 
     import { Dialog as DialogPrimitive } from "bits-ui";
     import XIcon from "@lucide/svelte/icons/x";
-    import type { Snippet } from "svelte";
-    import type { ComponentProps } from "svelte";
 
     type Props = ResolveViewProperties<z.output<typeof modalSchema>> &
         SharedViewProps;

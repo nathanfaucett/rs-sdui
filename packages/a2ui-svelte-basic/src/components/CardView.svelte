@@ -17,7 +17,7 @@
     let { child, weight, accessibility }: Props = $props();
     let classes = $derived(
         cn(
-            "ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm ring-1 [--card-spacing:--spacing(4)]",
+            "ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl p-(--card-spacing) text-sm ring-1 [--card-spacing:--spacing(4)]",
             weight !== undefined && weightClasses,
         ),
     );

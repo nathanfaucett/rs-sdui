@@ -8,28 +8,18 @@
     } from "../accessibility.js";
     import { viewNode } from "../component-node.js";
     import { weightClasses } from "../layout.js";
-    import { cn } from "../utils.js";
     import type { tabsSchema } from "./tabs.js";
 
-    import { Tabs as TabsPrimitive } from "bits-ui";
-    import { TabsList, TabsTab, TabsPanel } from "@ui-sdk/svelte/tabs";
+    import { Tabs, TabsList, TabsTab, TabsPanel } from "@ui-sdk/svelte/tabs";
 
     type Props = ResolveViewProperties<z.output<typeof tabsSchema>> &
         SharedViewProps;
     let { tabs, weight, accessibility }: Props = $props();
 
-    let selectedIndex = $state(0);
-    let clampedIndex = $derived(
-        Math.max(0, Math.min(selectedIndex, tabs.length - 1)),
-    );
-    let selectedValue = $derived(String(clampedIndex));
-
-    $effect(() => {
-        if (selectedIndex !== clampedIndex) selectedIndex = clampedIndex;
-    });
+    let selectedValue = $state("0");
 
     function changeSelection(value: string | null) {
-        if (value !== null) selectedIndex = Number(value);
+        if (value !== null) selectedValue = value;
     }
 </script>
 
@@ -43,7 +33,7 @@
     style:--a2ui-weight={weight}
     {...commonAttributes(accessibility)}
 >
-    <TabsPrimitive.Root value={selectedValue} onValueChange={changeSelection}>
+    <Tabs value={selectedValue} onValueChange={changeSelection}>
         <TabsList
             aria-label={accessibility?.label ?? "Tabs"}
             aria-description={accessibility?.description}
@@ -66,5 +56,5 @@
                 <A2uiNode node={viewNode(tab.child)} />
             </TabsPanel>
         {/each}
-    </TabsPrimitive.Root>
+    </Tabs>
 </div>

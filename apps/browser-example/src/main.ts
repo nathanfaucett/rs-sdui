@@ -1,6 +1,7 @@
 import { MessageProcessor, type OutboundMessageListener } from "@a2ui/web_core";
 import type { ViewComponent } from "@sdui/a2ui-svelte";
 import { applicationCatalog } from "@sdui/a2ui-svelte-application";
+import { theme } from "@sdui/a2ui-svelte-application";
 import {
   A2uiApplication,
   applicationHostCatalog,
@@ -16,8 +17,11 @@ import {
 import { mount, unmount } from "svelte";
 import "./style.css";
 
+// Initialize theme store (applies system preference on load)
+void theme;
+
 function createProcessor(
-  outboundListener: OutboundMessageListener
+  outboundListener: OutboundMessageListener,
 ): MessageProcessor<ViewComponent> {
   return new MessageProcessor(
     [basicCatalog, applicationHostCatalog, applicationCatalog],
@@ -26,18 +30,19 @@ function createProcessor(
       unifiedOutbound: true,
       outboundListener,
       errorHandler: (error) => console.error("A2UI renderer error", error),
-    }
+    },
   );
 }
 
 function workerTransport(application: string, session: string): Transport {
-  if (application !== "todo") throw new Error(`Unknown worker application "${application}"`);
+  if (application !== "todo")
+    throw new Error(`Unknown worker application "${application}"`);
   return new SharedWorkerTransport(
     () =>
       new SharedWorker(new URL("./application-worker.ts", import.meta.url), {
         type: "module",
         name: `a2ui-${session}`,
-      })
+      }),
   );
 }
 
@@ -50,10 +55,13 @@ function websocketTransport(session: string): Transport {
 
 const remoteApplications = new RemoteApplicationRegistry();
 remoteApplications.register("worker", ({ application, session }) =>
-  connectMessageProcessor(workerTransport(application, session), createProcessor)
+  connectMessageProcessor(
+    workerTransport(application, session),
+    createProcessor,
+  ),
 );
 remoteApplications.register("websocket", ({ session }) =>
-  connectMessageProcessor(websocketTransport(session), createProcessor)
+  connectMessageProcessor(websocketTransport(session), createProcessor),
 );
 
 const shell = connectMessageProcessor(
@@ -62,16 +70,18 @@ const shell = connectMessageProcessor(
       new SharedWorker(new URL("./shell-worker.ts", import.meta.url), {
         type: "module",
         name: "a2ui-browser-shell",
-      })
+      }),
   ),
-  createProcessor
+  createProcessor,
 );
 const app = mount(A2uiApplication, {
   target: document.body,
   props: { processor: shell.processor, surfaceId: "main", remoteApplications },
 });
 
-void shell.done.catch((error: unknown) => console.error("A2UI shell connection failed", error));
+void shell.done.catch((error: unknown) =>
+  console.error("A2UI shell connection failed", error),
+);
 window.addEventListener("pagehide", () => {
   shell.connection.close();
   shell.processor.dispose();

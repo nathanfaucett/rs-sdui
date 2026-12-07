@@ -2,7 +2,7 @@
     import type { ResolveA2uiProps } from "@a2ui/web_core";
     import { A2uiNode } from "@sdui/a2ui-svelte";
     import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
-    import BasicButton from "./BasicButton.svelte";
+    import BasicButton, { type ButtonVariant } from "./BasicButton.svelte";
     import type { z } from "zod";
     import type { buttonSchema } from "./button.js";
     import {
@@ -33,12 +33,12 @@
     const uid = $props.id();
     const errorId = `${uid}-errors`;
 
-    let buttonVariant = $derived(
+    let buttonVariant = $derived<ButtonVariant>(
         variant === "primary"
             ? "default"
             : variant === "borderless"
               ? "ghost"
-              : variant,
+              : ("default" satisfies ButtonVariant),
     );
     let hasErrors = $derived(isValid === false && validationErrors.length > 0);
 </script>
@@ -59,6 +59,7 @@
         aria-errormessage={hasErrors ? errorId : undefined}
         aria-describedby={hasErrors ? errorId : undefined}
         onclick={() => action()}
+        data-a2ui-variant={variant}
     >
         <A2uiNode node={viewNode(child)} />
     </BasicButton>

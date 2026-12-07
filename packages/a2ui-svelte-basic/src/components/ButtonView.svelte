@@ -1,74 +1,72 @@
 <script lang="ts">
-import type { ResolveA2uiProps } from "@a2ui/web_core";
-import { A2uiNode } from "@sdui/a2ui-svelte";
-import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
-import BasicButton from "./BasicButton.svelte";
-import type { z } from "zod";
-import type { buttonSchema } from "./button.js";
-import { commonAttributes, type SharedViewProps } from "../accessibility.js";
-import { viewNode } from "../component-node.js";
-import { weightClasses } from "../layout.js";
+    import type { ResolveA2uiProps } from "@a2ui/web_core";
+    import { A2uiNode } from "@sdui/a2ui-svelte";
+    import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
+    import BasicButton from "./BasicButton.svelte";
+    import type { z } from "zod";
+    import type { buttonSchema } from "./button.js";
+    import {
+        commonAttributes,
+        type SharedViewProps,
+    } from "../accessibility.js";
+    import { viewNode } from "../component-node.js";
+    import { weightClasses } from "../layout.js";
 
-type ValidationProps = Pick<
-  ResolveA2uiProps<Record<string, never>>,
-  "isValid" | "validationErrors" | "validationResults"
->;
-type Props = ResolveViewProperties<z.output<typeof buttonSchema>> & SharedViewProps & ValidationProps;
+    type ValidationProps = Pick<
+        ResolveA2uiProps<Record<string, never>>,
+        "isValid" | "validationErrors" | "validationResults"
+    >;
+    type Props = ResolveViewProperties<z.output<typeof buttonSchema>> &
+        SharedViewProps &
+        ValidationProps;
 
-let {
-  child,
-  variant = "default",
-  action,
-  weight,
-  accessibility,
-  isValid,
-  validationErrors = [],
-}: Props = $props();
+    let {
+        child,
+        variant = "default",
+        action,
+        weight,
+        accessibility,
+        isValid,
+        validationErrors = [],
+    }: Props = $props();
 
-const uid = $props.id();
-const errorId = `${uid}-errors`;
+    const uid = $props.id();
+    const errorId = `${uid}-errors`;
 
-const variantClasses = {
-  default: "",
-  primary: "",
-  borderless:
-    "h-auto border-0 bg-transparent p-0 text-(--ui-primary) underline shadow-none hover:bg-transparent",
-} as const;
-let classes = $derived(variantClasses[variant]);
-let hasErrors = $derived(isValid === false && validationErrors.length > 0);
+    let buttonVariant = $derived(
+        variant === "primary"
+            ? "default"
+            : variant === "borderless"
+              ? "ghost"
+              : variant,
+    );
+    let hasErrors = $derived(isValid === false && validationErrors.length > 0);
 </script>
 
 <div
-  data-a2ui-button
-  class={["min-w-0", weight !== undefined && weightClasses]}
-  style:--a2ui-weight={weight}
-  {...commonAttributes(accessibility)}
+    data-a2ui-button
+    class={["min-w-0", weight !== undefined && weightClasses]}
+    style:--a2ui-weight={weight}
+    {...commonAttributes(accessibility)}
 >
-  <BasicButton
-    type="button"
-    class={classes}
-    data-a2ui-variant={variant}
-    data-variant={variant === "primary" ? "solid" : undefined}
-    disabled={isValid === false}
-    aria-label={accessibility?.label}
-    aria-description={accessibility?.description}
-    aria-invalid={isValid === false ? "true" : undefined}
-    aria-errormessage={hasErrors ? errorId : undefined}
-    aria-describedby={hasErrors ? errorId : undefined}
-    onclick={() => action()}
-  >
-    <A2uiNode node={viewNode(child)} />
-  </BasicButton>
-  {#if hasErrors}
-    <ul
-      id={errorId}
-      data-a2ui-button-errors
-      role="alert"
-      class="sr-only"
+    <BasicButton
+        type="button"
+        variant={buttonVariant}
+        disabled={isValid === false}
+        aria-label={accessibility?.label}
+        aria-description={accessibility?.description}
+        aria-invalid={isValid === false ? "true" : undefined}
+        aria-errormessage={hasErrors ? errorId : undefined}
+        aria-describedby={hasErrors ? errorId : undefined}
+        onclick={() => action()}
     >
-      {#each validationErrors as error}
-        <li>{error}</li>
-      {/each}
-    </ul>
-  {/if}
+        <A2uiNode node={viewNode(child)} />
+    </BasicButton>
+    {#if hasErrors}
+        <ul id={errorId} data-a2ui-button-errors role="alert" class="sr-only">
+            {#each validationErrors as error}
+                <li>{error}</li>
+            {/each}
+        </ul>
+    {/if}
 </div>

@@ -5,7 +5,14 @@
     "checkJs": false,
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "$lib/*": ["src/*"],
+      "$lib/components/ui/*": ["src/components/ui/*"],
+      "$lib/utils/*": ["src/utils/*"],
+      "$lib/hooks/*": ["src/hooks/*"],
+    },
   },
   "include": [
     "src/**/*.ts",
@@ -15,6 +22,6 @@
     "stories/**/*.ts",
     "stories/**/*.svelte",
     ".storybook/**/*.ts",
-    "vite.config.ts"
-  ]
+    "vite.config.ts",
+  ],
 }

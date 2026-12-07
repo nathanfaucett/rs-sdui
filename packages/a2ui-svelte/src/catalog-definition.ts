@@ -1,20 +1,28 @@
-import type { A2uiReturnType, DataContext, InferA2uiReturnType, Signal } from "@a2ui/web_core";
+import type {
+  A2uiReturnType,
+  DataContext,
+  InferA2uiReturnType,
+  Signal,
+} from "@a2ui/web_core";
 import type { z } from "zod";
 import type { ResolveDynamicValue } from "./properties.js";
 
-export interface CatalogComponent {
+export interface CatalogComponent<Schema extends z.ZodType = z.ZodType> {
   readonly name: string;
-  readonly schema: z.ZodType;
-  readonly view: unknown;
+  readonly schema: Schema;
+  readonly view?: unknown;
   readonly allowedParents?: readonly string[];
   readonly allowedChildren?: readonly string[];
   readonly metadata?: Record<string, unknown>;
 }
 
-export type FunctionExecutor<Schema extends z.ZodType, Return extends A2uiReturnType> = (
+export type FunctionExecutor<
+  Schema extends z.ZodType,
+  Return extends A2uiReturnType,
+> = (
   args: ResolveDynamicValue<z.output<Schema>>,
   context: DataContext,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
 ) => InferA2uiReturnType<Return> | Signal<InferA2uiReturnType<Return>>;
 
 export interface FunctionDefinition<
@@ -37,7 +45,11 @@ export interface CatalogFunction {
   readonly description?: string;
   readonly allowedCallers?: "rendererOnly" | "agentOnly" | "rendererOrAgent";
   readonly requiresUserActivation?: boolean;
-  readonly execute: (args: never, context: DataContext, abortSignal?: AbortSignal) => unknown;
+  readonly execute: (
+    args: never,
+    context: DataContext,
+    abortSignal?: AbortSignal,
+  ) => unknown;
 }
 
 export interface CatalogDefinition {
@@ -52,14 +64,17 @@ export interface CatalogDefinition {
   readonly definitions?: readonly z.ZodType[];
 }
 
-export function defineFunction<const Schema extends z.ZodType, const Return extends A2uiReturnType>(
-  definition: FunctionDefinition<Schema, Return>
+export function defineFunction<
+  const Schema extends z.ZodType,
+  const Return extends A2uiReturnType,
+>(
+  definition: FunctionDefinition<Schema, Return>,
 ): FunctionDefinition<Schema, Return> {
   return definition;
 }
 
 export function defineCatalog<const Definition extends CatalogDefinition>(
-  definition: Definition
+  definition: Definition,
 ): Definition {
   return definition;
 }

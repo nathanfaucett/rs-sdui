@@ -1,4 +1,4 @@
-use a2ui::{CheckRule, DynamicBoolean};
+use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicStringList};
 use sdui::{
     A2uiData, ActionResult, Application, CatalogDefinition, Command, Element, FormatTemplate,
     RemoteApplication, Template, ViewScope,
@@ -17,7 +17,7 @@ const COMMANDS: CatalogDefinition = CatalogDefinition::new("browser:commands", "
 #[derive(A2uiData, Clone, Debug, Serialize)]
 pub struct BrowserInstance {
     pub id: String,
-    pub backend: String,
+    pub backend: Vec<String>,
     pub session: String,
     pub online: bool,
     pub status: String,
@@ -27,7 +27,7 @@ impl BrowserInstance {
     fn new(id: u64) -> Self {
         Self {
             id: id.to_string(),
-            backend: "worker".to_owned(),
+            backend: vec!["worker".to_owned()],
             session: "browser-example".to_owned(),
             online: true,
             status: "offline".to_owned(),
@@ -103,7 +103,7 @@ impl BrowserApp {
         }
         self.update_instance(&args.id, |instance| {
             instance.status = args.status;
-            instance.backend = args.backend;
+            instance.backend = vec![args.backend];
             instance.session = args.session;
             instance.online = args.online;
         })
@@ -185,12 +185,9 @@ fn browser_view(paths: &BrowserAppPaths) -> Container {
 }
 
 fn instance_view(item: &BrowserInstancePaths<BrowserInstance>) -> Element {
-    let remove = RemoveInstance::handler(|state: &BrowserApp, args: RemoveInstance| {
-        state.remove_instance(&args.id)
-    });
-    let backend = SetBackend::handler(|state: &BrowserApp, args: SetBackend| {
+    let _backend = SetBackend::handler(|state: &BrowserApp, args: SetBackend| {
         validate_backend(&args.backend)?;
-        state.update_instance(&args.id, |instance| instance.backend = args.backend)
+        state.update_instance(&args.id, |instance| instance.backend = vec![args.backend])
     });
     let online = SetOnline::handler(|state: &BrowserApp, args: SetOnline| {
         state.update_instance(&args.id, |instance| instance.online = args.online)
@@ -198,33 +195,33 @@ fn instance_view(item: &BrowserInstancePaths<BrowserInstance>) -> Element {
     let status = SetConnectionStatus::handler(|state: &BrowserApp, args: SetConnectionStatus| {
         state.set_connection_status(args)
     });
+    let remove = RemoveInstance::handler(|state: &BrowserApp, args: RemoveInstance| {
+        state.remove_instance(&args.id)
+    });
     let id = item.id();
     let connected = item.online();
+
+    let backend_options = serde_json::json!([
+        {"label": "WASM SharedWorker", "value": "worker"},
+        {"label": "Rust WebSocket", "value": "websocket"},
+    ]);
+    let backend_value: DynamicStringList = DataBinding::from(item.backend()).into();
 
     Card::new(Column::new((
         Row::new((
             Text::new(v1::functions::format_string(
                 FormatTemplate::new("Instance ${id}").path("id", id.clone()),
             )),
-            hidden(
-                Text::new(v1::functions::format_string(
-                    FormatTemplate::new("Status: ${status}").path("status", item.status()),
-                ))
-                .variant(TextVariant::Caption),
-                false,
-            ),
+            Text::new(v1::functions::format_string(
+                FormatTemplate::new("Status: ${status}").path("status", item.status()),
+            ))
+            .variant(TextVariant::Caption),
             Button::new(Text::new("Remove"), remove.call(id.clone())),
         )),
-        Row::new((
-            Button::new(
-                Text::new("WASM SharedWorker"),
-                backend.call(id.clone(), "worker"),
-            ),
-            Button::new(
-                Text::new("Rust WebSocket"),
-                backend.call(id.clone(), "websocket"),
-            ),
-        )),
+        v1::ChoicePicker::new(backend_options, backend_value)
+            .variant(v1::ChoicePickerVariant::MutuallyExclusive)
+            .display_style(v1::ChoicePickerDisplayStyle::Chips)
+            .label("Backend"),
         TextField::new("Session ID", item.session())
             .variant(TextFieldVariant::ShortText)
             .checks([
@@ -241,7 +238,7 @@ fn instance_view(item: &BrowserInstancePaths<BrowserInstance>) -> Element {
             Button::new(Text::new("Go online"), online.call(id.clone(), true)),
             connected,
         ),
-        RemoteApplication::new("todo", item.backend())
+        RemoteApplication::new("todo", item.backend().index(0))
             .session(item.session())
             .online(item.online())
             .status_id(id.clone())

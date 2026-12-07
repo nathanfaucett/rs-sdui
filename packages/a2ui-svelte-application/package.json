@@ -15,8 +15,8 @@
     "catalog.json"
   ],
   "scripts": {
-    "generate:application": "node --import ./scripts/register-svelte-server.js scripts/generate-application-catalog.js",
-    "check:application": "node --import ./scripts/register-svelte-server.js scripts/generate-application-catalog.js --check",
+    "generate:application": "node --experimental-strip-types scripts/generate-application-catalog.js",
+    "check:application": "node --experimental-strip-types scripts/generate-application-catalog.js --check",
     "build": "pnpm --filter @sdui/a2ui-svelte build && pnpm run generate:application && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run check:application",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js"

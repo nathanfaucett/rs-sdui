@@ -32,7 +32,7 @@ fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
             "the dynamic remote template has one host definition"
         );
         assert_eq!(hosts[0]["application"], json!("todo"));
-        assert_eq!(hosts[0]["backend"], json!({"@path": "backend"}));
+        assert_eq!(hosts[0]["backend"], json!({ "@path": "backend/0" }));
         assert_eq!(hosts[0]["session"], json!({"@path": "session"}));
         assert_eq!(hosts[0]["online"], json!({"@path": "online"}));
         assert_eq!(hosts[0]["statusId"], json!({"@path": "id"}));
@@ -101,7 +101,10 @@ fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
             .expect("status update");
         assert_ne!(status, []);
         assert_eq!(app.state().instances[0].status, "connected");
-        assert_eq!(app.state().instances[0].backend, "websocket");
+        assert_eq!(
+            app.state().instances[0].backend,
+            vec!["websocket".to_owned()]
+        );
         assert_eq!(app.state().instances[0].session, "shared");
         assert_eq!(app.state().instances[1].status, "offline");
 

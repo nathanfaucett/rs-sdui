@@ -23,7 +23,7 @@ let {
 }: Props = $props();
 </script>
 
-<Button {...rest} class={["rounded-(--ui-radius)", className]}>
+<Button {...rest} class={["h-9 rounded-md shadow-xs", className]}>
   {#snippet children(_state: ButtonState)}
     {@render content?.()}
   {/snippet}

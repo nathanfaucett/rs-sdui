@@ -149,6 +149,7 @@ test("Button checks control disabled state, errors, and one direct action dispat
   const errors = document.querySelector("[data-a2ui-button-errors]");
   assert.ok(errors);
   assert.equal(errors.textContent, "Enable the action first");
+  assert.match(errors.className, /sr-only/);
   assert.equal(button.getAttribute("aria-errormessage"), errors.id);
   button.click();
   await settle();

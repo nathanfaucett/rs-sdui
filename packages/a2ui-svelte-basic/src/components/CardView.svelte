@@ -14,7 +14,7 @@ import { weightClasses } from "../layout.js";
 type Props = ResolveViewProperties<z.output<typeof cardSchema>> & SharedViewProps;
 let { child, weight, accessibility }: Props = $props();
 let classes = $derived([
-  "rounded-card border bg-card p-4 text-card-foreground shadow-sm",
+  "min-w-0 rounded-xl border bg-card p-6 text-card-foreground shadow-sm",
   weight !== undefined && weightClasses,
 ]);
 </script>

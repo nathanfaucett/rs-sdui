@@ -71,11 +71,11 @@ function writeNumber(next: number | null) {
 
 <div
   data-a2ui-text-field
-  class={["min-w-0", weight !== undefined && weightClasses]}
+  class={["w-full min-w-0", weight !== undefined && weightClasses]}
   style:--a2ui-weight={weight}
   {...commonAttributes(accessibility)}
 >
-  <Field invalid={isValid === false} class="flex min-w-0 flex-col gap-2">
+  <Field invalid={isValid === false} class="flex w-full min-w-0 flex-col gap-2">
     {#if hasAttributeValue(label)}
       <FieldLabel id={labelId}>{label}</FieldLabel>
     {/if}
@@ -95,7 +95,7 @@ function writeNumber(next: number | null) {
         aria-description={accessibility?.description}
         aria-invalid={isValid === false ? "true" : undefined}
         aria-errormessage={hasErrors ? errorId : undefined}
-        class="min-h-20 rounded-(--ui-radius)"
+        class="min-h-20 rounded-md shadow-xs"
       />
     {:else if variant === "number"}
       <NumberInput bind:value={() => numberValue, writeNumber} readOnly={!setValue}>
@@ -106,7 +106,7 @@ function writeNumber(next: number | null) {
           aria-description={accessibility?.description}
           aria-invalid={isValid === false ? "true" : undefined}
           aria-errormessage={hasErrors ? errorId : undefined}
-          class="rounded-(--ui-radius)"
+          class="h-9 rounded-md shadow-xs"
         />
       </NumberInput>
     {:else if variant === "obscured"}
@@ -123,7 +123,7 @@ function writeNumber(next: number | null) {
           aria-description={accessibility?.description}
           aria-invalid={isValid === false ? "true" : undefined}
           aria-errormessage={hasErrors ? errorId : undefined}
-          class="rounded-(--ui-radius)"
+          class="h-9 rounded-md shadow-xs"
         />
         <PasswordInputToggle
           type="button"
@@ -142,7 +142,7 @@ function writeNumber(next: number | null) {
         aria-description={accessibility?.description}
         aria-invalid={isValid === false ? "true" : undefined}
         aria-errormessage={hasErrors ? errorId : undefined}
-        class="rounded-(--ui-radius)"
+        class="h-9 rounded-md shadow-xs"
       />
     {/if}
     {#if hasErrors}

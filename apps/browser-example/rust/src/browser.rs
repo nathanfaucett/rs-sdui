@@ -162,7 +162,8 @@ fn browser_view(paths: &BrowserAppPaths) -> Container {
                         "Run the same Rust Todo application inline, in a WASM SharedWorker, or on the Rust WebSocket server. Instances with the same backend and session ID share state; a different ID creates an independent runtime.",
                     )
                     .variant(TextVariant::Caption),
-                )),
+                ))
+                .weight(serde_json::json!(1)),
                 Button::new(Text::new("Add instance"), add.call()).variant(ButtonVariant::Primary),
             ))
             .justify(RowJustify::SpaceBetween)

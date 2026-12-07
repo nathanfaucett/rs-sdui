@@ -44,7 +44,8 @@ test("Card renders one progressive child and keeps nested cards distinct", async
   assert.equal(document.querySelector("[data-a2ui-text]"), null);
   for (const card of cards) {
     assert.match(card.className, /border/);
-    assert.match(card.className, /rounded-card/);
+    assert.match(card.className, /rounded-xl/);
+    assert.match(card.className, /p-6/);
     assert.match(card.className, /bg-card/);
   }
   assert.equal(cards[0].getAttribute("role"), "region");

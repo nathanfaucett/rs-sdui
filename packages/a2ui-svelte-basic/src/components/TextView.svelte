@@ -14,8 +14,8 @@ type Props = ResolveViewProperties<z.output<typeof textSchema>> & SharedViewProp
 let { text, variant = "body", weight, accessibility }: Props = $props();
 
 const variantClasses = {
-  body: "block text-base leading-6 text-inherit",
-  caption: "inline text-xs italic text-inherit",
+  body: "block text-sm leading-6 text-inherit",
+  caption: "block text-sm text-muted-foreground",
 } as const;
 let classes = $derived([variantClasses[variant], weight !== undefined && weightClasses]);
 let role = $derived(hasAttributeValue(accessibility?.label) ? "note" : undefined);
@@ -30,7 +30,7 @@ let role = $derived(hasAttributeValue(accessibility?.label) ? "note" : undefined
     {role}
     aria-label={accessibility?.label}
     aria-description={accessibility?.description}
-  ><em>{text}</em></span>
+  >{text}</span>
 {:else}
   <div
     data-a2ui-text

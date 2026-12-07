@@ -6,7 +6,7 @@ import { document } from "./dom.js";
 import ViewHarness from "./fixtures/ViewHarness.svelte";
 import { mountView, settle } from "./view-helpers.js";
 
-test("Text renders safe body Markdown and plain captions with inherited color", async (t) => {
+test("Text renders safe body Markdown and plain muted captions", async (t) => {
   const app = await mountView(t, ViewHarness, {
     view: TextView,
     props: {
@@ -39,9 +39,10 @@ test("Text renders safe body Markdown and plain captions with inherited color", 
   assert.ok(caption);
   assert.equal(caption.tagName, "SPAN");
   assert.equal(caption.querySelector("strong"), null);
-  assert.equal(caption.querySelector("em").textContent, "**Caption stays literal**");
-  assert.match(caption.className, /text-xs/);
-  assert.match(caption.className, /text-inherit/);
+  assert.equal(caption.querySelector("em"), null);
+  assert.equal(caption.textContent, "**Caption stays literal**");
+  assert.match(caption.className, /text-sm/);
+  assert.match(caption.className, /text-muted-foreground/);
   assert.equal(caption.style.getPropertyValue("--a2ui-weight"), "2");
   assert.equal(caption.hidden, true);
   assert.equal(caption.hasAttribute("inert"), true);

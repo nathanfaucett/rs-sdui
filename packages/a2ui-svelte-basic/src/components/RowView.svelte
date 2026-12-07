@@ -21,7 +21,7 @@
         accessibility,
     }: Props = $props();
     let classes = $derived([
-        "flex flex-row gap-4 w-full",
+        "flex w-full flex-row flex-wrap gap-4",
         justifyClasses[justify],
         alignClasses[align],
         weight !== undefined && weightClasses,

@@ -75,6 +75,7 @@ test("Row renders static children and every distribution, alignment, and weight"
   const row = document.querySelector("[data-a2ui-row]");
   assert.ok(row);
   assert.match(row.className, /flex-row/);
+  assert.match(row.className, /flex-wrap/);
   assert.match(row.className, /gap-4/);
   assert.match(row.className, /justify-start/);
   assert.match(row.className, /items-stretch/);

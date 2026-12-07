@@ -32,7 +32,7 @@ const variantClasses = {
   default: "",
   primary: "",
   borderless:
-    "border-0 bg-transparent p-0 text-(--ui-primary) underline shadow-none hover:bg-transparent",
+    "h-auto border-0 bg-transparent p-0 text-(--ui-primary) underline shadow-none hover:bg-transparent",
 } as const;
 let classes = $derived(variantClasses[variant]);
 let hasErrors = $derived(isValid === false && validationErrors.length > 0);
@@ -64,7 +64,7 @@ let hasErrors = $derived(isValid === false && validationErrors.length > 0);
       id={errorId}
       data-a2ui-button-errors
       role="alert"
-      class="text-sm text-(--ui-destructive)"
+      class="sr-only"
     >
       {#each validationErrors as error}
         <li>{error}</li>

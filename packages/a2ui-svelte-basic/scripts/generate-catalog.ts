@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { stringifyBasicCatalogJson } from "./basic-catalog-document.js";
+import { stringifyBasicCatalogJson } from "./basic-catalog-document.ts";
 
 const output = stringifyBasicCatalogJson();
 const url = new URL("../catalog.json", import.meta.url);

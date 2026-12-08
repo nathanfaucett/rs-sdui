@@ -1,10 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    "module": "NodeNext",
   },
-  "include": ["src/**/*.ts", "test/**/*.test-d.ts", "scripts/generate-stories.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.test-d.ts",
+    "scripts/generate-stories.ts",
+  ],
 }

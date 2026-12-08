@@ -13,6 +13,7 @@
       "$lib/utils/*": ["src/utils/*"],
       "$lib/hooks/*": ["src/hooks/*"],
     },
+    "module": "NodeNext",
   },
   "include": [
     "src/**/*.ts",

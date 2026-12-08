@@ -15,8 +15,8 @@
     "catalog.json"
   ],
   "scripts": {
-    "generate:application-host": "node --experimental-strip-types scripts/generate-application-host-catalog.js",
-    "check:application-host": "node --experimental-strip-types scripts/generate-application-host-catalog.js --check",
+    "generate:application-host": "tsx scripts/generate-application-host-catalog.ts",
+    "check:application-host": "tsx scripts/generate-application-host-catalog.ts --check",
     "build": "pnpm --filter @sdui/a2ui-svelte build && pnpm run generate:application-host && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run check:application-host",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js"
@@ -42,7 +42,8 @@
     "happy-dom": "^21.0.4",
     "svelte": "^5.0.0",
     "svelte-check": "4.7.8",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "tsx": "^4.23.15"
   },
   "license": "MIT OR Apache-2.0",
   "sideEffects": false

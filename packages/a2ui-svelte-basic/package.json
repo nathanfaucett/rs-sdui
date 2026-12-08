@@ -117,11 +117,11 @@
     "README.md"
   ],
   "scripts": {
-    "generate:catalog": "node --experimental-strip-types scripts/generate-catalog.js",
-    "check:catalog": "node --experimental-strip-types scripts/generate-catalog.js --check",
-    "generate:stories": "node --experimental-strip-types scripts/generate-stories.js",
-    "check:stories": "node --experimental-strip-types scripts/generate-stories.js --check",
-    "check:catalog:official": "node --experimental-strip-types scripts/check-official-catalog.js",
+    "generate:catalog": "tsx scripts/generate-catalog.ts",
+    "check:catalog": "tsx scripts/generate-catalog.ts --check",
+    "generate:stories": "tsx scripts/generate-stories.ts",
+    "check:stories": "tsx scripts/generate-stories.ts --check",
+    "check:catalog:official": "tsx scripts/check-official-catalog.ts",
     "storybook": "pnpm run generate:stories && storybook dev --port 6006 --no-open",
     "build:storybook": "pnpm run generate:stories && storybook build",
     "build:styles": "tailwindcss -i src/styles.css -o styles.css --minify",
@@ -170,7 +170,8 @@
     "tailwindcss": "4.3.5",
     "vaul-svelte": "^1.0.0-next.7",
     "vite": "^8.2.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "tsx": "^4.23.15"
   },
   "license": "MIT OR Apache-2.0",
   "sideEffects": false

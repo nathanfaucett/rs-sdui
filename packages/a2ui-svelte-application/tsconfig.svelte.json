@@ -5,7 +5,13 @@
     "checkJs": false,
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    "module": "NodeNext",
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "test/**/*.svelte", "test/**/*.test-d.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "test/**/*.svelte",
+    "test/**/*.test-d.ts",
+  ],
 }

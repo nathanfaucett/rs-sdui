@@ -2,7 +2,7 @@ import {
   type ComponentDefinition,
   defineComponent,
 } from "@sdui/a2ui-svelte/authoring";
-import { applicationHostSchema } from "./application-host.schema.ts";
+import { applicationHostSchema } from "./application-host.schema.js";
 import ApplicationHostView from "./ApplicationHostView.svelte";
 
 export { applicationHostSchema } from "./application-host.schema.js";

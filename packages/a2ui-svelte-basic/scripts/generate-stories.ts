@@ -2,7 +2,7 @@ import { DataModel } from "@a2ui/web_core";
 import type { CatalogComponent } from "@sdui/a2ui-svelte/authoring";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { z } from "zod";
-import { basicDefinition } from "../src/definitions.ts";
+import { basicDefinition } from "../src/definitions.js";
 
 export interface StoryHarnessRecipe {
   readonly componentId?: string;

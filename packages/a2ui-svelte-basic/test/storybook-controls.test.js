@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DataModel } from "@a2ui/web_core";
-import * as CheckBoxStories from "../stories/generated/CheckBox.stories.ts";
-import * as DateTimeInputStories from "../stories/generated/DateTimeInput.stories.ts";
-import * as SliderStories from "../stories/generated/Slider.stories.ts";
-import * as TextFieldStories from "../stories/generated/TextField.stories.ts";
+import * as CheckBoxStories from "../stories/generated/CheckBox.stories.js";
+import * as DateTimeInputStories from "../stories/generated/DateTimeInput.stories.js";
+import * as SliderStories from "../stories/generated/Slider.stories.js";
+import * as TextFieldStories from "../stories/generated/TextField.stories.js";
 import { document } from "./dom.js";
 import { mountView } from "./view-helpers.js";
 
@@ -36,7 +36,10 @@ const components = [
     path: "/notificationsEnabled",
     rootSelector: "[data-a2ui-check-box]",
     readValue(root) {
-      return root.querySelector("[role=checkbox]").getAttribute("aria-checked") === "true";
+      return (
+        root.querySelector("[role=checkbox]").getAttribute("aria-checked") ===
+        "true"
+      );
     },
     Base: {
       initial: true,
@@ -79,7 +82,7 @@ const components = [
         ["year", "month", "day", "hour", "minute"].map((part) => [
           part,
           input.querySelector(`[data-type=${part}]`).value,
-        ])
+        ]),
       );
       if (Object.values(parts).every((part) => part === "")) return "";
       return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
@@ -122,7 +125,9 @@ test("TextField numeric variant controls retain their recipe value", async (t) =
   assert.equal(readData(rendered.props.dataModel, "/name"), "42");
 
   await mountView(t, rendered.Component, rendered.props);
-  const input = document.querySelector("[data-a2ui-text-field] [data-slot=number-input-control]");
+  const input = document.querySelector(
+    "[data-a2ui-text-field] [data-slot=number-input-control]",
+  );
   assert.ok(input);
   assert.equal(input.value, "42");
 });
@@ -136,12 +141,23 @@ for (const component of components) {
         ["edited", recipe.edited, recipe.edited, recipe.editedValid],
       ]) {
         await t.test(phase, async (t) => {
-          const { args, rendered } = renderStory(component.stories, storyName, value);
-          assert.equal(args.value, expected, "control args contain the resolved primitive");
+          const { args, rendered } = renderStory(
+            component.stories,
+            storyName,
+            value,
+          );
+          assert.equal(
+            args.value,
+            expected,
+            "control args contain the resolved primitive",
+          );
           assert.deepEqual(rendered.props.properties.value, {
             "@path": component.path,
           });
-          assert.equal(readData(rendered.props.dataModel, component.path), expected);
+          assert.equal(
+            readData(rendered.props.dataModel, component.path),
+            expected,
+          );
 
           await mountView(t, rendered.Component, rendered.props);
           const root = document.querySelector(component.rootSelector);
@@ -150,7 +166,7 @@ for (const component of components) {
           assert.equal(
             root.querySelector("[data-slot=field-error]") === null,
             valid,
-            "validation follows the referenced data-model value"
+            "validation follows the referenced data-model value",
           );
         });
       }

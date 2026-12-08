@@ -6,7 +6,7 @@ export { emitCatalogJson, stringifyCatalogJson } from "./emit.js";
 
 export async function writeCatalogJson(
   path: string | URL,
-  definition: CatalogDefinition
+  definition: CatalogDefinition,
 ): Promise<void> {
   await writeFile(path, stringifyCatalogJson(definition), "utf8");
 }

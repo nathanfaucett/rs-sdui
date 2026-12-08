@@ -1,10 +1,16 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { generateBasicStories, generateBasicStoryOrder } from "./generate-stories.ts";
+import {
+  generateBasicStories,
+  generateBasicStoryOrder,
+} from "./generate-stories.js";
 
 const check = process.argv.includes("--check");
 const output = new URL("../stories/generated/", import.meta.url);
 const stories = generateBasicStories();
-const files = [...stories, { fileName: "catalog-order.ts", source: generateBasicStoryOrder() }];
+const files = [
+  ...stories,
+  { fileName: "catalog-order.ts", source: generateBasicStoryOrder() },
+];
 const expectedNames = new Set(files.map((file) => file.fileName));
 let existingNames = [];
 try {
@@ -14,7 +20,7 @@ try {
 }
 
 const extraNames = existingNames.filter(
-  (name) => name.endsWith(".stories.ts") && !expectedNames.has(name)
+  (name) => name.endsWith(".stories.ts") && !expectedNames.has(name),
 );
 if (check) {
   const stale = [...extraNames];
@@ -29,7 +35,7 @@ if (check) {
   }
   if (stale.length > 0) {
     throw new Error(
-      `Generated stories are stale; run generate:stories (${stale.sort().join(", ")})`
+      `Generated stories are stale; run generate:stories (${stale.sort().join(", ")})`,
     );
   }
 } else {

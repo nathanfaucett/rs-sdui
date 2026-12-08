@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { stringifyBasicCatalogJson } from "./basic-catalog-document.ts";
+import { stringifyBasicCatalogJson } from "./basic-catalog-document.js";
 
 const output = stringifyBasicCatalogJson();
 const url = new URL("../catalog.json", import.meta.url);
@@ -10,7 +10,8 @@ if (process.argv.includes("--check")) {
   } catch {
     current = "";
   }
-  if (current !== output) throw new Error("catalog.json is stale; run generate:catalog");
+  if (current !== output)
+    throw new Error("catalog.json is stale; run generate:catalog");
 } else {
   await writeFile(url, output, "utf8");
 }

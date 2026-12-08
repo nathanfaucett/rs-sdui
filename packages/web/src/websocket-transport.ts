@@ -1,5 +1,9 @@
 import { AgentToRendererMessageSchema } from "@a2ui/web_core/v1_0";
-import { type Connection, createAgentMessageStream, TransportError } from "./transport.js";
+import {
+  type Connection,
+  createAgentMessageStream,
+  TransportError,
+} from "./transport.js";
 
 export function webSocketConnection(socket: WebSocket): Connection {
   const stream = createAgentMessageStream();
@@ -44,7 +48,7 @@ export function webSocketConnection(socket: WebSocket): Connection {
       finish(
         new TransportError("A2UI WebSocket send failed", "websocket", "send", {
           cause: error,
-        })
+        }),
       );
     }
   }
@@ -83,8 +87,8 @@ export function webSocketConnection(socket: WebSocket): Connection {
         `A2UI WebSocket closed (${event.code})${detail}`,
         "websocket",
         opened ? "receive" : "open",
-        { cause: event }
-      )
+        { cause: event },
+      ),
     );
   }
 
@@ -107,7 +111,12 @@ export function webSocketConnection(socket: WebSocket): Connection {
         }
       } catch (error) {
         finish(
-          new TransportError("A2UI WebSocket send failed", "websocket", "send", { cause: error })
+          new TransportError(
+            "A2UI WebSocket send failed",
+            "websocket",
+            "send",
+            { cause: error },
+          ),
         );
       }
     },

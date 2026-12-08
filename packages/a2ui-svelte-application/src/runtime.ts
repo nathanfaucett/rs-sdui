@@ -1,10 +1,10 @@
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import type { DataContext } from "@a2ui/web_core";
 import catalogDocument from "../catalog.json" with { type: "json" };
-import { APPLICATION_CATALOG_ID } from "./application-id.ts";
-import type { applicationDefinition } from "./definitions.ts";
+import { APPLICATION_CATALOG_ID } from "./application-id.js";
+import type { applicationDefinition } from "./definitions.js";
 import ContainerView from "./components/ContainerView.svelte";
-import { setTheme, type Theme } from "./theme.svelte.ts";
+import { setTheme, type Theme } from "./theme.svelte.js";
 
 export const applicationCatalog = createRuntimeCatalog<
   typeof applicationDefinition
@@ -29,4 +29,4 @@ export const applicationCatalog = createRuntimeCatalog<
 });
 
 export { APPLICATION_CATALOG_ID };
-export { theme, setTheme, getTheme, type Theme } from "./theme.svelte.ts";
+export { theme, setTheme, getTheme, type Theme } from "./theme.svelte.js";

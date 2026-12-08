@@ -18,11 +18,17 @@ import {
 } from "../src/authoring.js";
 
 type Equal<Left, Right> =
-  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right ? 1 : 2
+  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right
+    ? 1
+    : 2
     ? true
     : false;
 type Assert<Value extends true> = Value;
-type Compatible<Left, Right> = Left extends Right ? (Right extends Left ? true : false) : false;
+type Compatible<Left, Right> = Left extends Right
+  ? Right extends Left
+    ? true
+    : false
+  : false;
 type IsAny<Value> = 0 extends 1 & Value ? true : false;
 type HasAny<Value> =
   IsAny<Value> extends true
@@ -34,7 +40,9 @@ type HasAny<Value> =
         : Value extends readonly (infer Item)[]
           ? HasAny<Item>
           : Value extends object
-            ? true extends { [Key in keyof Value]: HasAny<Value[Key]> }[keyof Value]
+            ? true extends {
+                [Key in keyof Value]: HasAny<Value[Key]>;
+              }[keyof Value]
               ? true
               : false
             : false;
@@ -62,14 +70,20 @@ declare const formView: Component<{
   setValue?: (value: number) => void;
   setEnabled?: (value: boolean) => void;
 }>;
-const Form = defineComponent({ name: "Form", schema: formSchema, view: formView });
+const Form = defineComponent({
+  name: "Form",
+  schema: formSchema,
+  view: formView,
+});
 
 export type ComponentPropsMatch = Assert<
   Compatible<ComponentProps<typeof Form.view>, ViewProps<typeof Form>>
 >;
 export type WireHasNoAny = Assert<Equal<HasAny<WireProps<typeof Form>>, false>>;
 export type ViewHasNoAny = Assert<Equal<HasAny<ViewProps<typeof Form>>, false>>;
-export type DynamicValueHasNoAny = Assert<Equal<HasAny<z.input<typeof DynamicValue>>, false>>;
+export type DynamicValueHasNoAny = Assert<
+  Equal<HasAny<z.input<typeof DynamicValue>>, false>
+>;
 export type NestedArgsHaveNoAny = Assert<
   Equal<HasAny<NonNullable<z.input<typeof FunctionCall>["args"]>>, false>
 >;
@@ -88,7 +102,9 @@ const validWire: WireProps<typeof Form> = {
   enabled: true,
   child: "child-id",
   children: { componentId: "item", path: "/items" },
-  action: { event: { name: "save", context: { value: { "@path": "/form/value" } } } },
+  action: {
+    event: { name: "save", context: { value: { "@path": "/form/value" } } },
+  },
   checks: [{ condition: { "@call": "required" }, message: "Required" }],
   nested: { child: "nested-child", values: ["one", { path: "/two" }] },
 };

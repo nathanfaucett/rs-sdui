@@ -25,8 +25,14 @@ const buttonComponentProps: ComponentProps<typeof ButtonView> = {
   variant: "borderless",
   isValid: false,
   validationErrors: ["Unavailable"],
-  validationResults: [{ valid: false, message: "Unavailable", severity: "error" }],
-  accessibility: { label: "Save", description: "Save the record", live: "polite" },
+  validationResults: [
+    { valid: false, message: "Unavailable", severity: "error" },
+  ],
+  accessibility: {
+    label: "Save",
+    description: "Save the record",
+    live: "polite",
+  },
 };
 const concreteAction: NodeAction = buttonComponentProps.action;
 const concreteButtonChild: ComponentNode = buttonComponentProps.child;
@@ -46,13 +52,25 @@ const tabsView: ViewProps<typeof Tabs> = {
 };
 const tabsComponentProps: ComponentProps<typeof TabsView> = {
   tabs: [{ title: "First", child }],
-  accessibility: { label: "Sections", description: "Content sections", hidden: false },
+  accessibility: {
+    label: "Sections",
+    description: "Content sections",
+    hidden: false,
+  },
 };
-const concreteTabTitle: ViewProps<typeof Tabs>["tabs"][number]["title"] = "First";
+const concreteTabTitle: ViewProps<typeof Tabs>["tabs"][number]["title"] =
+  "First";
 const concreteTabChild: ViewProps<typeof Tabs>["tabs"][number]["child"] = child;
 
-const modalWire: WireProps<typeof Modal> = { trigger: "open", content: "details" };
-const modalView: ViewProps<typeof Modal> = { trigger: child, content: child, weight: 0 };
+const modalWire: WireProps<typeof Modal> = {
+  trigger: "open",
+  content: "details",
+};
+const modalView: ViewProps<typeof Modal> = {
+  trigger: child,
+  content: child,
+  weight: 0,
+};
 const modalComponentProps: ComponentProps<typeof ModalView> = {
   trigger: child,
   content: child,
@@ -66,9 +84,14 @@ const invalidButtonVariant: WireProps<typeof Button>["variant"] = "secondary";
 // @ts-expect-error Resolved Button children are component nodes, not wire strings.
 const invalidButtonChild: ViewProps<typeof Button>["child"] = "label";
 // @ts-expect-error Resolved tab titles are strings, not data bindings.
-const invalidTabTitle: ViewProps<typeof Tabs>["tabs"][number]["title"] = { "@path": "/title" };
+const invalidTabTitle: ViewProps<typeof Tabs>["tabs"][number]["title"] = {
+  "@path": "/title",
+};
 // @ts-expect-error Modal requires resolved trigger and content nodes.
-const invalidModalChildren: ViewProps<typeof Modal> = { trigger: "open", content: "details" };
+const invalidModalChildren: ViewProps<typeof Modal> = {
+  trigger: "open",
+  content: "details",
+};
 
 void [
   buttonWire,

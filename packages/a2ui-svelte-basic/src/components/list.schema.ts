@@ -1,6 +1,6 @@
 import { ChildList } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
-import { Weight } from "../weight.ts";
+import { Weight } from "../weight.js";
 
 export const listSchema = z.object({
   children: ChildList.describe(

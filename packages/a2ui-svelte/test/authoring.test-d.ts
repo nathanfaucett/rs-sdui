@@ -1,9 +1,15 @@
 import type { Component, ComponentProps } from "svelte";
 import { z } from "zod";
-import { defineComponent, type ViewProps, type WireProps } from "../src/authoring.js";
+import {
+  defineComponent,
+  type ViewProps,
+  type WireProps,
+} from "../src/authoring.js";
 
 type Equal<Left, Right> =
-  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right ? 1 : 2
+  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right
+    ? 1
+    : 2
     ? true
     : false;
 type Assert<Value extends true> = Value;
@@ -24,11 +30,18 @@ const Text = defineComponent({
   view: textView,
 });
 
-export type SchemaIsExact = Assert<Equal<typeof Text.schema, typeof textSchema>>;
-export type ViewIsExact = Assert<
-  Equal<Simplify<ComponentProps<typeof Text.view>>, Simplify<ViewProps<typeof Text>>>
+export type SchemaIsExact = Assert<
+  Equal<typeof Text.schema, typeof textSchema>
 >;
-export type WireIsExact = Assert<Equal<WireProps<typeof Text>, z.input<typeof textSchema>>>;
+export type ViewIsExact = Assert<
+  Equal<
+    Simplify<ComponentProps<typeof Text.view>>,
+    Simplify<ViewProps<typeof Text>>
+  >
+>;
+export type WireIsExact = Assert<
+  Equal<WireProps<typeof Text>, z.input<typeof textSchema>>
+>;
 
 const validWire: WireProps<typeof Text> = { text: "Ready", count: 1 };
 const validView: ViewProps<typeof Text> = { text: "Ready", count: 1 };

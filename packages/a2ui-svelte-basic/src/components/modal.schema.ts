@@ -1,6 +1,6 @@
 import { Child } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
-import { Weight } from "../weight.ts";
+import { Weight } from "../weight.js";
 
 export const modalSchema = z.object({
   trigger: Child.describe(

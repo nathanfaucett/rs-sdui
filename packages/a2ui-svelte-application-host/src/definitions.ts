@@ -2,8 +2,8 @@ import {
   type CatalogDefinition,
   defineCatalog,
 } from "@sdui/a2ui-svelte/authoring";
-import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.ts";
-import { ApplicationHostCatalog } from "./application-host-catalog.ts";
+import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.js";
+import { ApplicationHostCatalog } from "./application-host-catalog.js";
 
 export const applicationHostDefinition: CatalogDefinition = defineCatalog({
   catalogId: APPLICATION_HOST_CATALOG_ID,

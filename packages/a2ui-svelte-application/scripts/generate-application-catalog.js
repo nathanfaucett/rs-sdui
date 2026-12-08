@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
-import { applicationDefinition } from "../src/definitions.ts";
+import { applicationDefinition } from "../src/definitions.js";
 
 const output = `${JSON.stringify(emitCatalogJson(applicationDefinition), null, 2)}\n`;
 const url = new URL("../catalog.json", import.meta.url);

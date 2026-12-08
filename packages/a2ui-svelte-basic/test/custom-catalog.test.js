@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Catalog, MessageProcessor } from "@a2ui/web_core";
 import { A2uiSurface } from "@sdui/a2ui-svelte";
-import { emitCatalogJson, stringifyCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
+import {
+  emitCatalogJson,
+  stringifyCatalogJson,
+} from "@sdui/a2ui-svelte/catalog-json";
 import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";
 import { basicCatalog, CATALOG_ID } from "../dist/index.js";
@@ -11,18 +14,26 @@ import {
   formatOperationsValue,
   OperationsText,
   operationsDefinition,
-} from "./fixtures/operations.ts";
+} from "./fixtures/operations.js";
 
 test("an application-owned catalog emits deterministic JSON and round-trips", () => {
   const catalogDocument = emitCatalogJson(operationsDefinition);
   assert.equal(
     stringifyCatalogJson(operationsDefinition),
-    stringifyCatalogJson(operationsDefinition)
+    stringifyCatalogJson(operationsDefinition),
   );
   assert.deepEqual(Object.keys(catalogDocument.components), ["Text"]);
-  assert.deepEqual(Object.keys(catalogDocument.functions), ["formatOperationsValue"]);
-  assert.equal(catalogDocument.components.Text.properties.component.const, "Text");
-  assert.equal(catalogDocument.functions.formatOperationsValue.returnType, "string");
+  assert.deepEqual(Object.keys(catalogDocument.functions), [
+    "formatOperationsValue",
+  ]);
+  assert.equal(
+    catalogDocument.components.Text.properties.component.const,
+    "Text",
+  );
+  assert.equal(
+    catalogDocument.functions.formatOperationsValue.returnType,
+    "string",
+  );
   assert.equal(OperationsText.name, "Text");
   assert.equal(formatOperationsValue.name, "formatOperationsValue");
   assert.deepEqual(Catalog.fromJson(catalogDocument).toJson(), catalogDocument);
@@ -34,13 +45,16 @@ test("an application-owned catalog emits deterministic JSON and round-trips", ()
     runtime.functions
       .get("formatOperationsValue")
       .execute({ value: 7, suffix: " units" }, undefined),
-    "7 units"
+    "7 units",
   );
 });
 
 test("duplicate Text names render beside Basic by implementation identity", async (t) => {
   const catalogDocument = emitCatalogJson(operationsDefinition);
-  const operationsCatalog = createRuntimeCatalog(catalogDocument, operationsDefinition);
+  const operationsCatalog = createRuntimeCatalog(
+    catalogDocument,
+    operationsDefinition,
+  );
   const processor = new MessageProcessor([basicCatalog, operationsCatalog]);
   processor.processMessages({
     version: "1.0",
@@ -67,7 +81,10 @@ test("duplicate Text names render beside Basic by implementation identity", asyn
   const surface = processor.getSurface("main");
   assert.ok(surface);
   assert.equal(surface.componentsModel.get("basic").catalog, basicCatalog);
-  assert.equal(surface.componentsModel.get("operations").catalog, operationsCatalog);
+  assert.equal(
+    surface.componentsModel.get("operations").catalog,
+    operationsCatalog,
+  );
 
   const app = mount(A2uiSurface, { target: target(), props: { surface } });
   flushSync();
@@ -82,5 +99,8 @@ test("duplicate Text names render beside Basic by implementation identity", asyn
   assert.equal(basicText.length, 1);
   assert.equal(operationsText.length, 1);
   assert.match(basicText[0].textContent, /Basic implementation/);
-  assert.equal(operationsText[0].textContent, "Operations implementation: 7 units");
+  assert.equal(
+    operationsText[0].textContent,
+    "Operations implementation: 7 units",
+  );
 });

@@ -1,6 +1,6 @@
 import { basicCatalog as officialBasicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
-import { basicDefinition } from "../src/definitions.ts";
+import { basicDefinition } from "../src/definitions.js";
 
 const officialDocument = officialBasicCatalog.toJson();
 

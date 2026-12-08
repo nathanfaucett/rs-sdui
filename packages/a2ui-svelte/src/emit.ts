@@ -5,7 +5,11 @@ import {
   objectPropertyNames,
   schemaAnnotation,
 } from "./annotations.js";
-import type { CatalogComponent, CatalogDefinition, CatalogFunction } from "./catalog-definition.js";
+import type {
+  CatalogComponent,
+  CatalogDefinition,
+  CatalogFunction,
+} from "./catalog-definition.js";
 
 const DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
 const DOCUMENTATION_KEYS = ["description", "default", "examples"] as const;
@@ -39,7 +43,9 @@ function pointerPart(value: string | number): string {
 }
 
 function schemaPath(base: string, path: readonly (string | number)[]): string {
-  return path.length === 0 ? base : `${base}/${path.map(pointerPart).join("/")}`;
+  return path.length === 0
+    ? base
+    : `${base}/${path.map(pointerPart).join("/")}`;
 }
 
 function withoutDocumentSchema(schema: JsonObject): JsonObject {
@@ -70,7 +76,8 @@ class Emitter {
 
   constructor(definition: CatalogDefinition) {
     this.commonTypesUri = definition.commonTypesUri ?? "common_types.json";
-    for (const schema of definition.definitions ?? []) this.registerDefinition(schema);
+    for (const schema of definition.definitions ?? [])
+      this.registerDefinition(schema);
   }
 
   emit(definition: CatalogDefinition): JsonObject {
@@ -79,7 +86,8 @@ class Emitter {
     for (const component of definition.components) {
       components[component.name] = this.component(component);
     }
-    for (const fn of definition.functions ?? []) functions[fn.name] = this.function(fn);
+    for (const fn of definition.functions ?? [])
+      functions[fn.name] = this.function(fn);
 
     const defs: JsonObject = {};
     if (definition.components.length > 0) {
@@ -108,18 +116,24 @@ class Emitter {
       protocolVersion: "1.0",
     };
     if (definition.title !== undefined) document.title = definition.title;
-    if (definition.description !== undefined) document.description = definition.description;
+    if (definition.description !== undefined)
+      document.description = definition.description;
     document.catalogId = definition.catalogId;
-    if (definition.instructions !== undefined) document.instructions = definition.instructions;
+    if (definition.instructions !== undefined)
+      document.instructions = definition.instructions;
     document.components = components;
-    if (definition.functions && definition.functions.length > 0) document.functions = functions;
+    if (definition.functions && definition.functions.length > 0)
+      document.functions = functions;
     document.$defs = defs;
     return document;
   }
 
   private registerDefinition(schema: z.core.$ZodType): void {
     const name = schemaAnnotation(schema)?.definition;
-    if (!name) throw new Error("Catalog definitions must use localDefinition(name, schema)");
+    if (!name)
+      throw new Error(
+        "Catalog definitions must use localDefinition(name, schema)",
+      );
     const existing = this.definitions.get(name);
     if (existing && existing !== schema) {
       throw new Error(`Duplicate A2UI local definition "${name}"`);
@@ -127,13 +141,17 @@ class Emitter {
     this.definitions.set(name, schema);
   }
 
-  private convert(schema: z.core.$ZodType, basePath: string, rootDefinition?: string): JsonObject {
+  private convert(
+    schema: z.core.$ZodType,
+    basePath: string,
+    rootDefinition?: string,
+  ): JsonObject {
     const generated = z.toJSONSchema(schema, {
       target: "draft-2020-12",
       io: "input",
       unrepresentable: ({ path, message, zodSchema }) => {
         throw new Error(
-          `Cannot emit A2UI schema at ${schemaPath(basePath, path)}: ${message} (${zodSchema._zod.def.type})`
+          `Cannot emit A2UI schema at ${schemaPath(basePath, path)}: ${message} (${zodSchema._zod.def.type})`,
         );
       },
       override: ({ zodSchema, jsonSchema, path }) => {
@@ -141,14 +159,16 @@ class Emitter {
         if (!annotation) return;
         const currentPath = schemaPath(basePath, path);
         const docs = documentation(jsonSchema);
-        const isDefinitionRoot = rootDefinition !== undefined && path.length === 0;
+        const isDefinitionRoot =
+          rootDefinition !== undefined && path.length === 0;
         const reference = annotation.reference
           ? `${this.commonTypesUri}#/$defs/${annotation.reference}`
           : annotation.definition && !isDefinitionRoot
             ? `#/$defs/${annotation.definition}`
             : undefined;
 
-        if (annotation.definition && !isDefinitionRoot) this.registerDefinition(zodSchema);
+        if (annotation.definition && !isDefinitionRoot)
+          this.registerDefinition(zodSchema);
         if (reference) {
           clearSchema(jsonSchema);
           if (annotation.allOf && annotation.allOf.length > 0) {
@@ -161,7 +181,9 @@ class Emitter {
         }
 
         if (annotation.allOf && annotation.allOf.length > 0) {
-          const existing = Array.isArray(jsonSchema.allOf) ? jsonSchema.allOf : [];
+          const existing = Array.isArray(jsonSchema.allOf)
+            ? jsonSchema.allOf
+            : [];
           jsonSchema.allOf = [...existing, ...annotation.allOf];
         }
         if (annotation.keywords) Object.assign(jsonSchema, annotation.keywords);
@@ -169,10 +191,13 @@ class Emitter {
         if (annotation.closure) {
           Reflect.deleteProperty(jsonSchema, "additionalProperties");
           Reflect.deleteProperty(jsonSchema, "unevaluatedProperties");
-          if (annotation.closure !== "none") jsonSchema[annotation.closure] = false;
+          if (annotation.closure !== "none")
+            jsonSchema[annotation.closure] = false;
         }
         if (Object.keys(jsonSchema).length === 0) {
-          throw new Error(`Cannot emit A2UI schema at ${currentPath}: schema widens to {}`);
+          throw new Error(
+            `Cannot emit A2UI schema at ${currentPath}: schema widens to {}`,
+          );
         }
       },
     });
@@ -183,27 +208,34 @@ class Emitter {
     const basePath = `/components/${pointerPart(component.name)}`;
     const base = this.convert(component.schema, basePath);
     if (base.type !== "object" || !isObject(base.properties)) {
-      throw new Error(`Cannot emit A2UI component at ${basePath}: expected an object schema`);
+      throw new Error(
+        `Cannot emit A2UI component at ${basePath}: expected an object schema`,
+      );
     }
     const annotation = schemaAnnotation(component.schema);
     const mixins = annotation?.mixins ?? [];
     const omitted = new Set(mixins.flatMap(objectPropertyNames));
     const properties = Object.fromEntries(
-      Object.entries(base.properties).filter(([name]) => !omitted.has(name))
+      Object.entries(base.properties).filter(([name]) => !omitted.has(name)),
     );
     const required = Array.isArray(base.required)
       ? base.required.filter(
-          (name): name is string => typeof name === "string" && !omitted.has(name)
+          (name): name is string =>
+            typeof name === "string" && !omitted.has(name),
         )
       : [];
     const own: JsonObject = {
       ...base,
       properties: { component: { const: component.name }, ...properties },
-      required: ["component", ...required.filter((name) => name !== "component")],
+      required: [
+        "component",
+        ...required.filter((name) => name !== "component"),
+      ],
     };
 
     const result: JsonObject = {};
-    if (typeof base.description === "string") result.description = base.description;
+    if (typeof base.description === "string")
+      result.description = base.description;
     Reflect.deleteProperty(own, "description");
     result.type = "object";
     if (mixins.length > 0) {
@@ -215,14 +247,19 @@ class Emitter {
     } else {
       Object.assign(result, own);
     }
-    if (component.allowedParents) result.allowedParents = [...component.allowedParents];
-    if (component.allowedChildren) result.allowedChildren = [...component.allowedChildren];
+    if (component.allowedParents)
+      result.allowedParents = [...component.allowedParents];
+    if (component.allowedChildren)
+      result.allowedChildren = [...component.allowedChildren];
     if (component.metadata) result.metadata = component.metadata;
     return result;
   }
 
   private function(fn: CatalogFunction): JsonObject {
-    const args = this.convert(fn.schema, `/functions/${pointerPart(fn.name)}/properties/args`);
+    const args = this.convert(
+      fn.schema,
+      `/functions/${pointerPart(fn.name)}/properties/args`,
+    );
     const required = Array.isArray(args.required) && args.required.length > 0;
     const result: JsonObject = { type: "object" };
     if (fn.description !== undefined) result.description = fn.description;
@@ -234,7 +271,8 @@ class Emitter {
     };
     result.required = required ? ["@call", "args"] : ["@call"];
     result.unevaluatedProperties = false;
-    if (fn.allowedCallers !== undefined) result.allowedCallers = fn.allowedCallers;
+    if (fn.allowedCallers !== undefined)
+      result.allowedCallers = fn.allowedCallers;
     if (fn.requiresUserActivation !== undefined) {
       result.requiresUserActivation = fn.requiresUserActivation;
     }

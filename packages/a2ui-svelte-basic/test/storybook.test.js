@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import * as storyGenerator from "../scripts/generate-stories.ts";
-import { iconNames } from "../src/components/icon.ts";
-import { basicDefinition } from "../src/definitions.ts";
+import * as storyGenerator from "../scripts/generate-stories.js";
+import { iconNames } from "../src/components/icon.js";
+import { basicDefinition } from "../src/definitions.js";
 
 const { basicStoryFixtures, generateBasicStories } = storyGenerator;
 const componentNames = basicDefinition.components.map(

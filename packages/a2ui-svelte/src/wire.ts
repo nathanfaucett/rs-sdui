@@ -3,9 +3,12 @@ import { externalReference } from "./annotations.js";
 
 export const DataBinding = externalReference(
   z
-    .union([z.object({ "@path": z.string() }).strict(), z.object({ path: z.string() }).strict()])
+    .union([
+      z.object({ "@path": z.string() }).strict(),
+      z.object({ path: z.string() }).strict(),
+    ])
     .brand("DataBinding"),
-  "DataBinding"
+  "DataBinding",
 );
 
 export const FunctionCall = externalReference(
@@ -27,24 +30,24 @@ export const FunctionCall = externalReference(
         .strict(),
     ])
     .brand("FunctionCall"),
-  "FunctionCall"
+  "FunctionCall",
 );
 
 export const DynamicString = externalReference(
   z.union([z.string(), DataBinding, FunctionCall]),
-  "DynamicString"
+  "DynamicString",
 );
 export const DynamicNumber = externalReference(
   z.union([z.number(), DataBinding, FunctionCall]),
-  "DynamicNumber"
+  "DynamicNumber",
 );
 export const DynamicBoolean = externalReference(
   z.union([z.boolean(), DataBinding, FunctionCall]),
-  "DynamicBoolean"
+  "DynamicBoolean",
 );
 export const DynamicStringList = externalReference(
   z.union([z.array(z.string()), DataBinding, FunctionCall]),
-  "DynamicStringList"
+  "DynamicStringList",
 );
 export const DynamicValue = externalReference(
   z.union([
@@ -56,15 +59,18 @@ export const DynamicValue = externalReference(
     FunctionCall,
     z.record(z.string(), z.unknown()),
   ]),
-  "DynamicValue"
+  "DynamicValue",
 );
 
 export const Child = externalReference(z.string().brand("Child"), "Child");
 export const ChildList = externalReference(
   z
-    .union([z.array(Child), z.object({ componentId: z.string(), path: z.string() }).strict()])
+    .union([
+      z.array(Child),
+      z.object({ componentId: z.string(), path: z.string() }).strict(),
+    ])
     .brand("ChildList"),
-  "ChildList"
+  "ChildList",
 );
 
 export const Action = externalReference(
@@ -84,20 +90,23 @@ export const Action = externalReference(
       z.object({ functionCall: FunctionCall }).strict(),
     ])
     .brand("Action"),
-  "Action"
+  "Action",
 );
 
 export const CheckRule = externalReference(
   z
-    .object({ condition: z.union([DataBinding, FunctionCall]), message: z.string().optional() })
+    .object({
+      condition: z.union([DataBinding, FunctionCall]),
+      message: z.string().optional(),
+    })
     .strict()
     .brand("CheckRule"),
-  "CheckRule"
+  "CheckRule",
 );
 
 export const Checkable = externalReference(
   z.object({ "@checks": z.array(CheckRule).optional() }),
-  "Checkable"
+  "Checkable",
 );
 
 export type DataBinding = z.output<typeof DataBinding>;

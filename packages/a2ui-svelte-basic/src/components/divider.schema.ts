@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Weight } from "../weight.ts";
+import { Weight } from "../weight.js";
 
 export const dividerSchema = z.object({
   axis: z

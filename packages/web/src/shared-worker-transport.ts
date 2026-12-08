@@ -42,16 +42,26 @@ export class SharedWorkerTransport implements Transport {
     };
     const onMessageError = (event: MessageEvent<unknown>) => {
       finish(
-        new TransportError("A2UI shared worker message failed", "shared-worker", "receive", {
-          cause: event,
-        })
+        new TransportError(
+          "A2UI shared worker message failed",
+          "shared-worker",
+          "receive",
+          {
+            cause: event,
+          },
+        ),
       );
     };
     const onError = (event: ErrorEvent) => {
       finish(
-        new TransportError("A2UI shared worker failed", "shared-worker", "runtime", {
-          cause: event,
-        })
+        new TransportError(
+          "A2UI shared worker failed",
+          "shared-worker",
+          "runtime",
+          {
+            cause: event,
+          },
+        ),
       );
     };
     const finish = (error?: TransportError): void => {
@@ -86,9 +96,14 @@ export class SharedWorkerTransport implements Transport {
           port.postMessage(message);
         } catch (error) {
           finish(
-            new TransportError("A2UI shared worker send failed", "shared-worker", "send", {
-              cause: error,
-            })
+            new TransportError(
+              "A2UI shared worker send failed",
+              "shared-worker",
+              "send",
+              {
+                cause: error,
+              },
+            ),
           );
         }
       },

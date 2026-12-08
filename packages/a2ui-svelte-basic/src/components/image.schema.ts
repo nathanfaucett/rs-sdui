@@ -1,6 +1,6 @@
 import { DynamicString } from "@sdui/a2ui-svelte/authoring";
 import { z } from "zod";
-import { Weight } from "../weight.ts";
+import { Weight } from "../weight.js";
 
 export const imageSchema = z.object({
   url: DynamicString.describe("The URL of the image to display."),

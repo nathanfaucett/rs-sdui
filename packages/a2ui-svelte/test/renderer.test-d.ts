@@ -7,7 +7,9 @@ declare const surface: SurfaceModel<ViewComponent>;
 
 const nodeProps: ComponentProps<typeof A2uiNode> = { node };
 const surfaceProps: ComponentProps<typeof A2uiSurface> = { surface };
-const emptySurfaceProps: ComponentProps<typeof A2uiSurface> = { surface: undefined };
+const emptySurfaceProps: ComponentProps<typeof A2uiSurface> = {
+  surface: undefined,
+};
 const omittedSurfaceProps: ComponentProps<typeof A2uiSurface> = {};
 
 // @ts-expect-error A2uiNode requires a resolved component node.

@@ -4,8 +4,8 @@ import {
   defineCatalog,
 } from "@sdui/a2ui-svelte/authoring";
 import type { A2uiReturnType } from "@a2ui/web_core";
-import { APPLICATION_CATALOG_ID } from "./application-id.ts";
-import { ContainerCatalog } from "./components/catalog.ts";
+import { APPLICATION_CATALOG_ID } from "./application-id.js";
+import { ContainerCatalog } from "./components/catalog.js";
 
 const setThemeFunction = {
   name: "setTheme",

@@ -1,4 +1,4 @@
-import "../stories/generated/catalog-order.ts";
+import "../stories/generated/catalog-order.js";
 
 /** @type {import("@storybook/svelte-vite").StorybookConfig} */
 const config = {

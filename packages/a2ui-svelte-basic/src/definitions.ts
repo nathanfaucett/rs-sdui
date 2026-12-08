@@ -3,7 +3,7 @@ import {
   type CatalogDefinition,
   defineCatalog,
 } from "@sdui/a2ui-svelte/authoring";
-import { CATALOG_ID } from "./catalog-id.ts";
+import { CATALOG_ID } from "./catalog-id.js";
 import {
   AudioPlayerCatalog,
   ButtonCatalog,
@@ -23,8 +23,8 @@ import {
   TextCatalog,
   TextFieldCatalog,
   VideoCatalog,
-} from "./components/catalog.ts";
-import { Weight } from "./weight.ts";
+} from "./components/catalog.js";
+import { Weight } from "./weight.js";
 
 export { CATALOG_ID };
 

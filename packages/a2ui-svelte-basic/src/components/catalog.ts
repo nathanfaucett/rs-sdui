@@ -1,22 +1,22 @@
 import { defineCatalogComponent } from "@sdui/a2ui-svelte/authoring";
-import { audioPlayerSchema } from "./audio-player.schema.ts";
-import { buttonSchema } from "./button.schema.ts";
-import { cardSchema } from "./card.schema.ts";
-import { checkBoxSchema } from "./check-box.schema.ts";
-import { choicePickerSchema } from "./choice-picker.schema.ts";
-import { columnSchema } from "./column.schema.ts";
-import { dateTimeInputSchema } from "./date-time-input.schema.ts";
-import { dividerSchema } from "./divider.schema.ts";
-import { iconSchema } from "./icon.schema.ts";
-import { imageSchema } from "./image.schema.ts";
-import { listSchema } from "./list.schema.ts";
-import { modalSchema } from "./modal.schema.ts";
-import { rowSchema } from "./row.schema.ts";
-import { sliderSchema } from "./slider.schema.ts";
-import { tabsSchema } from "./tabs.schema.ts";
-import { textSchema } from "./text.schema.ts";
-import { textFieldSchema } from "./text-field.schema.ts";
-import { videoSchema } from "./video.schema.ts";
+import { audioPlayerSchema } from "./audio-player.schema.js";
+import { buttonSchema } from "./button.schema.js";
+import { cardSchema } from "./card.schema.js";
+import { checkBoxSchema } from "./check-box.schema.js";
+import { choicePickerSchema } from "./choice-picker.schema.js";
+import { columnSchema } from "./column.schema.js";
+import { dateTimeInputSchema } from "./date-time-input.schema.js";
+import { dividerSchema } from "./divider.schema.js";
+import { iconSchema } from "./icon.schema.js";
+import { imageSchema } from "./image.schema.js";
+import { listSchema } from "./list.schema.js";
+import { modalSchema } from "./modal.schema.js";
+import { rowSchema } from "./row.schema.js";
+import { sliderSchema } from "./slider.schema.js";
+import { tabsSchema } from "./tabs.schema.js";
+import { textSchema } from "./text.schema.js";
+import { textFieldSchema } from "./text-field.schema.js";
+import { videoSchema } from "./video.schema.js";
 
 export const AudioPlayerCatalog = defineCatalogComponent(
   "AudioPlayer",

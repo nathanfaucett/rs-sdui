@@ -26,7 +26,9 @@ import type {
 } from "../dist/authoring.js";
 
 type Equal<Left, Right> =
-  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right ? 1 : 2
+  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right
+    ? 1
+    : 2
     ? true
     : false;
 type Assert<Value extends true> = Value;
@@ -42,7 +44,9 @@ type ContainsAny<Value> =
         : Value extends readonly (infer Item)[]
           ? ContainsAny<Item>
           : Value extends object
-            ? true extends { [Key in keyof Value]: ContainsAny<Value[Key]> }[keyof Value]
+            ? true extends {
+                [Key in keyof Value]: ContainsAny<Value[Key]>;
+              }[keyof Value]
               ? true
               : false
             : false;
@@ -77,7 +81,10 @@ export type AudioPlayerViewContract = Assert<
   >
 >;
 export type RowViewContract = Assert<
-  Equal<Simplify<ComponentProps<typeof RowView>>, Simplify<ViewProps<typeof Row> & SharedViewProps>>
+  Equal<
+    Simplify<ComponentProps<typeof RowView>>,
+    Simplify<ViewProps<typeof Row> & SharedViewProps>
+  >
 >;
 export type ColumnViewContract = Assert<
   Equal<
@@ -104,30 +111,66 @@ export type DividerViewContract = Assert<
   >
 >;
 
-export type TextWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Text>>, false>>;
-export type ImageWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Image>>, false>>;
-export type IconWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Icon>>, false>>;
-export type VideoWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Video>>, false>>;
+export type TextWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Text>>, false>
+>;
+export type ImageWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Image>>, false>
+>;
+export type IconWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Icon>>, false>
+>;
+export type VideoWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Video>>, false>
+>;
 export type AudioPlayerWireHasNoAny = Assert<
   Equal<ContainsAny<WireProps<typeof AudioPlayer>>, false>
 >;
-export type RowWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Row>>, false>>;
-export type ColumnWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Column>>, false>>;
-export type ListWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof List>>, false>>;
-export type CardWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Card>>, false>>;
-export type DividerWireHasNoAny = Assert<Equal<ContainsAny<WireProps<typeof Divider>>, false>>;
-export type TextViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Text>>, false>>;
-export type ImageViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Image>>, false>>;
-export type IconViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Icon>>, false>>;
-export type VideoViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Video>>, false>>;
+export type RowWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Row>>, false>
+>;
+export type ColumnWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Column>>, false>
+>;
+export type ListWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof List>>, false>
+>;
+export type CardWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Card>>, false>
+>;
+export type DividerWireHasNoAny = Assert<
+  Equal<ContainsAny<WireProps<typeof Divider>>, false>
+>;
+export type TextViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Text>>, false>
+>;
+export type ImageViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Image>>, false>
+>;
+export type IconViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Icon>>, false>
+>;
+export type VideoViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Video>>, false>
+>;
 export type AudioPlayerViewHasNoAny = Assert<
   Equal<ContainsAny<ViewProps<typeof AudioPlayer>>, false>
 >;
-export type DividerViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Divider>>, false>>;
-export type RowViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Row>>, false>>;
-export type ColumnViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Column>>, false>>;
-export type ListViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof List>>, false>>;
-export type CardViewHasNoAny = Assert<Equal<ContainsAny<ViewProps<typeof Card>>, false>>;
+export type DividerViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Divider>>, false>
+>;
+export type RowViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Row>>, false>
+>;
+export type ColumnViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Column>>, false>
+>;
+export type ListViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof List>>, false>
+>;
+export type CardViewHasNoAny = Assert<
+  Equal<ContainsAny<ViewProps<typeof Card>>, false>
+>;
 
 declare const child: ComponentNode;
 
@@ -152,7 +195,9 @@ const validVideoView: ViewProps<typeof Video> = {
   url: "/video.mp4",
   posterUrl: "/poster.png",
 };
-const validAudioPlayerView: ViewProps<typeof AudioPlayer> = { url: "/audio.mp3" };
+const validAudioPlayerView: ViewProps<typeof AudioPlayer> = {
+  url: "/audio.mp3",
+};
 const validRowView: ViewProps<typeof Row> = {
   children: [child],
   justify: "spaceBetween",
@@ -169,12 +214,18 @@ const validListView: ViewProps<typeof List> = {
   align: "end",
 };
 const validCardView: ViewProps<typeof Card> = { child };
-const validDividerView: ViewProps<typeof Divider> = { axis: "vertical", weight: 0 };
+const validDividerView: ViewProps<typeof Divider> = {
+  axis: "vertical",
+  weight: 0,
+};
 
 // @ts-expect-error A data binding requires a path.
 const invalidTextBinding: WireProps<typeof Text> = { text: {} };
 // @ts-expect-error Image fit values use the canonical enum.
-const invalidImageFit: WireProps<typeof Image> = { url: "/image.png", fit: "scale-down" };
+const invalidImageFit: WireProps<typeof Image> = {
+  url: "/image.png",
+  fit: "scale-down",
+};
 // @ts-expect-error Resolved Text props include the default output variant.
 const invalidTextView: ViewProps<typeof Text> = { text: "Ready" };
 // @ts-expect-error Layout children are resolved component nodes, not wire strings.

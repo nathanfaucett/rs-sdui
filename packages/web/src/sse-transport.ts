@@ -26,7 +26,8 @@ export class SseTransport implements Transport {
     const stream = createAgentMessageStream();
     const abort = new AbortController();
     const headers = new Headers(this.options.requestInit?.headers);
-    if (!headers.has("content-type")) headers.set("content-type", "application/json");
+    if (!headers.has("content-type"))
+      headers.set("content-type", "application/json");
 
     const pending: string[] = [];
     let closed = false;
@@ -51,7 +52,11 @@ export class SseTransport implements Transport {
       finish();
     }
 
-    function fail(message: string, operation: "open" | "receive" | "send", cause: unknown): void {
+    function fail(
+      message: string,
+      operation: "open" | "receive" | "send",
+      cause: unknown,
+    ): void {
       finish(new TransportError(message, "sse", operation, { cause }));
     }
 
@@ -66,7 +71,11 @@ export class SseTransport implements Transport {
           signal: abort.signal,
         });
         if (!response.ok) {
-          fail(`A2UI SSE send failed (HTTP ${response.status})`, "send", response);
+          fail(
+            `A2UI SSE send failed (HTTP ${response.status})`,
+            "send",
+            response,
+          );
           return;
         }
       } catch (error) {
@@ -87,7 +96,9 @@ export class SseTransport implements Transport {
     source.onmessage = (event: MessageEvent<unknown>) => {
       if (closed) return;
       try {
-        const parsed = AgentToRendererMessageSchema.safeParse(JSON.parse(String(event.data)));
+        const parsed = AgentToRendererMessageSchema.safeParse(
+          JSON.parse(String(event.data)),
+        );
         if (parsed.success) {
           stream.publish(parsed.data);
         } else {

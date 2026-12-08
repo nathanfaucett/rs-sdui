@@ -1,10 +1,19 @@
 import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
 import type { ComponentProps } from "svelte";
 import type { CheckBox, CheckBoxView } from "../dist/components/check-box.js";
-import type { ChoicePicker, ChoicePickerView } from "../dist/components/choice-picker.js";
-import type { DateTimeInput, DateTimeInputView } from "../dist/components/date-time-input.js";
+import type {
+  ChoicePicker,
+  ChoicePickerView,
+} from "../dist/components/choice-picker.js";
+import type {
+  DateTimeInput,
+  DateTimeInputView,
+} from "../dist/components/date-time-input.js";
 import type { Slider, SliderView } from "../dist/components/slider.js";
-import type { TextField, TextFieldView } from "../dist/components/text-field.js";
+import type {
+  TextField,
+  TextFieldView,
+} from "../dist/components/text-field.js";
 
 const textFieldWire: WireProps<typeof TextField> = {
   label: { "@path": "/label" },
@@ -26,7 +35,11 @@ const textFieldComponentProps: ComponentProps<typeof TextFieldView> = {
   isValid: false,
   validationErrors: ["Required"],
   validationResults: [{ valid: false, message: "Required", severity: "error" }],
-  accessibility: { label: "Given name", description: "Enter a name", live: "polite" },
+  accessibility: {
+    label: "Given name",
+    description: "Enter a name",
+    live: "polite",
+  },
 };
 const concreteTextFieldValue: string = textFieldComponentProps.value;
 const concreteTextFieldSetter: ((value: string) => void) | undefined =
@@ -61,7 +74,9 @@ const choicePickerWire: WireProps<typeof ChoicePicker> = {
 };
 const choicePickerView: ViewProps<typeof ChoicePicker> = {
   label: "Letters",
-  options: [{ label: "Alpha", value: "alpha", setLabel: (value: string) => void value }],
+  options: [
+    { label: "Alpha", value: "alpha", setLabel: (value: string) => void value },
+  ],
   value: [],
   setValue: (value: string[]) => void value,
   variant: "mutuallyExclusive",
@@ -105,7 +120,8 @@ const sliderComponentProps: ComponentProps<typeof SliderView> = {
   isValid: true,
 };
 const concreteSliderValue: number = sliderComponentProps.value;
-const concreteSliderSetter: ((value: number) => void) | undefined = sliderComponentProps.setValue;
+const concreteSliderSetter: ((value: number) => void) | undefined =
+  sliderComponentProps.setValue;
 
 const dateTimeWire: WireProps<typeof DateTimeInput> = {
   label: "Appointment",
@@ -137,16 +153,22 @@ const concreteDateTimeSetter: ((value: string) => void) | undefined =
   dateTimeComponentProps.setValue;
 
 // @ts-expect-error TextField variants use the canonical enum.
-const invalidTextFieldVariant: WireProps<typeof TextField>["variant"] = "numeric";
+const invalidTextFieldVariant: WireProps<typeof TextField>["variant"] =
+  "numeric";
 // @ts-expect-error Resolved TextField values are strings, not data bindings.
-const invalidTextFieldValue: ViewProps<typeof TextField>["value"] = { "@path": "/value" };
+const invalidTextFieldValue: ViewProps<typeof TextField>["value"] = {
+  "@path": "/value",
+};
 // @ts-expect-error TextField writes strings even for its number variant.
-const invalidTextFieldSetter: ViewProps<typeof TextField>["setValue"] = (value: number) =>
-  void value;
+const invalidTextFieldSetter: ViewProps<typeof TextField>["setValue"] = (
+  value: number,
+) => void value;
 // @ts-expect-error CheckBox values are booleans, not truthy numbers.
 const invalidCheckBoxValue: WireProps<typeof CheckBox>["value"] = 0;
 // @ts-expect-error CheckBox setters write booleans.
-const invalidCheckBoxSetter: ViewProps<typeof CheckBox>["setValue"] = (value: string) => void value;
+const invalidCheckBoxSetter: ViewProps<typeof CheckBox>["setValue"] = (
+  value: string,
+) => void value;
 type ChoicePickerOptionValue = NonNullable<
   WireProps<typeof ChoicePicker>["options"]
 >[number]["value"];
@@ -155,14 +177,18 @@ const invalidChoiceOptionValue: ChoicePickerOptionValue = { "@path": "/value" };
 // @ts-expect-error Resolved ChoicePicker values are string arrays.
 const invalidChoiceValue: ViewProps<typeof ChoicePicker>["value"] = "alpha";
 // @ts-expect-error Slider writes numbers, not DOM strings.
-const invalidSliderSetter: ViewProps<typeof Slider>["setValue"] = (value: string) => void value;
+const invalidSliderSetter: ViewProps<typeof Slider>["setValue"] = (
+  value: string,
+) => void value;
 // @ts-expect-error Slider steps are numbers.
 const invalidSliderSteps: WireProps<typeof Slider>["steps"] = "four";
 // @ts-expect-error DateTimeInput values use ISO strings.
-const invalidDateTimeValue: ViewProps<typeof DateTimeInput>["value"] = new Date();
+const invalidDateTimeValue: ViewProps<typeof DateTimeInput>["value"] =
+  new Date();
 // @ts-expect-error DateTimeInput setters write ISO strings.
-const invalidDateTimeSetter: ViewProps<typeof DateTimeInput>["setValue"] = (value: Date) =>
-  void value;
+const invalidDateTimeSetter: ViewProps<typeof DateTimeInput>["setValue"] = (
+  value: Date,
+) => void value;
 
 void [
   textFieldWire,

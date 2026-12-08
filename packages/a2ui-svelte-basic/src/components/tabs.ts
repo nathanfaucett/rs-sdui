@@ -1,7 +1,7 @@
 import {
   type ComponentDefinition,
   defineComponent,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { tabsSchema } from "./tabs.schema.js";
 import TabsView from "./TabsView.svelte";
 

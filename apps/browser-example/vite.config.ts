@@ -39,6 +39,12 @@ export default defineConfig({
       },
     },
   },
+  optimizeDeps: {
+    exclude: [
+      "@sdui/a2ui-core/catalog-json",
+      "@sdui/a2ui-core/runtime-catalog",
+    ],
+  },
   worker: {
     format: "es",
   },

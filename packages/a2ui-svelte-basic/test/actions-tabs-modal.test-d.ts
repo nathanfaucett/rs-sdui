@@ -1,5 +1,5 @@
 import type { ComponentNode, NodeAction } from "@a2ui/web_core";
-import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
+import type { ViewProps, WireProps } from "@sdui/a2ui-core/authoring";
 import type { ComponentProps } from "svelte";
 import type { Button, ButtonView } from "../dist/components/button.js";
 import type { Modal, ModalView } from "../dist/components/modal.js";

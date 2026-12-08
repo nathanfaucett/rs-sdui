@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
+import { emitCatalogJson } from "@sdui/a2ui-core/catalog-json";
 import { applicationHostDefinition } from "../src/definitions.js";
 
 const output = `${JSON.stringify(emitCatalogJson(applicationHostDefinition), null, 2)}\n`;

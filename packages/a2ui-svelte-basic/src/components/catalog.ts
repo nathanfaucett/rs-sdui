@@ -1,4 +1,4 @@
-import { defineCatalogComponent } from "@sdui/a2ui-svelte/authoring";
+import { defineCatalogComponent } from "@sdui/a2ui-core/authoring";
 import { audioPlayerSchema } from "./audio-player.schema.js";
 import { buttonSchema } from "./button.schema.js";
 import { cardSchema } from "./card.schema.js";

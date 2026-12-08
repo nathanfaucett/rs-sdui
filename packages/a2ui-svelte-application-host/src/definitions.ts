@@ -1,7 +1,7 @@
 import {
   type CatalogDefinition,
   defineCatalog,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { APPLICATION_HOST_CATALOG_ID } from "./application-host-id.js";
 import { ApplicationHostCatalog } from "./application-host-catalog.js";
 

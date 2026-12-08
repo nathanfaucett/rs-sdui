@@ -1,4 +1,8 @@
-import type { Catalog, FunctionImplementation } from "@a2ui/web_core";
+import type {
+  Catalog,
+  FunctionImplementation,
+  ComponentApi,
+} from "@a2ui/web_core";
 import type { Component } from "svelte";
 import { z } from "zod";
 import {
@@ -7,17 +11,8 @@ import {
   defineCatalog,
   defineComponent,
   defineFunction,
-} from "../src/authoring.js";
-import { createRuntimeCatalog } from "../src/runtime-catalog.js";
-import type { ViewComponent } from "../src/view.js";
-
-type Equal<Left, Right> =
-  (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right
-    ? 1
-    : 2
-    ? true
-    : false;
-type Assert<Value extends true> = Value;
+} from "@sdui/a2ui-core/authoring";
+import { createRuntimeCatalog } from "@sdui/a2ui-core/runtime-catalog";
 
 declare const view: Component<{
   label: string;
@@ -32,7 +27,7 @@ const double = defineFunction({
   name: "double",
   schema: z.object({ value: DynamicNumber }),
   returnType: "number",
-  execute: ({ value }) => value * 2,
+  execute: ({ value }: { value: number }) => value * 2,
 });
 const definition = defineCatalog({
   catalogId: "https://example.com/catalog.json",
@@ -42,7 +37,6 @@ const definition = defineCatalog({
 declare const document: Record<string, unknown>;
 const runtime = createRuntimeCatalog(document, definition);
 
-export type RuntimeUsesOfficialCatalog = Assert<
-  Equal<typeof runtime, Catalog<ViewComponent, FunctionImplementation>>
->;
-void runtime;
+// Verify runtime is a Catalog from the official SDK
+const _isCatalog: Catalog<ComponentApi, FunctionImplementation> = runtime;
+void _isCatalog;

@@ -1,7 +1,4 @@
-import {
-  DynamicBoolean,
-  DynamicString,
-} from "@sdui/a2ui-svelte/authoring";
+import { DynamicBoolean, DynamicString } from "@sdui/a2ui-core/authoring";
 import { z } from "zod";
 
 export const applicationHostSchema = z.object({

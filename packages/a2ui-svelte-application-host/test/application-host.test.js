@@ -7,9 +7,9 @@ import {
   DynamicString,
   defineCatalog,
   defineComponent,
-} from "@sdui/a2ui-svelte/authoring";
-import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
-import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
+} from "@sdui/a2ui-core/authoring";
+import { emitCatalogJson } from "@sdui/a2ui-core/catalog-json";
+import { createRuntimeCatalog } from "@sdui/a2ui-core/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";
 import { z } from "zod";
 import hostDocument from "../catalog.json" with { type: "json" };

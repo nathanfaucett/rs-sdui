@@ -1,7 +1,8 @@
 import {
   createRuntimeCatalog,
   type RuntimeComponentDefinition,
-} from "@sdui/a2ui-svelte/runtime-catalog";
+} from "@sdui/a2ui-core/runtime-catalog";
+import type { RuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import catalogDocument from "../catalog.json" with { type: "json" };
 import { CATALOG_ID } from "./catalog-id.js";
 import AudioPlayerView from "./components/AudioPlayerView.svelte";
@@ -45,9 +46,12 @@ export const basicComponents: readonly RuntimeComponentDefinition[] = [
   { name: "DateTimeInput", view: DateTimeInputView },
 ];
 
-export const basicCatalog = createRuntimeCatalog(catalogDocument, {
-  catalogId: CATALOG_ID,
-  components: basicComponents,
-  functions: basicFunctions,
-});
+export const basicCatalog: RuntimeCatalog = createRuntimeCatalog(
+  catalogDocument,
+  {
+    catalogId: CATALOG_ID,
+    components: basicComponents,
+    functions: basicFunctions,
+  },
+);
 export { CATALOG_ID };

@@ -8,9 +8,9 @@ import {
   defineCatalog,
   defineComponent,
   defineFunction,
-} from "../dist/authoring.js";
-import { emitCatalogJson } from "../dist/catalog-json.js";
-import { createRuntimeCatalog } from "../dist/runtime-catalog.js";
+} from "@sdui/a2ui-core/authoring";
+import { emitCatalogJson } from "@sdui/a2ui-core/catalog-json";
+import { createRuntimeCatalog } from "@sdui/a2ui-core/runtime-catalog";
 
 const view = () => {
   throw new Error("Not rendered in this test");
@@ -43,7 +43,10 @@ test("loads SDK schemas and preserves the document when views and functions atta
   assert.ok(runtime instanceof Catalog);
   assert.deepEqual(runtime.toJson(), document);
   assert.equal(runtime.components.get("MetricCard").view, view);
-  assert.notEqual(runtime.components.get("MetricCard").schema, MetricCard.schema);
+  assert.notEqual(
+    runtime.components.get("MetricCard").schema,
+    MetricCard.schema,
+  );
   assert.ok(runtime.components.get("MetricCard").schema._def);
 
   const implementation = runtime.functions.get("double");
@@ -55,8 +58,12 @@ test("loads SDK schemas and preserves the document when views and functions atta
 test("rejects missing views and function implementations", () => {
   const document = emitCatalogJson(definition);
   assert.throws(
-    () => createRuntimeCatalog(document, { catalogId: definition.catalogId, components: [] }),
-    /MetricCard.*view/i
+    () =>
+      createRuntimeCatalog(document, {
+        catalogId: definition.catalogId,
+        components: [],
+      }),
+    /MetricCard.*view/i,
   );
   assert.throws(
     () =>
@@ -64,6 +71,6 @@ test("rejects missing views and function implementations", () => {
         catalogId: definition.catalogId,
         components: [MetricCard],
       }),
-    /double.*implementation/i
+    /double.*implementation/i,
   );
 });

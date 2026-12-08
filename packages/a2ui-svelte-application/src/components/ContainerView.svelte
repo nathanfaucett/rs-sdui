@@ -1,6 +1,6 @@
 <script lang="ts">
     import { A2uiNode } from "@sdui/a2ui-svelte";
-    import type { ResolveViewProperties } from "@sdui/a2ui-svelte/authoring";
+    import type { ResolveViewProperties } from "@sdui/a2ui-core/properties";
     import type { z } from "zod";
     import type { containerSchema } from "./container.js";
 

@@ -1,6 +1,6 @@
 import type { DataContext, FunctionImplementation } from "@a2ui/web_core";
 import { BASIC_FUNCTIONS } from "@a2ui/web_core/catalogs/basic/v1";
-import type { RuntimeFunctionDefinition } from "@sdui/a2ui-svelte/runtime-catalog";
+import type { RuntimeFunctionDefinition } from "@sdui/a2ui-core/runtime-catalog";
 import {
   type BasicFunctionName,
   basicFunctionNames,

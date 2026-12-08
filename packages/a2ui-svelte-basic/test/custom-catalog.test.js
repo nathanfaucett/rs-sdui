@@ -5,8 +5,8 @@ import { A2uiSurface } from "@sdui/a2ui-svelte";
 import {
   emitCatalogJson,
   stringifyCatalogJson,
-} from "@sdui/a2ui-svelte/catalog-json";
-import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
+} from "@sdui/a2ui-core/catalog-json";
+import { createRuntimeCatalog } from "@sdui/a2ui-core/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";
 import { basicCatalog, CATALOG_ID } from "../dist/index.js";
 import { document, target } from "./dom.js";

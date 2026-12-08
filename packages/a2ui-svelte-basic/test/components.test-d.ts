@@ -1,5 +1,5 @@
 import type { ComponentNode } from "@a2ui/web_core";
-import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
+import type { ViewProps, WireProps } from "@sdui/a2ui-core/authoring";
 import type { ComponentProps } from "svelte";
 import type { SharedViewProps } from "../dist/accessibility.js";
 import type {

@@ -125,13 +125,14 @@
     "storybook": "pnpm run generate:stories && storybook dev --port 6006 --no-open",
     "build:storybook": "pnpm run generate:stories && storybook build",
     "build:styles": "tailwindcss -i src/styles.css -o styles.css --minify",
-    "build": "pnpm run generate:catalog && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run build:styles && pnpm run check:catalog",
+    "build": "pnpm --filter @sdui/a2ui-core build && pnpm run generate:catalog && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run build:styles && pnpm run check:catalog",
     "check": "pnpm run build && pnpm run check:stories && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --experimental-test-module-mocks --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js",
     "prepack": "pnpm run build && node scripts/verify-package.js"
   },
   "dependencies": {
     "@lucide/svelte": "^1.88.0",
+    "@sdui/a2ui-core": "workspace:*",
     "@sdui/a2ui-svelte": "workspace:*",
     "@ui-sdk/core": "0.1.0-beta.17",
     "@ui-sdk/svelte": "0.1.0-beta.17",

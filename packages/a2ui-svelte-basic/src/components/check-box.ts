@@ -1,7 +1,7 @@
 import {
   type ComponentDefinition,
   defineComponent,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { checkBoxSchema } from "./check-box.schema.js";
 import CheckBoxView from "./CheckBoxView.svelte";
 

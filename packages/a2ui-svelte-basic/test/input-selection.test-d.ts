@@ -1,4 +1,4 @@
-import type { ViewProps, WireProps } from "@sdui/a2ui-svelte/authoring";
+import type { ViewProps, WireProps } from "@sdui/a2ui-core/authoring";
 import type { ComponentProps } from "svelte";
 import type { CheckBox, CheckBoxView } from "../dist/components/check-box.js";
 import type {

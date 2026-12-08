@@ -4,7 +4,7 @@ import {
   defineComponent,
   type ViewProps,
   type WireProps,
-} from "../src/authoring.js";
+} from "@sdui/a2ui-core/authoring";
 
 type Equal<Left, Right> =
   (<Type>() => Type extends Left ? 1 : 2) extends <Type>() => Type extends Right

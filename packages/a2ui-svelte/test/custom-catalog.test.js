@@ -19,10 +19,10 @@ import {
   defineCatalog,
   defineComponent,
   defineFunction,
-} from "../dist/authoring.js";
-import { emitCatalogJson } from "../dist/catalog-json.js";
-import { createRuntimeCatalog } from "../dist/runtime-catalog.js";
-import { toViewProps } from "../dist/runtime-properties.js";
+} from "@sdui/a2ui-core/authoring";
+import { emitCatalogJson } from "@sdui/a2ui-core/catalog-json";
+import { createRuntimeCatalog } from "@sdui/a2ui-core/runtime-catalog";
+import { toViewProps } from "@sdui/a2ui-core/runtime-properties";
 
 const metricCardSource = `<script>
   let { label, value, child, action } = $props();
@@ -44,7 +44,10 @@ test("custom catalog generates, loads, resolves, renders, writes, and dispatches
     filename: "MetricCard.svelte",
     generate: "server",
   });
-  const moduleUrl = new URL("../dist/metric-card-test-view.mjs", import.meta.url);
+  const moduleUrl = new URL(
+    "../dist/metric-card-test-view.mjs",
+    import.meta.url,
+  );
   await writeFile(moduleUrl, compiled.js.code, "utf8");
 
   let resolver;
@@ -85,7 +88,9 @@ test("custom catalog generates, loads, resolves, renders, writes, and dispatches
     const runtime = createRuntimeCatalog(document, definition);
     assert.deepEqual(runtime.toJson(), document);
     const actions = [];
-    processor = new MessageProcessor([runtime], (action) => actions.push(action));
+    processor = new MessageProcessor([runtime], (action) =>
+      actions.push(action),
+    );
     processor.processMessages({
       version: "1.0",
       createSurface: {
@@ -96,10 +101,16 @@ test("custom catalog generates, loads, resolves, renders, writes, and dispatches
             id: "root",
             component: "MetricCard",
             label: { "@path": "/label" },
-            value: { "@call": "double", args: { value: { "@path": "/value" } } },
+            value: {
+              "@call": "double",
+              args: { value: { "@path": "/value" } },
+            },
             child: "detail",
             action: {
-              event: { name: "record", context: { value: { "@path": "/value" } } },
+              event: {
+                name: "record",
+                context: { value: { "@path": "/value" } },
+              },
             },
           },
           { id: "detail", component: "Detail", text: "Details" },

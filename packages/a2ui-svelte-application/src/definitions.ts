@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  type CatalogFunction,
-  defineCatalog,
-} from "@sdui/a2ui-svelte/authoring";
+import { type CatalogFunction, defineCatalog } from "@sdui/a2ui-core/authoring";
 import type { A2uiReturnType } from "@a2ui/web_core";
 import { APPLICATION_CATALOG_ID } from "./application-id.js";
 import { ContainerCatalog } from "./components/catalog.js";

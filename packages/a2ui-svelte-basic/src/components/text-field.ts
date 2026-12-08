@@ -1,7 +1,7 @@
 import {
   type ComponentDefinition,
   defineComponent,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { textFieldSchema } from "./text-field.schema.js";
 import TextFieldView from "./TextFieldView.svelte";
 

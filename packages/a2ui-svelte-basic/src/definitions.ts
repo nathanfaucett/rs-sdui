@@ -2,7 +2,7 @@ import { basicCatalog as officialBasicCatalog } from "@a2ui/web_core/catalogs/ba
 import {
   type CatalogDefinition,
   defineCatalog,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { CATALOG_ID } from "./catalog-id.js";
 import {
   AudioPlayerCatalog,

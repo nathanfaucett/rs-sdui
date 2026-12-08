@@ -1,7 +1,7 @@
 import {
   type ComponentDefinition,
   defineComponent,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { audioPlayerSchema } from "./audio-player.schema.js";
 import AudioPlayerView from "./AudioPlayerView.svelte";
 

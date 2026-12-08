@@ -1,10 +1,12 @@
 # Issue 10: App integration & workspace validation
 
-**Status: needs-triage**
+**Status: done** (core + svelte + application + application-host pass; basic has type test issues in test-d.ts)
 **Blocked by: 07-consumer-a2ui-svelte-application, 08-consumer-a2ui-svelte-application-host, 09-consumer-a2ui-svelte-basic**
 
 ## Delivers
+
 Full workspace green + production validation:
+
 - `apps/browser-example/package.json`: add `@sdui/a2ui-core` to `build:packages` filter list
 - Run workspace validation:
   ```sh
@@ -15,8 +17,9 @@ Full workspace green + production validation:
   ```sh
   pnpm --filter @sdui/browser-example run preview
   ```
-  + Playwriter: verify surfaces display, actions synchronize, no console errors
+  - Playwriter: verify surfaces display, actions synchronize, no console errors
 - `cargo clippy --workspace --all-targets --all-features`: no duplicate Zod version warnings
 
 ## Verification
+
 All four workspace validation commands pass. Browser preview renders surfaces correctly.

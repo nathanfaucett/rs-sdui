@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basicCatalog as officialBasicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
-import { defineFunction } from "@sdui/a2ui-svelte/authoring";
+import { defineFunction } from "@sdui/a2ui-core/authoring";
 import { flushSync } from "svelte";
 import { z } from "zod";
 import { Button } from "../dist/components/button.js";

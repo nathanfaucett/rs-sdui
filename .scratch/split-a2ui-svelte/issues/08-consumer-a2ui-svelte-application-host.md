@@ -1,10 +1,12 @@
 # Issue 08: Consumer a2ui-svelte-application-host
 
-**Status: needs-triage**
+**Status: done**
 **Blocked by: 04-svelte-authoring-facade, 05-svelte-runtime-facade**
 
 ## Delivers
+
 Migrate `@sdui/a2ui-svelte-application-host` to use core package:
+
 - `package.json`: add `@sdui/a2ui-core: "workspace:*"` to dependencies
 - Import migrations:
   - `scripts/generate-application-host-catalog.ts` → `@sdui/a2ui-core/catalog-json`
@@ -14,8 +16,10 @@ Migrate `@sdui/a2ui-svelte-application-host` to use core package:
 - Build script: add `@sdui/a2ui-core` to filter list
 
 ## Verification
+
 ```sh
 pnpm --filter @sdui/a2ui-svelte-application-host run build
 pnpm --filter @sdui/a2ui-svelte-application-host run test
 ```
+
 Both pass. Catalog generation and runtime work.

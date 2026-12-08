@@ -1,17 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ResolvedBinding, WritableBinding } from "@a2ui/web_core";
-import { toViewProps } from "../dist/runtime-properties.js";
+import { toViewProps } from "@sdui/a2ui-core/runtime-properties";
 
 test("converts resolved bindings and nested properties without mutating node props", () => {
   const writes = [];
   const readOnly = new ResolvedBinding("Read only");
-  const writable = new WritableBinding(2, (value) => writes.push(value), "/count");
+  const writable = new WritableBinding(
+    2,
+    (value) => writes.push(value),
+    "/count",
+  );
   const action = () => undefined;
   const input = {
     label: readOnly,
     count: writable,
-    nested: { values: [new ResolvedBinding("one"), { value: new ResolvedBinding(true) }] },
+    nested: {
+      values: [
+        new ResolvedBinding("one"),
+        { value: new ResolvedBinding(true) },
+      ],
+    },
     action,
   };
 
@@ -33,9 +42,15 @@ test("converts resolved bindings and nested properties without mutating node pro
 test("converts nested writable bindings and preserves action and validation values", () => {
   const writes = [];
   const readOnly = new ResolvedBinding("Read only");
-  const writable = new WritableBinding("Initial", (value) => writes.push(value), "/nested/value");
+  const writable = new WritableBinding(
+    "Initial",
+    (value) => writes.push(value),
+    "/nested/value",
+  );
   const action = () => Promise.resolve();
-  const validationResults = [{ valid: false, message: "Required", severity: "error" }];
+  const validationResults = [
+    { valid: false, message: "Required", severity: "error" },
+  ];
   const input = {
     label: readOnly,
     nested: { value: writable },

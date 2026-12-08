@@ -17,11 +17,12 @@
   "scripts": {
     "generate:application": "tsx scripts/generate-application-catalog.ts",
     "check:application": "tsx scripts/generate-application-catalog.ts --check",
-    "build": "pnpm --filter @sdui/a2ui-svelte build && pnpm run generate:application && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run check:application",
+    "build": "pnpm --filter @sdui/a2ui-core --filter @sdui/a2ui-svelte build && pnpm run generate:application && svelte-package -i src -o dist --tsconfig tsconfig.build.json && pnpm run check:application",
     "check": "pnpm run build && tsc --noEmit && tsc --noEmit -p tsconfig.test.json && svelte-check --tsconfig ./tsconfig.svelte.json",
     "test": "pnpm run build && node --conditions=browser --import ./test/register-svelte.js --import ./test/dom.js --test test/*.test.js"
   },
   "dependencies": {
+    "@sdui/a2ui-core": "workspace:*",
     "@sdui/a2ui-svelte": "workspace:*",
     "@sdui/a2ui-svelte-basic": "workspace:*"
   },

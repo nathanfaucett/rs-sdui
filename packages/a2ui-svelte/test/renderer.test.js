@@ -20,17 +20,19 @@ import {
   defineCatalog,
   defineComponent,
   defineFunction,
-} from "../dist/authoring.js";
-import { emitCatalogJson } from "../dist/catalog-json.js";
-import { A2uiNode, A2uiSurface } from "../dist/index.js";
-import { createRuntimeCatalog } from "../dist/runtime-catalog.js";
+} from "@sdui/a2ui-core/authoring";
+import { emitCatalogJson } from "@sdui/a2ui-core/catalog-json";
+import { A2uiNode, A2uiSurface } from "@sdui/a2ui-svelte";
+import { createRuntimeCatalog } from "@sdui/a2ui-core/runtime-catalog";
 import { document, target } from "./dom.js";
 import ActionView from "./fixtures/ActionView.svelte";
 import AlternateLabelView from "./fixtures/AlternateLabelView.svelte";
 import InputView from "./fixtures/InputView.svelte";
 import LabelView from "./fixtures/LabelView.svelte";
 import StackView, { mounts as stackMounts } from "./fixtures/StackView.svelte";
-import StatefulLabelView, { mounts as statefulMounts } from "./fixtures/StatefulLabelView.svelte";
+import StatefulLabelView, {
+  mounts as statefulMounts,
+} from "./fixtures/StatefulLabelView.svelte";
 import SurfaceHarness from "./fixtures/SurfaceHarness.svelte";
 
 test("renders inbound data updates through the public surface", async () => {
@@ -46,7 +48,10 @@ test("renders inbound data updates through the public surface", async () => {
   });
   const runtime = createRuntimeCatalog(emitCatalogJson(definition), definition);
   const processor = new MessageProcessor([runtime]);
-  const app = mount(A2uiSurface, { target: target(), props: { surface: undefined } });
+  const app = mount(A2uiSurface, {
+    target: target(),
+    props: { surface: undefined },
+  });
 
   try {
     processor.processMessages({
@@ -54,13 +59,18 @@ test("renders inbound data updates through the public surface", async () => {
       createSurface: {
         surfaceId: "main",
         catalogId: definition.catalogId,
-        components: [{ id: "root", component: "Label", text: { "@path": "/text" } }],
+        components: [
+          { id: "root", component: "Label", text: { "@path": "/text" } },
+        ],
         dataModel: { text: "Before" },
       },
     });
     const surface = processor.getSurface("main");
     assert.ok(surface);
-    const updatedApp = mount(A2uiSurface, { target: target(), props: { surface } });
+    const updatedApp = mount(A2uiSurface, {
+      target: target(),
+      props: { surface },
+    });
     flushSync();
     assert.equal(document.body.textContent.trim(), "Before");
 
@@ -82,7 +92,9 @@ test("renders inbound data updates through the public surface", async () => {
 test("passes setters, validation results, and actions through resolved views", async () => {
   const Input = defineComponent({
     name: "Input",
-    schema: annotateSchema(z.object({ value: DynamicString }), { mixins: [Checkable] }),
+    schema: annotateSchema(z.object({ value: DynamicString }), {
+      mixins: [Checkable],
+    }),
     view: InputView,
   });
   const Button = defineComponent({
@@ -110,7 +122,9 @@ test("passes setters, validation results, and actions through resolved views", a
   const documentJson = emitCatalogJson(definition);
   const runtime = createRuntimeCatalog(documentJson, definition);
   const actions = [];
-  const processor = new MessageProcessor([runtime], (action) => actions.push(action));
+  const processor = new MessageProcessor([runtime], (action) =>
+    actions.push(action),
+  );
   processor.processMessages({
     version: "1.0",
     createSurface: {
@@ -124,7 +138,10 @@ test("passes setters, validation results, and actions through resolved views", a
           value: { "@path": "/name" },
           "@checks": [
             {
-              condition: { "@call": "required", args: { value: { "@path": "/name" } } },
+              condition: {
+                "@call": "required",
+                args: { value: { "@path": "/name" } },
+              },
               message: "Required",
             },
           ],
@@ -133,7 +150,9 @@ test("passes setters, validation results, and actions through resolved views", a
           id: "save",
           component: "Button",
           label: "Save",
-          action: { event: { name: "record", context: { value: { "@path": "/name" } } } },
+          action: {
+            event: { name: "record", context: { value: { "@path": "/name" } } },
+          },
         },
       ],
       dataModel: { name: "" },
@@ -149,8 +168,14 @@ test("passes setters, validation results, and actions through resolved views", a
     assert.ok(input);
     assert.equal(input.value, "");
     assert.equal(document.querySelector("[data-valid]").textContent, "false");
-    assert.equal(document.querySelector("[data-result-count]").textContent, "1");
-    assert.equal(document.querySelector("[data-errors]").textContent.trim(), "Required");
+    assert.equal(
+      document.querySelector("[data-result-count]").textContent,
+      "1",
+    );
+    assert.equal(
+      document.querySelector("[data-errors]").textContent.trim(),
+      "Required",
+    );
 
     input.value = "Ada";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -158,8 +183,14 @@ test("passes setters, validation results, and actions through resolved views", a
     assert.equal(surface.dataModel.get("/name"), "Ada");
     assert.equal(input.value, "Ada");
     assert.equal(document.querySelector("[data-valid]").textContent, "true");
-    assert.equal(document.querySelector("[data-result-count]").textContent, "0");
-    assert.equal(document.querySelector("[data-errors]").textContent.trim(), "");
+    assert.equal(
+      document.querySelector("[data-result-count]").textContent,
+      "0",
+    );
+    assert.equal(
+      document.querySelector("[data-errors]").textContent.trim(),
+      "",
+    );
     assert.equal(actions.length, 0);
 
     document.querySelector("[data-action]").click();
@@ -230,14 +261,21 @@ test("keeps single, template, and nested children live with relative setters", a
 
   try {
     const labels = () =>
-      [...document.querySelectorAll("[data-label]")].map((element) => element.textContent);
-    const inputs = () => [...document.querySelectorAll('input[aria-label="Name"]')];
+      [...document.querySelectorAll("[data-label]")].map(
+        (element) => element.textContent,
+      );
+    const inputs = () => [
+      ...document.querySelectorAll('input[aria-label="Name"]'),
+    ];
     assert.deepEqual(labels(), ["Single", "Nested leaf"]);
     assert.deepEqual(
       inputs().map((input) => input.value),
-      ["A", "B"]
+      ["A", "B"],
     );
-    assert.equal(document.querySelector("[data-stack] h3").textContent, "Nested");
+    assert.equal(
+      document.querySelector("[data-stack] h3").textContent,
+      "Nested",
+    );
 
     const first = inputs()[0];
     first.value = "A2";
@@ -248,7 +286,11 @@ test("keeps single, template, and nested children live with relative setters", a
 
     processor.processMessages({
       version: "1.0",
-      updateDataModel: { surfaceId: "main", path: "/items", value: [{ label: "Only" }] },
+      updateDataModel: {
+        surfaceId: "main",
+        path: "/items",
+        value: [{ label: "Only" }],
+      },
     });
     flushSync();
     assert.equal(inputs().length, 1);
@@ -259,7 +301,9 @@ test("keeps single, template, and nested children live with relative setters", a
       version: "1.0",
       updateComponents: {
         surfaceId: "main",
-        components: [{ id: "single", component: "Label", text: "Single updated" }],
+        components: [
+          { id: "single", component: "Label", text: "Single updated" },
+        ],
       },
     });
     flushSync();
@@ -300,8 +344,14 @@ test("dispatches duplicate component names by implementation and skips non-ready
       }),
     ],
   });
-  const first = createRuntimeCatalog(emitCatalogJson(firstDefinition), firstDefinition);
-  const second = createRuntimeCatalog(emitCatalogJson(secondDefinition), secondDefinition);
+  const first = createRuntimeCatalog(
+    emitCatalogJson(firstDefinition),
+    firstDefinition,
+  );
+  const second = createRuntimeCatalog(
+    emitCatalogJson(secondDefinition),
+    secondDefinition,
+  );
   const processor = new MessageProcessor([first, second]);
   processor.processMessages({
     version: "1.0",
@@ -309,7 +359,11 @@ test("dispatches duplicate component names by implementation and skips non-ready
       surfaceId: "main",
       catalogId: firstDefinition.catalogId,
       components: [
-        { id: "root", component: "Stack", children: ["first", "second", "pending", "unknown"] },
+        {
+          id: "root",
+          component: "Stack",
+          children: ["first", "second", "pending", "unknown"],
+        },
         { id: "first", component: "Label", text: "First" },
         {
           id: "second",
@@ -329,7 +383,9 @@ test("dispatches duplicate component names by implementation and skips non-ready
 
   try {
     const labels = () =>
-      [...document.querySelectorAll("[data-label]")].map((element) => element.textContent);
+      [...document.querySelectorAll("[data-label]")].map(
+        (element) => element.textContent,
+      );
     assert.deepEqual(labels(), ["First", "ALT:Second"]);
     assert.equal(stackMounts.length, 1);
     assert.doesNotMatch(document.body.textContent, /Hidden/);
@@ -378,10 +434,15 @@ test("handles cyclic and disposed nodes without taking resolver ownership", asyn
   const surface = new SurfaceModel("main", runtime);
   const resolver = new NodeResolver(surface);
   surface.componentsModel.addComponent(
-    new ComponentModel("root", "Stack", { children: ["pending", "unknown", "root"] }, runtime)
+    new ComponentModel(
+      "root",
+      "Stack",
+      { children: ["pending", "unknown", "root"] },
+      runtime,
+    ),
   );
   surface.componentsModel.addComponent(
-    new ComponentModel("unknown", "NotRegistered", { text: "Hidden" }, runtime)
+    new ComponentModel("unknown", "NotRegistered", { text: "Hidden" }, runtime),
   );
   const root = peekValue(resolver.rootNode);
   assert.ok(root);
@@ -394,11 +455,14 @@ test("handles cyclic and disposed nodes without taking resolver ownership", asyn
     assert.equal(document.querySelectorAll("[data-label]").length, 0);
 
     surface.componentsModel.addComponent(
-      new ComponentModel("pending", "Label", { text: "Resolved" }, runtime)
+      new ComponentModel("pending", "Label", { text: "Resolved" }, runtime),
     );
     flushSync();
     assert.equal(document.querySelectorAll("[data-label]").length, 1);
-    assert.equal(document.querySelector("[data-label]").textContent, "Resolved");
+    assert.equal(
+      document.querySelector("[data-label]").textContent,
+      "Resolved",
+    );
     assert.equal(stackMounts.length, 1);
     assert.doesNotMatch(document.body.textContent, /Hidden/);
 
@@ -410,7 +474,7 @@ test("handles cyclic and disposed nodes without taking resolver ownership", asyn
     const disposedSurface = new SurfaceModel("disposed", runtime);
     const disposedResolver = new NodeResolver(disposedSurface);
     disposedSurface.componentsModel.addComponent(
-      new ComponentModel("root", "Label", { text: "Remove me" }, runtime)
+      new ComponentModel("root", "Label", { text: "Remove me" }, runtime),
     );
     const disposedRoot = peekValue(disposedResolver.rootNode);
     assert.ok(disposedRoot);
@@ -419,7 +483,10 @@ test("handles cyclic and disposed nodes without taking resolver ownership", asyn
       props: { node: disposedRoot },
     });
     flushSync();
-    assert.equal(document.querySelector("[data-label]").textContent, "Remove me");
+    assert.equal(
+      document.querySelector("[data-label]").textContent,
+      "Remove me",
+    );
 
     disposedResolver.dispose();
     flushSync();
@@ -448,7 +515,7 @@ test("keys view state by node identity across root replacement", async () => {
   const runtime = createRuntimeCatalog(emitCatalogJson(definition), definition);
   const surface = new SurfaceModel("main", runtime);
   surface.componentsModel.addComponent(
-    new ComponentModel("root", "Label", { text: "Initial" }, runtime)
+    new ComponentModel("root", "Label", { text: "Initial" }, runtime),
   );
   statefulMounts.length = 0;
   const app = mount(A2uiSurface, { target: target(), props: { surface } });
@@ -470,7 +537,7 @@ test("keys view state by node identity across root replacement", async () => {
 
     surface.componentsModel.removeComponent("root");
     surface.componentsModel.addComponent(
-      new ComponentModel("root", "Label", { text: "Readded" }, runtime)
+      new ComponentModel("root", "Label", { text: "Readded" }, runtime),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     flushSync();
@@ -581,7 +648,11 @@ test("disposes replaced surface subscriptions and supports fresh-processor recon
     await unmount(app);
     reconnected.processor.processMessages({
       version: "1.0",
-      updateDataModel: { surfaceId: "main", path: "/text", value: "After unmount" },
+      updateDataModel: {
+        surfaceId: "main",
+        path: "/text",
+        value: "After unmount",
+      },
     });
     flushSync();
     assert.equal(evaluations.length, beforeUnmount);

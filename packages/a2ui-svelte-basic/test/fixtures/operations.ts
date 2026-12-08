@@ -4,7 +4,7 @@ import {
   defineCatalog,
   defineComponent,
   defineFunction,
-} from "@sdui/a2ui-svelte/authoring";
+} from "@sdui/a2ui-core/authoring";
 import { z } from "zod";
 import OperationsTextView from "./OperationsTextView.svelte";
 

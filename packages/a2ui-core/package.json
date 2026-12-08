@@ -1,0 +1,56 @@
+{
+  "name": "@sdui/a2ui-core",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./authoring": {
+      "types": "./dist/authoring.d.ts",
+      "import": "./dist/authoring.js"
+    },
+    "./runtime-catalog": {
+      "types": "./dist/runtime-catalog.d.ts",
+      "import": "./dist/runtime-catalog.js"
+    },
+    "./catalog-json": {
+      "types": "./dist/catalog-json.d.ts",
+      "import": "./dist/catalog-json.js"
+    },
+    "./properties": {
+      "types": "./dist/properties.d.ts",
+      "import": "./dist/properties.js"
+    },
+    "./runtime-properties": {
+      "types": "./dist/runtime-properties.d.ts",
+      "import": "./dist/runtime-properties.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.js"
+  },
+  "peerDependencies": {
+    "@a2ui/web_core": "0.16.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@a2ui/web_core": "0.16.1",
+    "zod": "4.6.7",
+    "typescript": "5.9.3",
+    "@types/node": "^26.6.6"
+  },
+  "license": "MIT OR Apache-2.0",
+  "sideEffects": false
+}

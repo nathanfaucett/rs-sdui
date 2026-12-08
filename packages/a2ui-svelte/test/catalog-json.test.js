@@ -14,8 +14,12 @@ import {
   defineFunction,
   externalReference,
   localDefinition,
-} from "../dist/authoring.js";
-import { emitCatalogJson, stringifyCatalogJson, writeCatalogJson } from "../dist/catalog-json.js";
+} from "@sdui/a2ui-core/authoring";
+import {
+  emitCatalogJson,
+  stringifyCatalogJson,
+  writeCatalogJson,
+} from "@sdui/a2ui-core/catalog-json";
 
 const placeholderView = () => {
   throw new Error("The emitter does not execute views");
@@ -30,10 +34,16 @@ function createDefinition() {
         {
           if: { type: "string" },
           // biome-ignore lint/suspicious/noThenProperty: JSON Schema requires the `then` keyword.
-          then: { oneOf: [{ format: "date" }, { format: "time" }, { format: "date-time" }] },
+          then: {
+            oneOf: [
+              { format: "date" },
+              { format: "time" },
+              { format: "date-time" },
+            ],
+          },
         },
       ],
-    }
+    },
   );
   const metricSchema = annotateSchema(
     z.object({
@@ -41,7 +51,11 @@ function createDefinition() {
       weight: Weight,
       min: boundedText.optional(),
     }),
-    { mixins: [Checkable], required: ["weight", "label"], closure: "unevaluatedProperties" }
+    {
+      mixins: [Checkable],
+      required: ["weight", "label"],
+      closure: "unevaluatedProperties",
+    },
   );
   const MetricCard = defineComponent({
     name: "MetricCard",
@@ -73,19 +87,34 @@ function createDefinition() {
 
 test("emits ordered A2UI JSON with references, mixins, definitions, and function metadata", () => {
   const document = emitCatalogJson(createDefinition());
-  assert.equal(document.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.equal(
+    document.$schema,
+    "https://json-schema.org/draft/2020-12/schema",
+  );
   assert.equal(document.$id, "https://example.com/catalogs/operations.json");
   assert.equal(document.protocolVersion, "1.0");
   assert.equal(document.title, "Operations Catalog");
-  assert.equal(document.catalogId, "https://example.com/catalogs/operations.json");
+  assert.equal(
+    document.catalogId,
+    "https://example.com/catalogs/operations.json",
+  );
 
   const component = document.components.MetricCard;
   assert.equal(component.type, "object");
   assert.deepEqual(component.allowedParents, ["Column"]);
-  assert.deepEqual(component.metadata, { extensions: { example_metric: true } });
-  assert.deepEqual(component.allOf[0], { $ref: "common_types.json#/$defs/Checkable" });
+  assert.deepEqual(component.metadata, {
+    extensions: { example_metric: true },
+  });
+  assert.deepEqual(component.allOf[0], {
+    $ref: "common_types.json#/$defs/Checkable",
+  });
   const own = component.allOf[1];
-  assert.deepEqual(Object.keys(own.properties), ["component", "label", "weight", "min"]);
+  assert.deepEqual(Object.keys(own.properties), [
+    "component",
+    "label",
+    "weight",
+    "min",
+  ]);
   assert.deepEqual(own.required, ["component", "weight", "label"]);
   assert.equal(own.unevaluatedProperties, false);
   assert.equal(own.additionalProperties, undefined);
@@ -120,9 +149,19 @@ test("emits ordered A2UI JSON with references, mixins, definitions, and function
   assert.deepEqual(document.$defs.anyFunction, {
     oneOf: [{ $ref: "#/functions/formatMetric" }],
   });
-  assert.deepEqual(document.$defs.Weight, { type: "string", enum: ["small", "large"] });
-  assert.deepEqual(Object.keys(document.$defs), ["anyComponent", "anyFunction", "Weight"]);
-  assert.equal(stringifyCatalogJson(createDefinition()), stringifyCatalogJson(createDefinition()));
+  assert.deepEqual(document.$defs.Weight, {
+    type: "string",
+    enum: ["small", "large"],
+  });
+  assert.deepEqual(Object.keys(document.$defs), [
+    "anyComponent",
+    "anyFunction",
+    "Weight",
+  ]);
+  assert.equal(
+    stringifyCatalogJson(createDefinition()),
+    stringifyCatalogJson(createDefinition()),
+  );
 });
 
 test("rejects unsupported Zod constructs with their catalog path", () => {
@@ -142,7 +181,7 @@ test("rejects unsupported Zod constructs with their catalog path", () => {
       assert.match(error.message, /\/components\/Bad\/properties\/value/);
       assert.match(error.message, /BigInt/);
       return true;
-    }
+    },
   );
 });
 
@@ -157,11 +196,11 @@ test("custom external references use the configured common types URI", () => {
       catalogId: "https://example.com/catalog.json",
       commonTypesUri: "https://a2ui.org/specification/v1_0/common_types.json",
       components: [Text],
-    })
+    }),
   );
   assert.equal(
     document.components.Text.properties.text.$ref,
-    "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString"
+    "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DynamicString",
   );
 });
 

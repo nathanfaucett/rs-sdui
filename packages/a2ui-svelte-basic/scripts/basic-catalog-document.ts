@@ -1,6 +1,6 @@
 import { basicCatalog as officialBasicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
-import { basicDefinition } from "../src/definition.ts";
+import { basicDefinition } from "../src/definitions.ts";
 
 const officialDocument = officialBasicCatalog.toJson();
 
@@ -9,7 +9,9 @@ export function createBasicCatalogDocument(): Record<string, unknown> {
   const generatedDefinitions = generated.$defs as Record<string, unknown>;
   const officialDefinitions = officialDocument.$defs as Record<string, unknown>;
   const localDefinitions = Object.fromEntries(
-    Object.entries(generatedDefinitions).filter(([name]) => name !== "anyComponent")
+    Object.entries(generatedDefinitions).filter(
+      ([name]) => name !== "anyComponent",
+    ),
   );
 
   return {

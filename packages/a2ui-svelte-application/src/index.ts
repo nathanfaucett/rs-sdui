@@ -1,2 +1,8 @@
-export { APPLICATION_CATALOG_ID, applicationCatalog } from "./application.js";
-export { setTheme, getTheme, type Theme, theme } from "./theme.svelte.js";
+export {
+  APPLICATION_CATALOG_ID,
+  applicationCatalog,
+  theme,
+  setTheme,
+  getTheme,
+  type Theme,
+} from "./runtime.ts";

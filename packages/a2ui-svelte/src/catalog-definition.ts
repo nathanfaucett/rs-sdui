@@ -25,19 +25,6 @@ export type FunctionExecutor<
   abortSignal?: AbortSignal,
 ) => InferA2uiReturnType<Return> | Signal<InferA2uiReturnType<Return>>;
 
-export interface FunctionDefinition<
-  Schema extends z.ZodType = z.ZodType,
-  Return extends A2uiReturnType = A2uiReturnType,
-> {
-  readonly name: string;
-  readonly schema: Schema;
-  readonly returnType: Return;
-  readonly description?: string;
-  readonly allowedCallers?: "rendererOnly" | "agentOnly" | "rendererOrAgent";
-  readonly requiresUserActivation?: boolean;
-  readonly execute: FunctionExecutor<Schema, Return>;
-}
-
 export interface CatalogFunction {
   readonly name: string;
   readonly schema: z.ZodType;
@@ -45,11 +32,15 @@ export interface CatalogFunction {
   readonly description?: string;
   readonly allowedCallers?: "rendererOnly" | "agentOnly" | "rendererOrAgent";
   readonly requiresUserActivation?: boolean;
-  readonly execute: (
-    args: never,
-    context: DataContext,
-    abortSignal?: AbortSignal,
-  ) => unknown;
+}
+
+export interface FunctionDefinition<
+  Schema extends z.ZodType = z.ZodType,
+  Return extends A2uiReturnType = A2uiReturnType,
+> extends CatalogFunction {
+  readonly schema: Schema;
+  readonly returnType: Return;
+  readonly execute: FunctionExecutor<Schema, Return>;
 }
 
 export interface CatalogDefinition {

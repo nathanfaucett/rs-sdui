@@ -13,7 +13,7 @@ import { createRuntimeCatalog } from "@sdui/a2ui-svelte/runtime-catalog";
 import { flushSync, mount, unmount } from "svelte";
 import { z } from "zod";
 import hostDocument from "../catalog.json" with { type: "json" };
-import { applicationHostDefinition } from "../dist/application-host-definition.js";
+import { applicationHostDefinition } from "../dist/definitions.js";
 import {
   A2uiApplication,
   APPLICATION_HOST_CATALOG_ID,
@@ -100,10 +100,13 @@ test("ApplicationHost catalog validates a dynamic surface string without definin
   assert.deepEqual(Catalog.fromJson(hostDocument).toJson(), hostDocument);
   assert.deepEqual(applicationHostCatalog.toJson(), hostDocument);
   assert.equal(hostDocument.components.Surface, undefined);
-  assert.deepEqual(hostDocument.components.ApplicationHost.properties.targetSurfaceId, {
-    $ref: "common_types.json#/$defs/DynamicString",
-    description: "The canonical surface ID rendered inside this host.",
-  });
+  assert.deepEqual(
+    hostDocument.components.ApplicationHost.properties.targetSurfaceId,
+    {
+      $ref: "common_types.json#/$defs/DynamicString",
+      description: "The canonical surface ID rendered inside this host.",
+    },
+  );
   assert.deepEqual(hostDocument.components.ApplicationHost.required, [
     "component",
     "targetSurfaceId",
@@ -121,7 +124,10 @@ test("hosts progressively render independent surfaces, actions, and deletion", a
   try {
     processor.processMessages(parentMessage());
     flushSync();
-    assert.equal(document.querySelectorAll("[data-application-host-placeholder]").length, 2);
+    assert.equal(
+      document.querySelectorAll("[data-application-host-placeholder]").length,
+      2,
+    );
     assert.equal(document.querySelectorAll("[data-label]").length, 0);
 
     processor.processMessages(
@@ -129,10 +135,13 @@ test("hosts progressively render independent surfaces, actions, and deletion", a
         id: "root",
         component: "Text",
         text: "Left",
-      })
+      }),
     );
     flushSync();
-    assert.equal(document.querySelectorAll("[data-application-host-placeholder]").length, 1);
+    assert.equal(
+      document.querySelectorAll("[data-application-host-placeholder]").length,
+      1,
+    );
     assert.equal(document.querySelector("[data-label]").textContent, "Left");
 
     processor.processMessages(
@@ -141,10 +150,13 @@ test("hosts progressively render independent surfaces, actions, and deletion", a
         component: "Button",
         label: { "@path": "/label" },
         action: { event: { name: "select" } },
-      })
+      }),
     );
     flushSync();
-    assert.equal(document.querySelectorAll("[data-application-host-placeholder]").length, 0);
+    assert.equal(
+      document.querySelectorAll("[data-application-host-placeholder]").length,
+      0,
+    );
     const button = document.querySelector("[data-action]");
     assert.equal(button.textContent, "Right");
     button.click();
@@ -172,8 +184,14 @@ test("hosts progressively render independent surfaces, actions, and deletion", a
     });
     flushSync();
     assert.equal(document.body.textContent.includes("Left"), false);
-    assert.equal(document.querySelectorAll("[data-application-host-placeholder]").length, 1);
-    assert.equal(document.querySelector("[data-action]").textContent, "Updated");
+    assert.equal(
+      document.querySelectorAll("[data-application-host-placeholder]").length,
+      1,
+    );
+    assert.equal(
+      document.querySelector("[data-action]").textContent,
+      "Updated",
+    );
   } finally {
     await unmount(app);
     processor.dispose();

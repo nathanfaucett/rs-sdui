@@ -2,7 +2,7 @@ import { DataModel } from "@a2ui/web_core";
 import type { CatalogComponent } from "@sdui/a2ui-svelte/authoring";
 import { emitCatalogJson } from "@sdui/a2ui-svelte/catalog-json";
 import { z } from "zod";
-import { basicDefinition } from "../src/definition.ts";
+import { basicDefinition } from "../src/definitions.ts";
 
 export interface StoryHarnessRecipe {
   readonly componentId?: string;
@@ -18,7 +18,9 @@ export interface StoryExample extends StoryHarnessRecipe {
 export interface StoryFixture extends StoryHarnessRecipe {
   readonly properties: Record<string, unknown>;
   readonly layout?: "centered" | "fullscreen" | "padded";
-  readonly variants?: Readonly<Record<string, Readonly<Record<string, StoryHarnessRecipe>>>>;
+  readonly variants?: Readonly<
+    Record<string, Readonly<Record<string, StoryHarnessRecipe>>>
+  >;
   readonly examples?: readonly StoryExample[];
 }
 
@@ -92,9 +94,14 @@ export const basicStoryFixtures: Readonly<Record<string, StoryFixture>> = {
   },
   List: {
     properties: { children: { componentId: "listItem", path: "/items" } },
-    supportingComponents: [{ id: "listItem", component: "Text", text: { "@path": "label" } }],
+    supportingComponents: [
+      { id: "listItem", component: "Text", text: { "@path": "label" } },
+    ],
     dataModel: {
-      items: [{ label: "First generated item" }, { label: "Second generated item" }],
+      items: [
+        { label: "First generated item" },
+        { label: "Second generated item" },
+      ],
     },
   },
   Card: {
@@ -164,7 +171,9 @@ export const basicStoryFixtures: Readonly<Record<string, StoryFixture>> = {
         },
       ],
     },
-    supportingComponents: [{ id: "buttonLabel", component: "Text", text: "Save changes" }],
+    supportingComponents: [
+      { id: "buttonLabel", component: "Text", text: "Save changes" },
+    ],
     dataModel: { enabled: true },
     examples: [{ name: "Validation", dataModel: { enabled: false } }],
   },
@@ -199,7 +208,9 @@ export const basicStoryFixtures: Readonly<Record<string, StoryFixture>> = {
       ],
     },
     dataModel: { notificationsEnabled: true },
-    examples: [{ name: "Validation", dataModel: { notificationsEnabled: false } }],
+    examples: [
+      { name: "Validation", dataModel: { notificationsEnabled: false } },
+    ],
   },
   ChoicePicker: {
     properties: {
@@ -265,8 +276,9 @@ export const basicStoryFixtures: Readonly<Record<string, StoryFixture>> = {
 };
 
 function pascalCase(value: string): string {
-  return value.replace(/(^|[^a-zA-Z0-9])([a-zA-Z0-9])/g, (_match, _separator, character: string) =>
-    character.toUpperCase()
+  return value.replace(
+    /(^|[^a-zA-Z0-9])([a-zA-Z0-9])/g,
+    (_match, _separator, character: string) => character.toUpperCase(),
   );
 }
 
@@ -288,28 +300,32 @@ function serialize(value: unknown, depth = 0): string {
     if (entries.length === 0) return "{}";
     const indentation = "  ".repeat(depth + 1);
     return `{\n${entries
-      .map(([key, item]) => `${indentation}${propertyKey(key)}: ${serialize(item, depth + 1)}`)
+      .map(
+        ([key, item]) =>
+          `${indentation}${propertyKey(key)}: ${serialize(item, depth + 1)}`,
+      )
       .join(",\n")}\n${"  ".repeat(depth)}}`;
   }
   return JSON.stringify(value);
 }
 
 function bindingPath(value: unknown): string | undefined {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return undefined;
   const path = (value as Record<string, unknown>)["@path"];
   return typeof path === "string" ? path : undefined;
 }
 
 function controlArgsFor(
   properties: Record<string, unknown>,
-  dataModel: Record<string, unknown>
+  dataModel: Record<string, unknown>,
 ): Record<string, unknown> {
   const model = new DataModel(dataModel);
   const args = Object.fromEntries(
     Object.entries(properties).map(([property, value]) => {
       const path = bindingPath(value);
       return [property, path === undefined ? value : model.get(path)];
-    })
+    }),
   );
   model.dispose();
   return args;
@@ -318,11 +334,17 @@ function controlArgsFor(
 function controlArgsSource(
   properties: Record<string, unknown>,
   dataModel: Record<string, unknown>,
-  exclude?: string
+  exclude?: string,
 ): string {
   return Object.entries(controlArgsFor(properties, dataModel))
-    .filter(([property]) => property !== exclude && bindingPath(properties[property]) !== undefined)
-    .map(([property, value]) => `, ${propertyKey(property)}: ${JSON.stringify(value)}`)
+    .filter(
+      ([property]) =>
+        property !== exclude && bindingPath(properties[property]) !== undefined,
+    )
+    .map(
+      ([property, value]) =>
+        `, ${propertyKey(property)}: ${JSON.stringify(value)}`,
+    )
     .join("");
 }
 
@@ -335,10 +357,15 @@ function controlFor(schema: JsonSchema): Record<string, unknown> {
       candidate.type === "string" ||
       candidate.type === "number" ||
       candidate.type === "integer" ||
-      candidate.type === "boolean"
+      candidate.type === "boolean",
   );
   if (literal) return controlFor(literal);
-  if (schema.anyOf || schema.oneOf || schema.type === "object" || schema.type === "array") {
+  if (
+    schema.anyOf ||
+    schema.oneOf ||
+    schema.type === "object" ||
+    schema.type === "array"
+  ) {
     return { control: "object" };
   }
   if (schema.type === "number" || schema.type === "integer") {
@@ -363,7 +390,10 @@ const catalogDocument = emitCatalogJson(basicDefinition) as unknown as {
   readonly $defs: Readonly<Record<string, JsonSchema>>;
 };
 
-function catalogDescription(componentName: string, property: string): string | undefined {
+function catalogDescription(
+  componentName: string,
+  property: string,
+): string | undefined {
   const component = catalogDocument.components[componentName];
   if (!component) return undefined;
   for (const candidate of [component, ...(component.allOf ?? [])]) {
@@ -378,14 +408,17 @@ function catalogDescription(componentName: string, property: string): string | u
 
 function argTypesFor(component: CatalogComponent): Record<string, unknown> {
   if (!(component.schema instanceof z.ZodObject)) {
-    throw new Error(`Storybook component ${component.name} must use an object schema`);
+    throw new Error(
+      `Storybook component ${component.name} must use an object schema`,
+    );
   }
   return Object.fromEntries(
     Object.entries(component.schema.shape).map(([property, propertySchema]) => {
       const schema = z.toJSONSchema(propertySchema, {
         unrepresentable: "any",
       }) as JsonSchema;
-      const description = schema.description ?? catalogDescription(component.name, property);
+      const description =
+        schema.description ?? catalogDescription(component.name, property);
       return [
         property,
         {
@@ -393,19 +426,21 @@ function argTypesFor(component: CatalogComponent): Record<string, unknown> {
           ...(description === undefined ? {} : { description }),
         },
       ];
-    })
+    }),
   );
 }
 
 function childLabel(id: string): string {
-  const label = id.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ");
+  const label = id
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[-_]+/g, " ");
   return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
 }
 
 function supportingComponentsFor(
   componentName: string,
   properties: Record<string, unknown>,
-  explicitSupporting: readonly Record<string, unknown>[] = []
+  explicitSupporting: readonly Record<string, unknown>[] = [],
 ): readonly Record<string, unknown>[] {
   const supporting = [...explicitSupporting];
   const supportedIds = new Set(supporting.map(({ id }) => id));
@@ -422,18 +457,22 @@ function supportingComponentsFor(
       supportedIds.add(id);
     }
   }
-  return supporting.map((support) => parseSupportingComponent(componentName, support));
+  return supporting.map((support) =>
+    parseSupportingComponent(componentName, support),
+  );
 }
 
 function enumValues(schema: JsonSchema): readonly unknown[] {
   if (schema.enum) return schema.enum;
-  return [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].flatMap((branch) => enumValues(branch));
+  return [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].flatMap((branch) =>
+    enumValues(branch),
+  );
 }
 
 function parseProperties(
   component: CatalogComponent,
   properties: Record<string, unknown>,
-  supporting?: { readonly owner: string; readonly id: string }
+  supporting?: { readonly owner: string; readonly id: string },
 ): Record<string, unknown> {
   const location = supporting
     ? `${supporting.owner} supporting ${supporting.id} (${component.name})`
@@ -444,12 +483,12 @@ function parseProperties(
       const property = issue.path.map(String).join(".") || "<root>";
       throw new Error(
         `Invalid Storybook fixture for ${location}.${property}: ${issue.message}. Received ${JSON.stringify(properties)}`,
-        { cause: parsed.error }
+        { cause: parsed.error },
       );
     }
     throw new Error(
       `Invalid Storybook fixture for ${location}.<root>: ${parsed.error.message}. Received ${JSON.stringify(properties)}`,
-      { cause: parsed.error }
+      { cause: parsed.error },
     );
   }
   return parsed.data as Record<string, unknown>;
@@ -457,25 +496,25 @@ function parseProperties(
 
 function parseSupportingComponent(
   owner: string,
-  support: Record<string, unknown>
+  support: Record<string, unknown>,
 ): Record<string, unknown> {
   const { id, component: componentName, ...properties } = support;
   if (typeof id !== "string") {
     throw new Error(
-      `Invalid Storybook fixture for ${owner} supporting <unknown>.id: expected a string`
+      `Invalid Storybook fixture for ${owner} supporting <unknown>.id: expected a string`,
     );
   }
   if (typeof componentName !== "string") {
     throw new Error(
-      `Invalid Storybook fixture for ${owner} supporting ${id}.component: expected a string`
+      `Invalid Storybook fixture for ${owner} supporting ${id}.component: expected a string`,
     );
   }
   const component = basicDefinition.components.find(
-    (candidate) => candidate.name === componentName
+    (candidate) => candidate.name === componentName,
   );
   if (!component) {
     throw new Error(
-      `Invalid Storybook fixture for ${owner} supporting ${id}.component: unknown component ${componentName}`
+      `Invalid Storybook fixture for ${owner} supporting ${id}.component: unknown component ${componentName}`,
     );
   }
   return {
@@ -485,14 +524,17 @@ function parseSupportingComponent(
   };
 }
 
-function generateStory(component: CatalogComponent, fixture: StoryFixture): GeneratedStory {
+function generateStory(
+  component: CatalogComponent,
+  fixture: StoryFixture,
+): GeneratedStory {
   const baseProperties = parseProperties(component, fixture.properties);
   const dataModel = fixture.dataModel ?? {};
   const baseArgs = controlArgsFor(baseProperties, dataModel);
   const supportingComponents = supportingComponentsFor(
     component.name,
     baseProperties,
-    fixture.supportingComponents
+    fixture.supportingComponents,
   );
   const variantHarness = Object.fromEntries(
     Object.entries(fixture.variants ?? {}).map(([property, recipes]) => [
@@ -506,39 +548,51 @@ function generateStory(component: CatalogComponent, fixture: StoryFixture): Gene
           return [
             value,
             {
-              ...(recipe.componentId === undefined ? {} : { componentId: recipe.componentId }),
+              ...(recipe.componentId === undefined
+                ? {}
+                : { componentId: recipe.componentId }),
               ...(recipe.supportingComponents === undefined
                 ? {}
                 : {
                     supportingComponents: supportingComponentsFor(
                       component.name,
                       properties,
-                      recipe.supportingComponents
+                      recipe.supportingComponents,
                     ),
                   }),
-              ...(recipe.dataModel === undefined ? {} : { dataModel: recipe.dataModel }),
+              ...(recipe.dataModel === undefined
+                ? {}
+                : { dataModel: recipe.dataModel }),
             },
           ];
-        })
+        }),
       ),
-    ])
+    ]),
   );
   if (!(component.schema instanceof z.ZodObject)) {
-    throw new Error(`Storybook component ${component.name} must use an object schema`);
+    throw new Error(
+      `Storybook component ${component.name} must use an object schema`,
+    );
   }
-  const variants = Object.entries(component.schema.shape).flatMap(([property, propertySchema]) => {
-    const schema = z.toJSONSchema(propertySchema, {
-      unrepresentable: "any",
-    }) as JsonSchema;
-    return enumValues(schema).map((value) => ({ property, value }));
-  });
+  const variants = Object.entries(component.schema.shape).flatMap(
+    ([property, propertySchema]) => {
+      const schema = z.toJSONSchema(propertySchema, {
+        unrepresentable: "any",
+      }) as JsonSchema;
+      return enumValues(schema).map((value) => ({ property, value }));
+    },
+  );
   const variantStories = variants.map(({ property, value }) => {
     const exportName = `${pascalCase(property)}${pascalCase(String(value))}`;
     const recipe = fixture.variants?.[property]?.[String(value)];
     const recipeArgs =
       recipe?.dataModel === undefined
         ? ""
-        : controlArgsSource({ ...baseProperties, [property]: value }, recipe.dataModel, property);
+        : controlArgsSource(
+            { ...baseProperties, [property]: value },
+            recipe.dataModel,
+            property,
+          );
     return `export const ${exportName}: Story = {\n  name: ${JSON.stringify(`${property}: ${String(value)}`)},\n  args: { ...baseArgs, ${propertyKey(property)}: ${JSON.stringify(value)}${recipeArgs} },\n};`;
   });
   const examples = (fixture.examples ?? []).map((example) => {
@@ -548,8 +602,13 @@ function generateStory(component: CatalogComponent, fixture: StoryFixture): Gene
       ...fixture.properties,
       ...example.properties,
     });
-    const inheritedSupporting = example.supportingComponents ?? fixture.supportingComponents;
-    const supporting = supportingComponentsFor(component.name, properties, inheritedSupporting);
+    const inheritedSupporting =
+      example.supportingComponents ?? fixture.supportingComponents;
+    const supporting = supportingComponentsFor(
+      component.name,
+      properties,
+      inheritedSupporting,
+    );
     const exampleDataModel = example.dataModel ?? fixture.dataModel ?? {};
     const args = controlArgsFor(properties, exampleDataModel);
     return {
@@ -648,12 +707,14 @@ export function generateBasicStoryOrder(): string {
 }
 
 export function generateBasicStories(
-  storyFixtures: Readonly<Record<string, StoryFixture>> = basicStoryFixtures
+  storyFixtures: Readonly<Record<string, StoryFixture>> = basicStoryFixtures,
 ): GeneratedStory[] {
   return basicDefinition.components.map((component) => {
     const fixture = storyFixtures[component.name];
     if (!fixture) {
-      throw new Error(`Missing Storybook fixture for Basic component ${component.name}`);
+      throw new Error(
+        `Missing Storybook fixture for Basic component ${component.name}`,
+      );
     }
     return generateStory(component, fixture);
   });

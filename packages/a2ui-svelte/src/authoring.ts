@@ -33,8 +33,11 @@ export function defineComponent<
   return definition;
 }
 
-export function defineCatalogComponent<const Schema extends z.ZodType>(
-  name: string,
+export function defineCatalogComponent<
+  const Name extends string,
+  const Schema extends z.ZodType,
+>(
+  name: Name,
   schema: Schema,
   options?: {
     allowedParents?: readonly string[];
@@ -42,7 +45,7 @@ export function defineCatalogComponent<const Schema extends z.ZodType>(
     metadata?: Record<string, unknown>;
   },
 ): {
-  name: string;
+  name: Name;
   schema: Schema;
   view?: unknown;
   allowedParents?: readonly string[];

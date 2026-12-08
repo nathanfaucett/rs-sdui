@@ -59,7 +59,9 @@ fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
             .find(|catalog| catalog["catalogId"] == application_catalog_id)
             .expect("application component catalog");
         assert!(application_catalog["components"]["Container"].is_object());
-        assert!(application_catalog.get("functions").is_none());
+        let functions = application_catalog["functions"].as_object().expect("functions object");
+        assert_eq!(functions.len(), 1);
+        assert!(functions.contains_key("setTheme"));
         for catalog_id in [v1::CATALOG_ID, APPLICATION_HOST_CATALOG_ID] {
             assert!(
                 catalogs

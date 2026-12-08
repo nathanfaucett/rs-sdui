@@ -1,4 +1,4 @@
-use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicStringList};
+use a2ui::{Action, CheckRule, DataBinding, DynamicBoolean, DynamicStringList, FunctionCall};
 use sdui::{
     A2uiData, ActionResult, Application, CatalogDefinition, Command, Element, FormatTemplate,
     RemoteApplication, Template, ViewScope,
@@ -13,6 +13,14 @@ use v1::{
 };
 
 const COMMANDS: CatalogDefinition = CatalogDefinition::new("browser:commands", "Browser commands");
+
+const APPLICATION_CATALOG_ID: &str = "https://raw.githubusercontent.com/nathanfaucett/rs-sdui/main/packages/a2ui-svelte-application/catalog.json";
+
+fn set_theme_action(mode: &str) -> Action {
+    let mut call = FunctionCall::new("setTheme").catalog_id(APPLICATION_CATALOG_ID);
+    call.args.insert("mode".to_owned(), serde_json::json!(mode));
+    Action::FunctionCall(call)
+}
 
 #[derive(A2uiData, Clone, Debug, Serialize)]
 pub struct BrowserInstance {
@@ -164,6 +172,11 @@ fn browser_view(paths: &BrowserAppPaths) -> Container {
                     .variant(TextVariant::Caption),
                 ))
                 .weight(serde_json::json!(1)),
+                Row::new((
+                    Button::new(Text::new("Light"), set_theme_action("light")).variant(ButtonVariant::Default),
+                    Button::new(Text::new("Dark"), set_theme_action("dark")).variant(ButtonVariant::Default),
+                    Button::new(Text::new("System"), set_theme_action("system")).variant(ButtonVariant::Default),
+                )),
                 Button::new(Text::new("Add instance"), add.call()).variant(ButtonVariant::Primary),
             ))
             .justify(RowJustify::SpaceBetween)

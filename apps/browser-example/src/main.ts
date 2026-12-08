@@ -74,6 +74,7 @@ const shell = connectMessageProcessor(
   ),
   createProcessor,
 );
+
 const app = mount(A2uiApplication, {
   target: document.body,
   props: { processor: shell.processor, surfaceId: "main", remoteApplications },

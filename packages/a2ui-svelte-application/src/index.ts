@@ -5,4 +5,4 @@ export {
   setTheme,
   getTheme,
   type Theme,
-} from "./runtime.ts";
+} from "./runtime.js";

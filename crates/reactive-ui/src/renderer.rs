@@ -209,6 +209,7 @@ mod tests {
                 correlation_id: 1,
                 call: FunctionCall {
                     name: "fn".to_string(),
+                    catalog_id: None,
                     args: json!({}),
                 },
             },

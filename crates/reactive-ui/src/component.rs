@@ -191,6 +191,8 @@ fn assign_ids(root: &ComponentNode) -> IdAssignment {
             || IdAssignment::new_root(render_id),
             |path| IdAssignment::new_child(path, index, None, render_id),
         );
+        assignment.component_type.clone_from(&node.component_type);
+        assignment.props = node.props.clone();
         assignment.children = node
             .children
             .iter()
@@ -248,8 +250,9 @@ where
         renderer: R,
         transport: T,
     ) -> Result<Self, InstanceError> {
-        let component = ComponentInstance::new(builder, props);
+        let mut component = ComponentInstance::new(builder, props);
         let initial_output = renderer.snapshot(&component.root, component.assignment.clone())?;
+        component.assignment = initial_output.assignment.clone();
         Ok(Self {
             component,
             renderer,
@@ -269,8 +272,9 @@ where
         renderer: R,
         transport: T,
     ) -> Result<Self, InstanceError> {
-        let component = ComponentInstance::mount(builder, props).await;
+        let mut component = ComponentInstance::mount(builder, props).await;
         let initial_output = renderer.snapshot(&component.root, component.assignment.clone())?;
+        component.assignment = initial_output.assignment.clone();
         Ok(Self {
             component,
             renderer,

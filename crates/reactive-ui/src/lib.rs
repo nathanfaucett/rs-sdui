@@ -11,8 +11,9 @@ pub mod test_utils;
 pub mod transport;
 
 pub use builder::{
-    ComponentBuilder, ComponentMessage, ComponentNode, FunctionCall, FunctionResult, IdAssignment,
-    ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
+    ComponentBuilder, ComponentMessage, ComponentNode, ComponentNodeData, FunctionCall,
+    FunctionResult, IdAssignment, ReactiveBinding, RenderError, RenderId, RenderInput,
+    RenderOutput,
 };
 pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};
 pub use function::{FunctionContext, FunctionHandler, FunctionRegistration, FunctionRegistry};

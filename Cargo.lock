@@ -1704,6 +1704,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "reactive-ui-a2ui"
+version = "0.1.0"
+dependencies = [
+ "a2ui",
+ "futures",
+ "reactive-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "reactive-ui-macro"
 version = "0.1.0"
 dependencies = [

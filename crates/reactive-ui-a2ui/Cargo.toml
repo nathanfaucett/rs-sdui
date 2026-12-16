@@ -1,0 +1,23 @@
+[package]
+name = "reactive-ui-a2ui"
+description = "A2UI renderer for reactive-ui component instances"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+categories = ["gui", "reactive"]
+keywords = ["a2ui", "reactive", "renderer", "ui"]
+
+[dependencies]
+a2ui.workspace = true
+reactive-ui = { path = "../reactive-ui" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+
+[lints]
+workspace = true

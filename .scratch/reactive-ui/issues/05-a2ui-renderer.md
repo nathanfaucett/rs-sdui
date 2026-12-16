@@ -4,13 +4,17 @@
 
 **Blocked by:** 02-component-builder-trait-and-virtual-tree, 03-component-and-function-macros, 04-in-memory-transport-and-test-harness
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `build_tree(root, id_gen) -> (Vec<Component>, IdAssignment)` — deterministic IDs from static path + slot keys
-- [ ] Reactive bindings → `@path` in props; subscription emits `UpdateDataModel` on change
-- [ ] `UpdateProps` → `UpdateComponents` with new props
-- [ ] `AddChild` → create component, insert into parent `children` list, update assignment
-- [ ] `ReplaceChild` → swap parent `children` entry, orphan old component (renderer option `allow_orphan_components`)
-- [ ] `CallFunction` → `CallAgentFunction` with correlation ID; `FunctionRegistry` executes handler, returns `FunctionResult`, emit `AgentFunctionResponse`
-- [ ] `snapshot()` rebuilds `CreateSurface` from current assignment + live signal values
-- [ ] Integration with test harness (04) passes all spec assertions
+- [x] `build_tree(root, assignment) -> (Vec<Component>, IdAssignment, DataModel)` — deterministic IDs from static path + slot keys
+- [x] Reactive bindings → `@path` in props; changed bindings emit `UpdateDataModel`
+- [x] `UpdateProps` → `UpdateComponents` with new props
+- [x] `AddChild` → create component, insert into parent `children` list, update assignment
+- [x] `ReplaceChild` → swap parent `children` entry, orphan old component (renderer option `allow_orphan_components`)
+- [x] `CallFunction` → `CallAgentFunction`; `FunctionResponse` → correlated `AgentFunctionResponse`
+- [x] `snapshot()` rebuilds `CreateSurface` from current assignment + live signal values
+- [x] Integration with test harness (04) passes all spec assertions
+
+## Comments
+
+- `ComponentState` tracks signal changes and emits data updates, preserving the renderer as a pure function. Async `FunctionRegistry` execution and client correlation complete in ticket 09; this renderer translates their standard wire messages.

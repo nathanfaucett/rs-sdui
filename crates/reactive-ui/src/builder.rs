@@ -42,6 +42,8 @@ impl fmt::Display for RenderId {
 pub struct ReactiveBinding<R: Reactive = ErasedReactive> {
     /// The path in the component's data model (e.g., "count", "user.name").
     pub path: String,
+    /// Component property driven by this binding. Defaults to `path`.
+    pub property: Option<String>,
     /// The reactive source (Signal, Derived, etc.) that drives this binding.
     pub source: R,
 }
@@ -51,8 +53,16 @@ impl ReactiveBinding<ErasedReactive> {
     pub fn new(path: impl Into<String>, source: impl Reactive) -> Self {
         Self {
             path: path.into(),
+            property: None,
             source: ErasedReactive::new(source),
         }
+    }
+
+    /// Drive a component property whose name differs from the data path.
+    #[must_use]
+    pub fn property(mut self, property: impl Into<String>) -> Self {
+        self.property = Some(property.into());
+        self
     }
 }
 
@@ -168,6 +178,10 @@ impl<R: Reactive> ComponentNode<R> {
 pub struct IdAssignment {
     /// The render ID assigned to this node.
     pub render_id: RenderId,
+    /// Component type at this node.
+    pub component_type: String,
+    /// Current component properties.
+    pub props: Value,
     /// The static path from root (e.g., "root.content.list[0].item").
     pub static_path: String,
     /// Slot key for keyed children (e.g., list item key).
@@ -182,6 +196,8 @@ impl IdAssignment {
     pub fn new_root(render_id: RenderId) -> Self {
         Self {
             render_id,
+            component_type: String::new(),
+            props: Value::Object(serde_json::Map::new()),
             static_path: "root".to_string(),
             slot_key: None,
             children: Vec::new(),
@@ -202,6 +218,8 @@ impl IdAssignment {
         );
         Self {
             render_id,
+            component_type: String::new(),
+            props: Value::Object(serde_json::Map::new()),
             static_path,
             slot_key,
             children: Vec::new(),
@@ -304,6 +322,8 @@ pub enum ComponentMessage {
 pub struct FunctionCall {
     /// The function name.
     pub name: String,
+    /// Optional catalog ID. The renderer's default catalog is used when absent.
+    pub catalog_id: Option<String>,
     /// Function arguments as JSON.
     pub args: Value,
 }
@@ -510,6 +530,7 @@ mod tests {
                 correlation_id: 42,
                 call: FunctionCall {
                     name: "save".to_string(),
+                    catalog_id: None,
                     args: json!({"value": 123}),
                 },
             },

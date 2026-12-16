@@ -1694,11 +1694,22 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "futures-channel",
+ "reactive-ui-macro",
  "sdui",
  "serde",
  "serde_json",
  "thiserror",
+ "tokio-util",
  "wasm-bindgen-futures",
+]
+
+[[package]]
+name = "reactive-ui-macro"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]
@@ -2410,6 +2421,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "pin-project-lite",
  "tokio",
 ]

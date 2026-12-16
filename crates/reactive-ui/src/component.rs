@@ -5,9 +5,10 @@ use crate::builder::{
     RenderInput, RenderOutput,
 };
 use crate::renderer::Renderer;
-use crate::signal::Signal;
+use crate::signal::{ErasedReactive, Reactive};
 use crate::transport::{Transport, TransportControl, TransportError, TransportMessage};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// Error produced while mounting or updating a reactive instance.
@@ -21,13 +22,110 @@ pub enum InstanceError {
     Transport(#[from] TransportError),
 }
 
+/// State retained by macro-generated components between signal updates.
+#[derive(Clone, Debug)]
+pub struct ComponentState {
+    root: ComponentNode,
+    values: BTreeMap<(usize, usize), Value>,
+}
+
+impl Default for ComponentState {
+    fn default() -> Self {
+        Self::new(ComponentNode::new("Empty"))
+    }
+}
+
+impl ComponentState {
+    /// Capture the tree and its initial reactive values.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn new(root: ComponentNode) -> Self {
+        let values = binding_values(&root);
+        Self { root, values }
+    }
+
+    /// Return the tree stored in this state.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn root(&self) -> &ComponentNode {
+        &self.root
+    }
+
+    /// Emit data updates for bindings whose values changed.
+    #[doc(hidden)]
+    pub fn update(&mut self) -> Vec<ComponentMessage> {
+        let new_values = binding_values(&self.root);
+        let mut changed = BTreeMap::new();
+        for (key, value) in &new_values {
+            if self.values.get(key) != Some(value)
+                && let Some(path) = binding_path(&self.root, *key)
+            {
+                changed.insert(path, value.clone());
+            }
+        }
+        self.values = new_values;
+        changed
+            .into_iter()
+            .map(|(path, value)| ComponentMessage::UpdateData { path, value })
+            .collect()
+    }
+}
+
+fn binding_values(root: &ComponentNode) -> BTreeMap<(usize, usize), Value> {
+    fn visit(
+        node: &ComponentNode,
+        node_index: &mut usize,
+        values: &mut BTreeMap<(usize, usize), Value>,
+    ) {
+        let current_node = *node_index;
+        *node_index += 1;
+        for (binding_index, binding) in node.reactive_bindings.iter().enumerate() {
+            values.insert((current_node, binding_index), binding.source.to_value());
+        }
+        for child in &node.children {
+            visit(child, node_index, values);
+        }
+    }
+
+    let mut values = BTreeMap::new();
+    visit(root, &mut 0, &mut values);
+    values
+}
+
+fn binding_path(root: &ComponentNode, target: (usize, usize)) -> Option<String> {
+    fn visit(
+        node: &ComponentNode,
+        node_index: &mut usize,
+        target: (usize, usize),
+    ) -> Option<String> {
+        let current_node = *node_index;
+        *node_index += 1;
+        if current_node == target.0 {
+            let path = &node.reactive_bindings.get(target.1)?.path;
+            return Some(if path.starts_with('/') {
+                path.clone()
+            } else {
+                format!("/{path}")
+            });
+        }
+        for child in &node.children {
+            if let Some(path) = visit(child, node_index, target) {
+                return Some(path);
+            }
+        }
+        None
+    }
+
+    visit(root, &mut 0, target)
+}
+
 /// A component tree built once, with its state and deterministic ID assignment.
 #[derive(Debug)]
 pub struct ComponentInstance<B: ComponentBuilder> {
     builder: B,
     props: B::Props,
     state: B::State,
-    root: ComponentNode<Signal<Value>>,
+    root: ComponentNode,
     assignment: IdAssignment,
 }
 
@@ -37,6 +135,16 @@ impl<B: ComponentBuilder> ComponentInstance<B> {
     pub fn new(builder: B, props: B::Props) -> Self {
         let state = builder.create_state(&props);
         let root = builder.build(&props, &state);
+        Self::from_parts(builder, props, state, root)
+    }
+
+    /// Await async component setup once and assign deterministic IDs.
+    pub async fn mount(builder: B, props: B::Props) -> Self {
+        let (state, root) = builder.mount(&props).await;
+        Self::from_parts(builder, props, state, root)
+    }
+
+    fn from_parts(builder: B, props: B::Props, state: B::State, root: ComponentNode) -> Self {
         let assignment = assign_ids(&root);
         Self {
             builder,
@@ -57,6 +165,12 @@ impl<B: ComponentBuilder> ComponentInstance<B> {
             .update(&self.props, &mut self.state, &self.assignment)
     }
 
+    /// Current component state.
+    #[must_use]
+    pub const fn state(&self) -> &B::State {
+        &self.state
+    }
+
     /// Current deterministic ID assignment.
     #[must_use]
     pub const fn assignment(&self) -> &IdAssignment {
@@ -64,9 +178,9 @@ impl<B: ComponentBuilder> ComponentInstance<B> {
     }
 }
 
-fn assign_ids(root: &ComponentNode<Signal<Value>>) -> IdAssignment {
+fn assign_ids(root: &ComponentNode) -> IdAssignment {
     fn assign_node(
-        node: &ComponentNode<Signal<Value>>,
+        node: &ComponentNode,
         parent_path: Option<&str>,
         index: usize,
         next_id: &mut u64,
@@ -95,7 +209,7 @@ fn assign_ids(root: &ComponentNode<Signal<Value>>) -> IdAssignment {
 pub struct ReactiveInstance<B, R, T>
 where
     B: ComponentBuilder,
-    R: Renderer<Signal<Value>>,
+    R: Renderer<ErasedReactive>,
     T: Transport,
 {
     component: ComponentInstance<B>,
@@ -107,7 +221,7 @@ where
 impl<B, R, T> fmt::Debug for ReactiveInstance<B, R, T>
 where
     B: ComponentBuilder,
-    R: Renderer<Signal<Value>>,
+    R: Renderer<ErasedReactive>,
     T: Transport,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -120,7 +234,7 @@ where
 impl<B, R, T> ReactiveInstance<B, R, T>
 where
     B: ComponentBuilder,
-    R: Renderer<Signal<Value>>,
+    R: Renderer<ErasedReactive>,
     T: Transport,
 {
     /// Mount a component and retain its initial renderer output.
@@ -135,6 +249,27 @@ where
         transport: T,
     ) -> Result<Self, InstanceError> {
         let component = ComponentInstance::new(builder, props);
+        let initial_output = renderer.snapshot(&component.root, component.assignment.clone())?;
+        Ok(Self {
+            component,
+            renderer,
+            transport,
+            initial_output,
+        })
+    }
+
+    /// Mount a component after awaiting its async setup.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the renderer cannot create the initial snapshot.
+    pub async fn mount(
+        builder: B,
+        props: B::Props,
+        renderer: R,
+        transport: T,
+    ) -> Result<Self, InstanceError> {
+        let component = ComponentInstance::mount(builder, props).await;
         let initial_output = renderer.snapshot(&component.root, component.assignment.clone())?;
         Ok(Self {
             component,
@@ -241,7 +376,7 @@ mod tests {
             props.clone()
         }
 
-        fn build(&self, _props: &Self::Props, state: &Self::State) -> ComponentNode<Signal<Value>> {
+        fn build(&self, _props: &Self::Props, state: &Self::State) -> ComponentNode {
             self.builds.fetch_add(1, Ordering::Relaxed);
             ComponentNode::new("Column").with_child(
                 ComponentNode::new("Text").with_props(serde_json::json!({"value": state.value})),
@@ -262,7 +397,7 @@ mod tests {
     }
 
     type TestInstance =
-        ReactiveInstance<TestBuilder, NoopRenderer<Signal<Value>>, InMemoryTransport>;
+        ReactiveInstance<TestBuilder, NoopRenderer<ErasedReactive>, InMemoryTransport>;
 
     fn instance() -> (TestInstance, InMemoryTransport, Arc<AtomicUsize>) {
         let (local, remote) = InMemoryTransport::pair();

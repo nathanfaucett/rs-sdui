@@ -4,11 +4,15 @@
 
 **Blocked by:** 02-component-builder-trait-and-virtual-tree
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `#[component]` macro: parses async fn, generates `State` struct with `Signal` fields for each local signal, `build` tracks reads via thread-local `ReactiveContext`, `update` re-executes tracked region and diffs messages
-- [ ] `#[component]` supports generic params (e.g., `For<Item, Key>`)
-- [ ] `#[function(catalog="...")]` macro: derives `FunctionInput` from fn args (serde), `FunctionOutput` from return type, injects `FunctionContext`
-- [ ] `FunctionRegistry::collect_from_template()` extracts all `#[function]` handlers from a component tree at mount
-- [ ] Macro re-exported from `reactive-ui::macros`
-- [ ] Integration test: `#[component] async fn Counter() …` compiles to working `ComponentBuilder`
+- [x] `#[component]` macro: parses async fn and generates `ComponentState` that retains local signals through the virtual tree, tracks binding values, and emits fine-grained diffs
+- [x] `#[component]` supports generic params (e.g., `For<Item, Key>`)
+- [x] `#[function(catalog="...")]` macro: derives `FunctionInput` (serde), `FunctionOutput`, injects `FunctionContext`
+- [x] `FunctionRegistry::collect_from_template()` collects per-mount `#[function]` handler registrations
+- [x] Macro re-exported from `reactive-ui::macros`
+- [x] Integration test: `#[component] async fn Counter() …` compiles to working `ComponentBuilder`
+
+## Comments
+
+- `ComponentState` retains signals in the returned virtual tree instead of parsing local Rust variables into generated fields. Binding-value diffs provide the same fine-grained update behavior without async re-evaluation.

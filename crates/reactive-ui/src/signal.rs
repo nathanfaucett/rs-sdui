@@ -40,9 +40,47 @@ impl<F: FnMut() -> Option<Box<dyn CleanupFn>> + MaybeSend + MaybeSync> EffectClo
 
 /// Trait for reactive sources that can be bound to component paths.
 /// Implemented by `Signal`, `Derived`, and `ReadSignal`.
-pub trait Reactive: Clone + MaybeSend + MaybeSync {
+pub trait Reactive: Clone + MaybeSend + MaybeSync + 'static {
     /// Get the current value as a `serde_json::Value` for serialization.
     fn to_value(&self) -> serde_json::Value;
+}
+
+trait ErasedReactiveImpl: MaybeSend + MaybeSync {
+    fn read_value(&self) -> serde_json::Value;
+}
+
+impl<R: Reactive> ErasedReactiveImpl for R {
+    fn read_value(&self) -> serde_json::Value {
+        Reactive::to_value(self)
+    }
+}
+
+/// Type-erased reactive value stored at the component-binding boundary.
+#[derive(Clone)]
+pub struct ErasedReactive {
+    inner: Shared<dyn ErasedReactiveImpl>,
+}
+
+impl ErasedReactive {
+    /// Erase a concrete signal type without erasing its behavior.
+    #[must_use]
+    pub fn new(source: impl Reactive) -> Self {
+        Self {
+            inner: Shared::new(source),
+        }
+    }
+}
+
+impl Debug for ErasedReactive {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ErasedReactive").finish_non_exhaustive()
+    }
+}
+
+impl Reactive for ErasedReactive {
+    fn to_value(&self) -> serde_json::Value {
+        self.inner.read_value()
+    }
 }
 
 // A thread-local stack of current observers for dependency tracking.
@@ -104,6 +142,18 @@ fn current_observer() -> Option<Observer> {
     OBSERVER_STACK.with(|stack| stack.borrow().last().cloned())
 }
 
+fn track(subscribers: &Lock<Vec<Observer>>) {
+    if let Some(observer) = current_observer() {
+        let mut subscribers = write_lock(subscribers);
+        if !subscribers
+            .iter()
+            .any(|registered| registered.id == observer.id)
+        {
+            subscribers.push(observer);
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn read_lock<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
     lock.read().unwrap()
@@ -162,9 +212,7 @@ impl<T> Signal<T> {
     where
         T: Clone,
     {
-        if let Some(observer) = current_observer() {
-            write_lock(&self.inner.subscribers).push(observer);
-        }
+        track(&self.inner.subscribers);
         read_lock(&self.inner.value).clone()
     }
 
@@ -242,9 +290,7 @@ impl<T> ReadSignal<T> {
     where
         T: Clone,
     {
-        if let Some(observer) = current_observer() {
-            write_lock(&self.inner.subscribers).push(observer);
-        }
+        track(&self.inner.subscribers);
         read_lock(&self.inner.value).clone()
     }
 
@@ -280,6 +326,7 @@ where
 #[derive(Debug)]
 pub struct Derived<T> {
     inner: Shared<DerivedInner<T>>,
+    observer: Observer,
 }
 
 struct DerivedInner<T> {
@@ -315,8 +362,19 @@ where
             computing: Lock::new(false),
         });
 
+        let observer = Observer::new(Arc::new({
+            let inner = Shared::clone(&inner);
+            move || {
+                *write_lock(&inner.dirty) = true;
+                let subscribers = read_lock(&inner.subscribers).clone();
+                for subscriber in subscribers {
+                    schedule_microtask(move || subscriber.notify());
+                }
+            }
+        }));
+
         // Initial computation
-        let derived = Self { inner };
+        let derived = Self { inner, observer };
         derived.recompute_if_dirty();
 
         derived
@@ -334,9 +392,7 @@ where
     {
         self.recompute_if_dirty();
 
-        if let Some(observer) = current_observer() {
-            write_lock(&self.inner.subscribers).push(observer);
-        }
+        track(&self.inner.subscribers);
 
         read_lock(&self.inner.value).as_ref().unwrap().clone()
     }
@@ -350,18 +406,7 @@ where
 
             let computation = write_lock(&self.inner.computation).take();
             if let Some(comp) = computation {
-                // Create observer for dependency tracking
-                let observer = Observer::new(Arc::new({
-                    let inner = Shared::clone(&self.inner);
-                    move || {
-                        *write_lock(&inner.dirty) = true;
-                        let subscribers = read_lock(&inner.subscribers).clone();
-                        for subscriber in subscribers {
-                            schedule_microtask(move || subscriber.notify());
-                        }
-                    }
-                }));
-                push_observer(observer);
+                push_observer(self.observer.clone());
 
                 let new_value = comp();
 
@@ -374,12 +419,6 @@ where
 
             *write_lock(&self.inner.dirty) = false;
             *write_lock(&self.inner.computing) = false;
-
-            // Notify subscribers
-            let subscribers = read_lock(&self.inner.subscribers).clone();
-            for subscriber in subscribers {
-                schedule_microtask(move || subscriber.notify());
-            }
         }
     }
 }
@@ -388,6 +427,7 @@ impl<T> Clone for Derived<T> {
     fn clone(&self) -> Self {
         Self {
             inner: Shared::clone(&self.inner),
+            observer: self.observer.clone(),
         }
     }
 }
@@ -777,6 +817,26 @@ mod tests {
         signal.set(20);
         flush_microtasks();
         assert_eq!(derived2.get(), 45);
+    }
+
+    #[test]
+    fn effect_reads_derived_once_per_change() {
+        let signal = Signal::new(1);
+        let derived = signal.read_only().map(|value| value * 2);
+        let run_count = Arc::new(AtomicUsize::new(0));
+        let run_count_clone = Arc::clone(&run_count);
+        let _handle = effect(move || {
+            let _ = derived.get();
+            run_count_clone.fetch_add(1, Ordering::Relaxed);
+            None::<Box<dyn CleanupFn>>
+        });
+        flush_microtasks();
+        assert_eq!(run_count.load(Ordering::Relaxed), 1);
+
+        signal.set(2);
+        flush_microtasks();
+
+        assert_eq!(run_count.load(Ordering::Relaxed), 2);
     }
 
     #[test]

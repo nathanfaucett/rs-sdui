@@ -1,13 +1,15 @@
 //! Template type for async component setup.
 
 use crate::builder::ComponentNode;
-use crate::signal::Reactive;
-
+use crate::signal::{ErasedReactive, Reactive};
 use std::pin::Pin;
 
 /// A template is an async computation that produces a `ComponentNode`.
 /// Runs once per component instance at mount time.
-pub type Template<R> = Pin<Box<dyn Future<Output = ComponentNode<R>> + Send>>;
+pub type Template<R = ErasedReactive> = Pin<Box<dyn Future<Output = ComponentNode<R>> + Send>>;
+
+/// Async component setup returning the state and tree used for later updates.
+pub type ComponentMount<S> = Pin<Box<dyn Future<Output = (S, ComponentNode)> + Send>>;
 
 /// Helper to create a template from a future.
 pub fn template<R, F>(future: F) -> Template<R>
@@ -54,6 +56,9 @@ mod tests {
         assert_eq!(node.component_type, "Counter");
         assert_eq!(node.reactive_bindings.len(), 1);
         assert_eq!(node.reactive_bindings[0].path, "count");
-        assert_eq!(node.reactive_bindings[0].source.get(), 100);
+        assert_eq!(
+            node.reactive_bindings[0].source.to_value(),
+            serde_json::json!(100)
+        );
     }
 }

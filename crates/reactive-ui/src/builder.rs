@@ -1,6 +1,7 @@
 //! `ComponentBuilder` trait, `ComponentNode`, `ComponentMessage`, `IdAssignment`, and `ReactiveBinding`.
 
-use crate::signal::{Reactive, Signal};
+use crate::signal::{ErasedReactive, Reactive};
+use crate::template::ComponentMount;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::{self, Debug};
@@ -38,19 +39,19 @@ impl fmt::Display for RenderId {
 /// A reactive binding that connects a signal path to a reactive source.
 /// Used for `@path` translation in the renderer.
 #[derive(Clone, Debug)]
-pub struct ReactiveBinding<R: Reactive> {
+pub struct ReactiveBinding<R: Reactive = ErasedReactive> {
     /// The path in the component's data model (e.g., "count", "user.name").
     pub path: String,
     /// The reactive source (Signal, Derived, etc.) that drives this binding.
     pub source: R,
 }
 
-impl<R: Reactive> ReactiveBinding<R> {
-    /// Create a new reactive binding.
-    pub fn new(path: impl Into<String>, source: R) -> Self {
+impl ReactiveBinding<ErasedReactive> {
+    /// Create a new reactive binding from any concrete signal type.
+    pub fn new(path: impl Into<String>, source: impl Reactive) -> Self {
         Self {
             path: path.into(),
-            source,
+            source: ErasedReactive::new(source),
         }
     }
 }
@@ -94,7 +95,7 @@ impl ComponentNodeData {
 
 /// Virtual node in the component tree. No `id` field — renderer assigns deterministic IDs via `IdAssignment`.
 #[derive(Clone, Debug)]
-pub struct ComponentNode<R: Reactive> {
+pub struct ComponentNode<R: Reactive = ErasedReactive> {
     /// The component type name (e.g., "Column", "Button", "Text").
     pub component_type: String,
     /// Component properties as a JSON value.
@@ -401,13 +402,20 @@ pub trait ComponentBuilder: Send + Sync {
     /// Props type for this component.
     type Props: Clone + Send + Sync;
     /// State type for this component (holds signals, derived, etc.).
-    type State: Send + Sync;
+    type State: Send + Sync + 'static;
 
     /// Create initial state from props.
     fn create_state(&self, props: &Self::Props) -> Self::State;
 
+    /// Mount the component, awaiting async setup once when needed.
+    fn mount(&self, props: &Self::Props) -> ComponentMount<Self::State> {
+        let state = self.create_state(props);
+        let node = self.build(props, &state);
+        Box::pin(async move { (state, node) })
+    }
+
     /// Build the virtual node tree from props and state.
-    fn build(&self, props: &Self::Props, state: &Self::State) -> ComponentNode<Signal<Value>>;
+    fn build(&self, props: &Self::Props, state: &Self::State) -> ComponentNode;
 
     /// Update the component: compute messages based on prop changes and state.
     fn update(
@@ -421,6 +429,7 @@ pub trait ComponentBuilder: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::signal::Signal;
     use serde_json::json;
 
     /// Test that `IdAssignment` produces deterministic IDs from static paths.
@@ -557,7 +566,7 @@ mod tests {
         let signal = Signal::new(42);
         let binding = ReactiveBinding::new("count", signal);
         assert_eq!(binding.path, "count");
-        assert_eq!(binding.source.get(), 42);
+        assert_eq!(binding.source.to_value(), serde_json::json!(42));
     }
 
     /// Test `ComponentNode` builder pattern.
@@ -574,6 +583,21 @@ mod tests {
         assert_eq!(node.reactive_bindings.len(), 1);
         assert_eq!(node.children.len(), 1);
         assert_eq!(node.children[0].component_type, "Span");
+    }
+
+    #[test]
+    fn reactive_bindings_accept_mixed_signal_types() {
+        let count = Signal::new(1);
+        let label = count.read_only().map(|value| format!("Count: {value}"));
+        let node = ComponentNode::new("Column")
+            .with_binding(ReactiveBinding::new("count", count))
+            .with_binding(ReactiveBinding::new("label", label));
+
+        assert_eq!(node.reactive_bindings[0].source.to_value(), json!(1));
+        assert_eq!(
+            node.reactive_bindings[1].source.to_value(),
+            json!("Count: 1")
+        );
     }
 
     /// Test `ComponentNode::to_data` conversion.

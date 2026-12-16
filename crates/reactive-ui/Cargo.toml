@@ -1,0 +1,27 @@
+[package]
+name = "reactive-ui"
+description = "Core reactive primitives for signal-driven UI"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+categories = ["gui", "wasm", "reactive"]
+keywords = ["reactive", "signal", "derived", "effect", "ui"]
+
+[features]
+default = []
+
+[dependencies]
+sdui = { path = "../sdui", features = [] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = "2"
+
+[dev-dependencies]
+futures = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+
+[lints]
+workspace = true

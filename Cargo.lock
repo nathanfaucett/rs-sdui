@@ -1689,6 +1689,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "reactive-ui"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "sdui",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

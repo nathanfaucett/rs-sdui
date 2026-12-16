@@ -4,11 +4,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `Signal::new(value)` / `get()` / `set()` / `update(fn)` with dependency registration
-- [ ] `Derived::new(fn)` recomputes only when tracked dependencies change
-- [ ] `ReadSignal` derived from `Signal` (prevents external mutation)
-- [ ] `effect(fn)` runs once, tracks reads, re-runs on dependency change, registers cleanup on drop
-- [ ] Micro-task flush batches multiple `set/update` into single re-evaluation pass
-- [ ] Unit tests cover: dependency tracking, derived recomputation, effect cleanup, batching, `Send/Sync`
+- [x] `Signal::new(value)` / `get()` / `set()` / `update(fn)` with dependency registration
+- [x] `Derived::new(fn)` recomputes only when tracked dependencies change
+- [x] `ReadSignal` derived from `Signal` (prevents external mutation)
+- [x] `effect(fn)` runs once, tracks reads, re-runs on dependency change, registers cleanup on drop
+- [x] Micro-task flush batches multiple `set/update` into single re-evaluation pass
+- [x] Unit tests cover: dependency tracking, derived recomputation, effect cleanup, batching, `Send/Sync`

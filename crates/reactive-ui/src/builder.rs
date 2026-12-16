@@ -4,7 +4,6 @@ use crate::signal::{Reactive, Signal};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::{self, Debug};
-use std::marker::PhantomData;
 
 /// Unique render ID assigned deterministically by the renderer.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
@@ -342,46 +341,40 @@ impl FunctionResult {
 
 /// Input to the renderer pure function.
 #[derive(Clone, Debug)]
-pub struct RenderInput<R: Reactive> {
+pub struct RenderInput {
     /// Messages to process.
     pub messages: Vec<ComponentMessage>,
     /// Current ID assignment.
     pub assignment: IdAssignment,
-    /// Phantom data for reactive type.
-    pub _phantom: PhantomData<R>,
 }
 
-impl<R: Reactive> RenderInput<R> {
+impl RenderInput {
     /// Create a new render input.
     #[must_use]
     pub const fn new(messages: Vec<ComponentMessage>, assignment: IdAssignment) -> Self {
         Self {
             messages,
             assignment,
-            _phantom: PhantomData,
         }
     }
 }
 
 /// Output from the renderer pure function.
 #[derive(Clone, Debug)]
-pub struct RenderOutput<R: Reactive> {
+pub struct RenderOutput<M = ComponentMessage> {
     /// Messages emitted by the renderer (to transport/host).
-    pub messages: Vec<ComponentMessage>,
+    pub messages: Vec<M>,
     /// Updated ID assignment.
     pub assignment: IdAssignment,
-    /// Phantom data for reactive type.
-    pub _phantom: PhantomData<R>,
 }
 
-impl<R: Reactive> RenderOutput<R> {
+impl<M> RenderOutput<M> {
     /// Create a new render output.
     #[must_use]
-    pub const fn new(messages: Vec<ComponentMessage>, assignment: IdAssignment) -> Self {
+    pub const fn new(messages: Vec<M>, assignment: IdAssignment) -> Self {
         Self {
             messages,
             assignment,
-            _phantom: PhantomData,
         }
     }
 }
@@ -604,11 +597,11 @@ mod tests {
     #[test]
     fn render_input_output() {
         let assignment = IdAssignment::new_root(RenderId::new(1));
-        let input = RenderInput::<Signal<Value>>::new(vec![], assignment.clone());
+        let input = RenderInput::new(vec![], assignment.clone());
         assert_eq!(input.messages.len(), 0);
         assert_eq!(input.assignment.render_id, RenderId::new(1));
 
-        let output = RenderOutput::<Signal<Value>>::new(vec![], assignment);
+        let output = RenderOutput::<ComponentMessage>::new(vec![], assignment);
         assert_eq!(output.messages.len(), 0);
         assert_eq!(output.assignment.render_id, RenderId::new(1));
     }

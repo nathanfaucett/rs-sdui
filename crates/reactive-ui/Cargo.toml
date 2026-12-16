@@ -15,6 +15,9 @@ default = []
 
 [dependencies]
 sdui = { path = "../sdui", features = [] }
+futures-channel = { workspace = true, default-features = false, features = [
+    "alloc",
+] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = "2"

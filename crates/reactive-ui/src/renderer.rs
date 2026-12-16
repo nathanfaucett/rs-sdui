@@ -1,7 +1,10 @@
 //! Renderer trait and associated types.
 
-use crate::builder::{ComponentMessage, RenderError, RenderInput, RenderOutput};
+use crate::builder::{
+    ComponentMessage, ComponentNode, IdAssignment, RenderError, RenderInput, RenderOutput,
+};
 use crate::signal::Reactive;
+use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::sync::Mutex;
 
@@ -11,6 +14,9 @@ use std::sync::Mutex;
 /// platform-specific messages (e.g., A2UI `UpdateComponents`, DOM mutations).
 /// It does not own state or transport — those are managed externally.
 pub trait Renderer<R: Reactive>: Send + Sync {
+    /// Standard message type produced by this renderer.
+    type Message: Clone + Debug + Send + Sync;
+
     /// Process a render input and produce output.
     ///
     /// This is a pure function: given the same input, it should produce the same output.
@@ -19,20 +25,55 @@ pub trait Renderer<R: Reactive>: Send + Sync {
     /// # Errors
     ///
     /// Returns an error when the input cannot be translated by the renderer.
-    fn render(&self, input: RenderInput<R>) -> Result<RenderOutput<R>, RenderError>;
+    fn render(&self, input: RenderInput) -> Result<RenderOutput<Self::Message>, RenderError>;
+
+    /// Build mount or recovery output without re-evaluating the component template.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the tree cannot be translated by the renderer.
+    fn snapshot(
+        &self,
+        root: &ComponentNode<R>,
+        assignment: IdAssignment,
+    ) -> Result<RenderOutput<Self::Message>, RenderError>;
 }
 
 /// Blanket implementation for boxed renderers.
-impl<R: Reactive> Renderer<R> for Box<dyn Renderer<R>> {
-    fn render(&self, input: RenderInput<R>) -> Result<RenderOutput<R>, RenderError> {
+impl<R, M> Renderer<R> for Box<dyn Renderer<R, Message = M>>
+where
+    R: Reactive,
+    M: Clone + Debug + Send + Sync,
+{
+    type Message = M;
+
+    fn render(&self, input: RenderInput) -> Result<RenderOutput<M>, RenderError> {
         self.as_ref().render(input)
+    }
+
+    fn snapshot(
+        &self,
+        root: &ComponentNode<R>,
+        assignment: IdAssignment,
+    ) -> Result<RenderOutput<M>, RenderError> {
+        self.as_ref().snapshot(root, assignment)
     }
 }
 
 /// Blanket implementation for reference renderers.
 impl<R: Reactive, T: Renderer<R> + ?Sized> Renderer<R> for &T {
-    fn render(&self, input: RenderInput<R>) -> Result<RenderOutput<R>, RenderError> {
+    type Message = T::Message;
+
+    fn render(&self, input: RenderInput) -> Result<RenderOutput<Self::Message>, RenderError> {
         (*self).render(input)
+    }
+
+    fn snapshot(
+        &self,
+        root: &ComponentNode<R>,
+        assignment: IdAssignment,
+    ) -> Result<RenderOutput<Self::Message>, RenderError> {
+        (*self).snapshot(root, assignment)
     }
 }
 
@@ -59,8 +100,18 @@ impl<R: Reactive> Default for NoopRenderer<R> {
 }
 
 impl<R: Reactive> Renderer<R> for NoopRenderer<R> {
-    fn render(&self, input: RenderInput<R>) -> Result<RenderOutput<R>, RenderError> {
+    type Message = ComponentMessage;
+
+    fn render(&self, input: RenderInput) -> Result<RenderOutput<Self::Message>, RenderError> {
         Ok(RenderOutput::new(input.messages, input.assignment))
+    }
+
+    fn snapshot(
+        &self,
+        _root: &ComponentNode<R>,
+        assignment: IdAssignment,
+    ) -> Result<RenderOutput<Self::Message>, RenderError> {
+        Ok(RenderOutput::new(Vec::new(), assignment))
     }
 }
 
@@ -107,16 +158,26 @@ impl<R: Reactive> Default for CollectingRenderer<R> {
 }
 
 impl<R: Reactive> Renderer<R> for CollectingRenderer<R> {
-    fn render(&self, input: RenderInput<R>) -> Result<RenderOutput<R>, RenderError> {
+    type Message = ComponentMessage;
+
+    fn render(&self, input: RenderInput) -> Result<RenderOutput<Self::Message>, RenderError> {
         self.messages.lock().unwrap().extend(input.messages.clone());
         Ok(RenderOutput::new(input.messages, input.assignment))
+    }
+
+    fn snapshot(
+        &self,
+        _root: &ComponentNode<R>,
+        assignment: IdAssignment,
+    ) -> Result<RenderOutput<Self::Message>, RenderError> {
+        Ok(RenderOutput::new(Vec::new(), assignment))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::builder::{FunctionCall, IdAssignment, RenderId};
+    use crate::builder::{FunctionCall, RenderId};
     use crate::signal::Signal;
     use serde_json::json;
 
@@ -179,7 +240,8 @@ mod tests {
 
     #[test]
     fn boxed_renderer_works() {
-        let renderer: Box<dyn Renderer<Signal<serde_json::Value>>> = Box::new(NoopRenderer::new());
+        let renderer: Box<dyn Renderer<Signal<serde_json::Value>, Message = ComponentMessage>> =
+            Box::new(NoopRenderer::new());
         let assignment = IdAssignment::new_root(RenderId::new(1));
         let input = RenderInput::new(vec![], assignment);
         let output = renderer.render(input).unwrap();
@@ -189,7 +251,8 @@ mod tests {
     #[test]
     fn ref_renderer_works() {
         let renderer = NoopRenderer::<Signal<serde_json::Value>>::new();
-        let ref_renderer: &dyn Renderer<Signal<serde_json::Value>> = &renderer;
+        let ref_renderer: &dyn Renderer<Signal<serde_json::Value>, Message = ComponentMessage> =
+            &renderer;
         let assignment = IdAssignment::new_root(RenderId::new(1));
         let input = RenderInput::new(vec![], assignment);
         let output = ref_renderer.render(input).unwrap();

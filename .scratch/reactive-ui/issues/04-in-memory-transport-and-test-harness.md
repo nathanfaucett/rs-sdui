@@ -4,12 +4,12 @@
 
 **Blocked by:** 02-component-builder-trait-and-virtual-tree
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `InMemoryTransport` implements `Transport` trait: `send`, `receive`, `close` over cross-connected channels
-- [ ] `TransportMessage::Update(Vec<ComponentMessage>)` + `Control` variants
-- [ ] `ReactiveInstance::new(root_builder, props, renderer, transport)` — mounts, returns handle
-- [ ] `instance.update(new_state)` drives: `ComponentInstance.update` → renderer → transport → remote renderer → back
-- [ ] `instance.snapshot()` returns current `CreateSurface` messages from renderer
-- [ ] Test utilities: `assert_createSurface`, `assert_updateComponents`, `assert_updateDataModel`, `assert_function_call`
-- [ ] All integration tests from spec (mount IDs, Show swap, For diff, function correlation, snapshot) use this harness
+- [x] `InMemoryTransport` implements `Transport` trait: `send`, `receive`, `close` over cross-connected channels
+- [x] `TransportMessage::Update(Vec<ComponentMessage>)` + `Control` variants
+- [x] `ReactiveInstance::new(root_builder, props, renderer, transport)` — mounts, returns handle
+- [x] `instance.update(new_state)` drives: `ComponentInstance.update` → renderer → transport → remote renderer → back
+- [x] `instance.snapshot()` returns current `CreateSurface` messages from renderer
+- [x] Test utilities: `assert_createSurface`, `assert_updateComponents`, `assert_updateDataModel`, `assert_function_call`
+- [x] All integration tests from spec (mount IDs, Show swap, For diff, function correlation, snapshot) use this harness

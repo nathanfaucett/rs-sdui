@@ -1693,6 +1693,7 @@ name = "reactive-ui"
 version = "0.1.0"
 dependencies = [
  "futures",
+ "futures-channel",
  "sdui",
  "serde",
  "serde_json",

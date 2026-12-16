@@ -1,0 +1,343 @@
+//! Mounted component state and the reactive test/runtime seam.
+
+use crate::builder::{
+    ComponentBuilder, ComponentMessage, ComponentNode, IdAssignment, RenderError, RenderId,
+    RenderInput, RenderOutput,
+};
+use crate::renderer::Renderer;
+use crate::signal::Signal;
+use crate::transport::{Transport, TransportControl, TransportError, TransportMessage};
+use serde_json::Value;
+use std::fmt;
+
+/// Error produced while mounting or updating a reactive instance.
+#[derive(Debug, thiserror::Error)]
+pub enum InstanceError {
+    /// The renderer rejected the component tree or update.
+    #[error(transparent)]
+    Render(#[from] RenderError),
+    /// The transport rejected an update.
+    #[error(transparent)]
+    Transport(#[from] TransportError),
+}
+
+/// A component tree built once, with its state and deterministic ID assignment.
+#[derive(Debug)]
+pub struct ComponentInstance<B: ComponentBuilder> {
+    builder: B,
+    props: B::Props,
+    state: B::State,
+    root: ComponentNode<Signal<Value>>,
+    assignment: IdAssignment,
+}
+
+impl<B: ComponentBuilder> ComponentInstance<B> {
+    /// Build a component once and assign deterministic IDs in pre-order.
+    #[must_use]
+    pub fn new(builder: B, props: B::Props) -> Self {
+        let state = builder.create_state(&props);
+        let root = builder.build(&props, &state);
+        let assignment = assign_ids(&root);
+        Self {
+            builder,
+            props,
+            state,
+            root,
+            assignment,
+        }
+    }
+
+    /// Replace component state and emit updates without rebuilding the tree.
+    pub fn update(&mut self, new_state: &B::State) -> Vec<ComponentMessage>
+    where
+        B::State: Clone,
+    {
+        self.state = new_state.clone();
+        self.builder
+            .update(&self.props, &mut self.state, &self.assignment)
+    }
+
+    /// Current deterministic ID assignment.
+    #[must_use]
+    pub const fn assignment(&self) -> &IdAssignment {
+        &self.assignment
+    }
+}
+
+fn assign_ids(root: &ComponentNode<Signal<Value>>) -> IdAssignment {
+    fn assign_node(
+        node: &ComponentNode<Signal<Value>>,
+        parent_path: Option<&str>,
+        index: usize,
+        next_id: &mut u64,
+    ) -> IdAssignment {
+        let render_id = RenderId::new(*next_id);
+        *next_id += 1;
+        let mut assignment = parent_path.map_or_else(
+            || IdAssignment::new_root(render_id),
+            |path| IdAssignment::new_child(path, index, None, render_id),
+        );
+        assignment.children = node
+            .children
+            .iter()
+            .enumerate()
+            .map(|(child_index, child)| {
+                assign_node(child, Some(&assignment.static_path), child_index, next_id)
+            })
+            .collect();
+        assignment
+    }
+
+    assign_node(root, None, 0, &mut 1)
+}
+
+/// A mounted component connected to a pure renderer and a message transport.
+pub struct ReactiveInstance<B, R, T>
+where
+    B: ComponentBuilder,
+    R: Renderer<Signal<Value>>,
+    T: Transport,
+{
+    component: ComponentInstance<B>,
+    renderer: R,
+    transport: T,
+    initial_output: RenderOutput<R::Message>,
+}
+
+impl<B, R, T> fmt::Debug for ReactiveInstance<B, R, T>
+where
+    B: ComponentBuilder,
+    R: Renderer<Signal<Value>>,
+    T: Transport,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReactiveInstance")
+            .field("assignment", &self.component.assignment)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<B, R, T> ReactiveInstance<B, R, T>
+where
+    B: ComponentBuilder,
+    R: Renderer<Signal<Value>>,
+    T: Transport,
+{
+    /// Mount a component and retain its initial renderer output.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the renderer cannot create the initial snapshot.
+    pub fn new(
+        builder: B,
+        props: B::Props,
+        renderer: R,
+        transport: T,
+    ) -> Result<Self, InstanceError> {
+        let component = ComponentInstance::new(builder, props);
+        let initial_output = renderer.snapshot(&component.root, component.assignment.clone())?;
+        Ok(Self {
+            component,
+            renderer,
+            transport,
+            initial_output,
+        })
+    }
+
+    /// Initial mount output produced by the renderer.
+    #[must_use]
+    pub const fn initial_output(&self) -> &RenderOutput<R::Message> {
+        &self.initial_output
+    }
+
+    /// Update state, render local changes, send them, and drain remote changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when rendering or transport fails.
+    pub fn update(
+        &mut self,
+        new_state: &B::State,
+    ) -> Result<RenderOutput<R::Message>, InstanceError>
+    where
+        B::State: Clone,
+    {
+        let messages = self.component.update(new_state);
+        self.transport
+            .send(TransportMessage::Update(messages.clone()))?;
+        let mut output = self.render(messages)?;
+        self.drain_remote(&mut output)?;
+        Ok(output)
+    }
+
+    /// Rebuild mount output from the stored tree and current signal values.
+    ///
+    /// This does not re-evaluate the component builder.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the renderer cannot create the snapshot.
+    pub fn snapshot(&self) -> Result<RenderOutput<R::Message>, InstanceError> {
+        Ok(self
+            .renderer
+            .snapshot(&self.component.root, self.component.assignment.clone())?)
+    }
+
+    fn render(
+        &mut self,
+        messages: Vec<ComponentMessage>,
+    ) -> Result<RenderOutput<R::Message>, InstanceError> {
+        let output = self.renderer.render(RenderInput::new(
+            messages,
+            self.component.assignment.clone(),
+        ))?;
+        self.component.assignment = output.assignment.clone();
+        Ok(output)
+    }
+
+    fn drain_remote(&mut self, output: &mut RenderOutput<R::Message>) -> Result<(), InstanceError> {
+        while let Some(message) = self.transport.try_receive()? {
+            match message {
+                TransportMessage::Update(messages) => {
+                    let mut remote_output = self.render(messages)?;
+                    output.assignment = remote_output.assignment.clone();
+                    output.messages.append(&mut remote_output.messages);
+                }
+                TransportMessage::Control(TransportControl::Snapshot) => {
+                    let mut snapshot = self.snapshot()?;
+                    output.assignment = snapshot.assignment.clone();
+                    output.messages.append(&mut snapshot.messages);
+                }
+                TransportMessage::Control(TransportControl::Close) => break,
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::renderer::NoopRenderer;
+    use crate::transport::InMemoryTransport;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct TestState {
+        value: i32,
+    }
+
+    #[derive(Debug)]
+    struct TestBuilder {
+        builds: Arc<AtomicUsize>,
+    }
+
+    impl ComponentBuilder for TestBuilder {
+        type Props = TestState;
+        type State = TestState;
+
+        fn create_state(&self, props: &Self::Props) -> Self::State {
+            props.clone()
+        }
+
+        fn build(&self, _props: &Self::Props, state: &Self::State) -> ComponentNode<Signal<Value>> {
+            self.builds.fetch_add(1, Ordering::Relaxed);
+            ComponentNode::new("Column").with_child(
+                ComponentNode::new("Text").with_props(serde_json::json!({"value": state.value})),
+            )
+        }
+
+        fn update(
+            &self,
+            _props: &Self::Props,
+            state: &mut Self::State,
+            _assignment: &IdAssignment,
+        ) -> Vec<ComponentMessage> {
+            vec![ComponentMessage::UpdateData {
+                path: "/value".to_string(),
+                value: serde_json::json!(state.value),
+            }]
+        }
+    }
+
+    type TestInstance =
+        ReactiveInstance<TestBuilder, NoopRenderer<Signal<Value>>, InMemoryTransport>;
+
+    fn instance() -> (TestInstance, InMemoryTransport, Arc<AtomicUsize>) {
+        let (local, remote) = InMemoryTransport::pair();
+        let builds = Arc::new(AtomicUsize::new(0));
+        let instance = ReactiveInstance::new(
+            TestBuilder {
+                builds: Arc::clone(&builds),
+            },
+            TestState { value: 1 },
+            NoopRenderer::new(),
+            local,
+        )
+        .unwrap();
+        (instance, remote, builds)
+    }
+
+    #[test]
+    fn mount_assigns_deterministic_preorder_ids() {
+        let (instance, _remote, builds) = instance();
+        let assignment = instance.component.assignment();
+
+        assert_eq!(
+            assignment.all_ids(),
+            vec![RenderId::new(1), RenderId::new(2)]
+        );
+        assert_eq!(assignment.children[0].static_path, "root[0]");
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
+        assert_eq!(instance.initial_output().messages.len(), 0);
+    }
+
+    #[test]
+    fn update_renders_and_sends_without_rebuilding() {
+        let (mut instance, remote, builds) = instance();
+
+        let output = instance.update(&TestState { value: 2 }).unwrap();
+
+        assert_eq!(output.messages.len(), 1);
+        assert_eq!(
+            remote.try_receive().unwrap(),
+            Some(TransportMessage::Update(output.messages))
+        );
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn update_drains_remote_messages() {
+        let (mut instance, remote, _builds) = instance();
+        remote
+            .send(TransportMessage::Update(vec![
+                ComponentMessage::UpdateData {
+                    path: "/remote".to_string(),
+                    value: serde_json::json!(3),
+                },
+            ]))
+            .unwrap();
+
+        let output = instance.update(&TestState { value: 2 }).unwrap();
+
+        assert_eq!(output.messages.len(), 2);
+        assert_eq!(
+            output.messages[1],
+            ComponentMessage::UpdateData {
+                path: "/remote".to_string(),
+                value: serde_json::json!(3),
+            }
+        );
+    }
+
+    #[test]
+    fn snapshot_reuses_the_built_tree() {
+        let (instance, _remote, builds) = instance();
+
+        let snapshot = instance.snapshot().unwrap();
+
+        assert_eq!(snapshot.assignment, instance.component.assignment);
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
+    }
+}

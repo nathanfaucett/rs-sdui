@@ -20,7 +20,7 @@ pub use builder::{
     PendingSlot, ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
 };
 pub use children::{Child, IntoChild, IntoChildren, NamedEntry};
-pub use control::{IntoBranch, ShowBuilder, ShowState, child_template};
+pub use control::{ForBuilder, ForState, IntoBranch, ShowBuilder, ShowState, child_template};
 pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};
 pub use dynamic::{
     Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,

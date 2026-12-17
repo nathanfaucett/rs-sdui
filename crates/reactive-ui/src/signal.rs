@@ -6,7 +6,7 @@ use std::mem;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use sdui::{MaybeSend, MaybeSync};
+use crate::platform::{MaybeSend, MaybeSync};
 use serde::Serialize;
 
 /// Thread-safe interior mutability: `RwLock` on native, `RefCell` on WASM.

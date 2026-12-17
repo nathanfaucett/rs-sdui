@@ -1692,10 +1692,10 @@ dependencies = [
 name = "reactive-ui"
 version = "0.1.0"
 dependencies = [
+ "a2ui",
  "futures",
  "futures-channel",
  "reactive-ui-macro",
- "sdui",
  "serde",
  "serde_json",
  "thiserror",

@@ -1,7 +1,12 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
+use syn::visit::Visit;
 use syn::{FnArg, GenericParam, Generics, Ident, ItemFn, Pat, ReturnType, Type, parse_quote};
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "component assembly stays in one function"
+)]
 pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
     let function = syn::parse2::<ItemFn>(input)?;
     if function.sig.asyncness.is_none() {
@@ -36,11 +41,27 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
     let marker = marker_type(generics);
     let hidden_call = props.call(&hidden_ident);
     let hidden_params = props.hidden_params();
+    let sync_ident = format_ident!("__reactive_component_sync_{component_ident}");
+    let is_async = has_await(body);
+    let sync_function = (!is_async).then(|| {
+        quote! {
+            #[doc(hidden)]
+            fn #sync_ident #generics (#hidden_params) -> ::reactive_ui::ComponentNode #hidden_where_clause #body
+        }
+    });
+    let build_call = if is_async {
+        quote! {
+            panic!("async components must be mounted with ComponentInstance::mount or ReactiveInstance::mount")
+        }
+    } else {
+        props.call(&sync_ident)
+    };
     let factory = props.factory(visibility, component_ident, &builder_ident, generics);
 
     Ok(quote! {
         #[doc(hidden)]
         async fn #hidden_ident #generics (#hidden_params) -> ::reactive_ui::ComponentNode #hidden_where_clause #body
+        #sync_function
 
         #(#attrs)*
         #[derive(Clone, Copy, Debug)]
@@ -76,16 +97,17 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
 
             fn build(
                 &self,
-                _props: &Self::Props,
+                props: &Self::Props,
                 _state: &Self::State,
             ) -> ::reactive_ui::ComponentNode {
-                panic!("async components must be mounted with ComponentInstance::mount or ReactiveInstance::mount")
+                #build_call
             }
 
             fn mount(&self, props: &Self::Props) -> ::reactive_ui::ComponentMount<Self::State> {
                 let future = #hidden_call;
                 Box::pin(async move {
                     let node = future.await;
+                    let node = ::reactive_ui::resolve_templates(node).await;
                     let state = ::reactive_ui::ComponentState::new(node);
                     let root = ::std::clone::Clone::clone(state.root());
                     (state, root)
@@ -102,6 +124,24 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
             }
         }
     })
+}
+
+struct AwaitVisitor {
+    found: bool,
+}
+
+impl Visit<'_> for AwaitVisitor {
+    fn visit_expr_await(&mut self, _node: &syn::ExprAwait) {
+        self.found = true;
+    }
+}
+
+/// A component body without `await` can also build synchronously, so the
+/// component can nest inside another component's child list.
+fn has_await(body: &syn::Block) -> bool {
+    let mut visitor = AwaitVisitor { found: false };
+    visitor.visit_block(body);
+    visitor.found
 }
 
 fn is_template(ty: &Type) -> bool {

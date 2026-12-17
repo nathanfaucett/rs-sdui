@@ -1,9 +1,12 @@
 //! Core reactive primitives for signal-driven UI.
 
 pub mod builder;
+pub mod children;
 pub mod component;
+pub mod dynamic;
 pub mod function;
 pub mod macros;
+pub mod platform;
 pub mod renderer;
 pub mod signal;
 pub mod template;
@@ -12,17 +15,25 @@ pub mod transport;
 
 pub use builder::{
     ComponentBuilder, ComponentMessage, ComponentNode, ComponentNodeData, FunctionCall,
-    FunctionResult, IdAssignment, ReactiveBinding, RenderError, RenderId, RenderInput,
-    RenderOutput,
+    FunctionResult, IdAssignment, PendingChild, ReactiveBinding, RenderError, RenderId,
+    RenderInput, RenderOutput,
 };
+pub use children::{Child, IntoChild, IntoChildren};
 pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};
+pub use dynamic::{
+    Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,
+    DynamicValue,
+};
 pub use function::{FunctionContext, FunctionHandler, FunctionRegistration, FunctionRegistry};
 pub use macros::{component, function};
+pub use platform::{MaybeSend, MaybeSync};
 pub use renderer::{CollectingRenderer, NoopRenderer, Renderer};
 pub use signal::{
     Derived, EffectHandle, ErasedReactive, Reactive, ReadSignal, Signal, effect, flush_microtasks,
 };
-pub use template::{ComponentMount, Template, template};
+pub use template::{
+    ChildFuture, ChildTemplate, ComponentMount, Template, resolve_templates, template,
+};
 pub use transport::{
     InMemoryTransport, Transport, TransportControl, TransportError, TransportMessage,
 };

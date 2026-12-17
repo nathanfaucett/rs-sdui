@@ -51,6 +51,13 @@ impl ComponentState {
         &self.root
     }
 
+    /// Replace the tree after nested child templates resolve, and re-capture values.
+    #[doc(hidden)]
+    pub fn set_root(&mut self, root: ComponentNode) {
+        self.values = binding_values(&root);
+        self.root = root;
+    }
+
     /// Emit data updates for bindings whose values changed.
     #[doc(hidden)]
     pub fn update(&mut self) -> Vec<ComponentMessage> {
@@ -139,6 +146,8 @@ impl<B: ComponentBuilder> ComponentInstance<B> {
     }
 
     /// Await async component setup once and assign deterministic IDs.
+    ///
+    /// Builders resolve their nested child templates inside `mount`.
     pub async fn mount(builder: B, props: B::Props) -> Self {
         let (state, root) = builder.mount(&props).await;
         Self::from_parts(builder, props, state, root)

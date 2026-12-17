@@ -1,7 +1,7 @@
 //! `ComponentBuilder` trait, `ComponentNode`, `ComponentMessage`, `IdAssignment`, and `ReactiveBinding`.
 
 use crate::signal::{ErasedReactive, Reactive};
-use crate::template::ComponentMount;
+use crate::template::{ChildTemplate, ComponentMount};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::{self, Debug};
@@ -103,6 +103,23 @@ impl ComponentNodeData {
     }
 }
 
+/// A child component mounted as a nested async template.
+#[derive(Clone)]
+pub struct PendingChild {
+    /// Child slot the resolved node replaces.
+    pub index: usize,
+    /// The template awaiting resolution.
+    pub template: ChildTemplate,
+}
+
+impl Debug for PendingChild {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PendingChild")
+            .field("index", &self.index)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Virtual node in the component tree. No `id` field — renderer assigns deterministic IDs via `IdAssignment`.
 #[derive(Clone, Debug)]
 pub struct ComponentNode<R: Reactive = ErasedReactive> {
@@ -114,6 +131,8 @@ pub struct ComponentNode<R: Reactive = ErasedReactive> {
     pub children: Vec<Self>,
     /// Reactive bindings for `@path` translation.
     pub reactive_bindings: Vec<ReactiveBinding<R>>,
+    /// Nested child templates resolved during mount.
+    pub pending: Vec<PendingChild>,
 }
 
 impl<R: Reactive> ComponentNode<R> {
@@ -124,6 +143,7 @@ impl<R: Reactive> ComponentNode<R> {
             props: Value::Object(serde_json::Map::new()),
             children: Vec::new(),
             reactive_bindings: Vec::new(),
+            pending: Vec::new(),
         }
     }
 
@@ -159,6 +179,15 @@ impl<R: Reactive> ComponentNode<R> {
     #[must_use]
     pub fn with_bindings(mut self, bindings: Vec<ReactiveBinding<R>>) -> Self {
         self.reactive_bindings = bindings;
+        self
+    }
+
+    /// Reserve a child slot for a nested async component.
+    #[must_use]
+    pub fn with_child_template(mut self, template: ChildTemplate) -> Self {
+        let index = self.children.len();
+        self.children.push(Self::new("Pending"));
+        self.pending.push(PendingChild { index, template });
         self
     }
 

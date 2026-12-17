@@ -391,6 +391,7 @@ fn from_data(node: ComponentNodeData) -> ComponentNode {
         props: node.props,
         children: node.children.into_iter().map(from_data).collect(),
         reactive_bindings: Vec::new(),
+        pending: Vec::new(),
     }
 }
 

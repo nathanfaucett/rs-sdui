@@ -14,9 +14,10 @@ keywords = ["reactive", "signal", "derived", "effect", "ui"]
 default = []
 
 [dependencies]
-sdui = { path = "../sdui", features = [] }
+a2ui.workspace = true
 futures-channel = { workspace = true, default-features = false, features = [
     "alloc",
+    "std",
 ] }
 reactive-ui-macro = { path = "../reactive-ui-macro" }
 serde = { workspace = true, features = ["derive"] }

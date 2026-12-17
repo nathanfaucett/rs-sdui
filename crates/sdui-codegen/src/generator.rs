@@ -92,7 +92,10 @@ fn render_catalog(module: &str, document: &Value) -> Result<TokenStream, Box<dyn
         TokenStream::new()
     } else {
         let document = serde_json::to_string(document)?;
-        quote!(const CATALOG_DOCUMENT: &str = #document;)
+        quote! {
+            #[allow(dead_code, reason = "generated catalog documents are optional")]
+            const CATALOG_DOCUMENT: &str = #document;
+        }
     };
 
     let mut functions = Vec::new();
@@ -103,7 +106,31 @@ fn render_catalog(module: &str, document: &Value) -> Result<TokenStream, Box<dyn
     }
 
     Ok(quote! {
+        #[allow(
+            unused_imports,
+            unused_variables,
+            unused_mut,
+            dead_code,
+            missing_docs,
+            clippy::all,
+            clippy::pedantic,
+            clippy::nursery,
+            clippy::restriction,
+            reason = "generated catalog builders are exempt from lint rules"
+        )]
         pub mod #module {
+            #![allow(
+                unused_imports,
+                unused_variables,
+                unused_mut,
+                dead_code,
+                missing_docs,
+                clippy::all,
+                clippy::pedantic,
+                clippy::nursery,
+                clippy::restriction,
+                reason = "generated catalog builders are exempt from lint rules"
+            )]
             pub const CATALOG_ID: &str = #catalog_id;
             #catalog_document
 
@@ -311,6 +338,11 @@ fn render_component(
         }
     });
     let component_type = name;
+    let new_binding = if required.is_empty() {
+        quote!(let builder = Self::empty();)
+    } else {
+        quote!(let mut builder = Self::empty();)
+    };
 
     Ok(quote! {
         #(#definitions)*
@@ -328,7 +360,7 @@ fn render_component(
             pub fn new(
                 #(#parameters),*
             ) -> Self {
-                let mut builder = Self::empty();
+                #new_binding
                 #(#required_setters)*
                 builder
             }
@@ -429,7 +461,8 @@ fn apply_property(
                 _ => quote!(::reactive_ui::DynamicValue),
             };
             quote! {
-                match #dynamic::from(#rust_name) {
+                let __reactive_value: #dynamic = #rust_name.into();
+                match __reactive_value {
                     ::reactive_ui::Dynamic::Static(value) => {
                         #receiver.props.insert(#wire.to_owned(), value);
                     }
@@ -613,7 +646,8 @@ fn apply_entry_property(kind: &PropertyKind, wire_name: &str, rust_name: &Ident)
                 _ => quote!(::reactive_ui::DynamicValue),
             };
             quote! {
-                match #dynamic::from(#rust_name) {
+                let __reactive_value: #dynamic = #rust_name.into();
+                match __reactive_value {
                     ::reactive_ui::Dynamic::Static(value) => {
                         props.insert(#wire.to_owned(), value);
                     }

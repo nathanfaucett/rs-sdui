@@ -64,6 +64,15 @@ impl From<ChildTemplate> for Child {
     }
 }
 
+impl<B> From<B> for Child
+where
+    B: ComponentBuilder<Props = B> + IntoChild,
+{
+    fn from(builder: B) -> Self {
+        builder.into_child()
+    }
+}
+
 /// One named child of a component, kept by builders until the node is built.
 #[derive(Clone, Debug)]
 pub enum NamedEntry {

@@ -5,11 +5,13 @@ use crate::builder::{
     RenderId, RenderInput, RenderOutput,
 };
 use crate::renderer::Renderer;
+use crate::signal::flush_microtasks;
 use crate::signal::{ErasedReactive, Reactive};
 use crate::transport::{Transport, TransportControl, TransportError, TransportMessage};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::sync::Arc;
 
 /// Error produced while mounting or updating a reactive instance.
 #[derive(Debug, thiserror::Error)]
@@ -242,6 +244,9 @@ fn assign_ids(root: &ComponentNode) -> IdAssignment {
     assign_node(root, None, 0, &mut 1)
 }
 
+/// A server-side handler for one component action event.
+pub type ActionHandler = Arc<dyn Fn(&a2ui::ActionEvent) + Send + Sync>;
+
 /// A mounted component connected to a pure renderer and a message transport.
 pub struct ReactiveInstance<B, R, T>
 where
@@ -253,6 +258,7 @@ where
     renderer: R,
     transport: T,
     initial_output: RenderOutput<R::Message>,
+    actions: HashMap<String, ActionHandler>,
 }
 
 impl<B, R, T> fmt::Debug for ReactiveInstance<B, R, T>
@@ -293,6 +299,7 @@ where
             renderer,
             transport,
             initial_output,
+            actions: HashMap::new(),
         })
     }
 
@@ -315,13 +322,56 @@ where
             renderer,
             transport,
             initial_output,
+            actions: HashMap::new(),
         })
+    }
+
+    /// Registers a handler for one component action event name.
+    pub fn on_action(
+        &mut self,
+        name: impl Into<String>,
+        handler: impl Fn(&a2ui::ActionEvent) + Send + Sync + 'static,
+    ) {
+        self.actions.insert(name.into(), Arc::new(handler));
+    }
+
+    /// Handles one standard renderer-to-agent message and returns the messages it produces.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when rendering or transport fails.
+    pub fn handle_message(
+        &mut self,
+        message: &a2ui::RendererToAgentMessage,
+    ) -> Result<Vec<R::Message>, InstanceError>
+    where
+        B::State: Clone,
+    {
+        let a2ui::RendererToAgentMessage::Action(action) = message else {
+            return Ok(Vec::new());
+        };
+        flush_microtasks();
+        if let Some(handler) = self.actions.get(&action.action.name).cloned() {
+            handler(&action.action);
+        }
+        flush_microtasks();
+        let state = self.component.state().clone();
+        let messages = self.component.update(&state);
+        let mut output = self.render(messages)?;
+        self.drain_remote(&mut output)?;
+        Ok(output.messages)
     }
 
     /// Initial mount output produced by the renderer.
     #[must_use]
     pub const fn initial_output(&self) -> &RenderOutput<R::Message> {
         &self.initial_output
+    }
+
+    /// Current component state.
+    #[must_use]
+    pub const fn state(&self) -> &B::State {
+        self.component.state()
     }
 
     /// Update state, render local changes, send them, and drain remote changes.
@@ -336,6 +386,7 @@ where
     where
         B::State: Clone,
     {
+        flush_microtasks();
         let messages = self.component.update(new_state);
         self.transport
             .send(TransportMessage::Update(messages.clone()))?;
@@ -394,7 +445,6 @@ mod tests {
     use super::*;
     use crate::renderer::NoopRenderer;
     use crate::transport::InMemoryTransport;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Clone, Debug, PartialEq)]

@@ -43,10 +43,17 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
     let hidden_params = props.hidden_params();
     let sync_ident = format_ident!("__reactive_component_sync_{component_ident}");
     let is_async = has_await(body);
+    // Component authors write a builder as the tail expression. It becomes a node here.
+    let wrapped_body = quote! {
+        {
+            let __reactive_node: ::reactive_ui::ComponentNode = { #body }.into();
+            __reactive_node
+        }
+    };
     let sync_function = (!is_async).then(|| {
         quote! {
             #[doc(hidden)]
-            fn #sync_ident #generics (#hidden_params) -> ::reactive_ui::ComponentNode #hidden_where_clause #body
+            fn #sync_ident #generics (#hidden_params) -> ::reactive_ui::ComponentNode #hidden_where_clause #wrapped_body
         }
     });
     let build_call = if is_async {
@@ -60,7 +67,7 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
 
     Ok(quote! {
         #[doc(hidden)]
-        async fn #hidden_ident #generics (#hidden_params) -> ::reactive_ui::ComponentNode #hidden_where_clause #body
+        async fn #hidden_ident #generics (#hidden_params) -> ::reactive_ui::ComponentNode #hidden_where_clause #wrapped_body
         #sync_function
 
         #(#attrs)*

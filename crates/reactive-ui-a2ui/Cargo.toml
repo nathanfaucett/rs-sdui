@@ -10,6 +10,9 @@ repository.workspace = true
 categories = ["gui", "reactive"]
 keywords = ["a2ui", "reactive", "renderer", "ui"]
 
+[build-dependencies]
+sdui-codegen = { path = "../sdui-codegen" }
+
 [dependencies]
 a2ui.workspace = true
 reactive-ui = { path = "../reactive-ui" }
@@ -18,6 +21,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 futures.workspace = true
+reactive-ui = { path = "../reactive-ui", features = [] }
 
 [lints]
 workspace = true

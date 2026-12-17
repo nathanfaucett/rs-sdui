@@ -1710,6 +1710,7 @@ dependencies = [
  "a2ui",
  "futures",
  "reactive-ui",
+ "sdui-codegen",
  "serde",
  "serde_json",
 ]

@@ -6,6 +6,7 @@ use std::mem;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use crate::dynamic::Bound;
 use crate::platform::{MaybeSend, MaybeSync};
 use serde::Serialize;
 
@@ -251,6 +252,15 @@ impl<T> Signal<T> {
         }
     }
 
+    /// Bind this signal to a data-model path.
+    #[must_use]
+    pub fn bind(self, path: impl Into<String>) -> Bound<Self>
+    where
+        Self: Reactive,
+    {
+        Bound::new(path, self)
+    }
+
     fn notify_subscribers(&self) {
         let subscribers = read_lock(&self.inner.subscribers).clone();
         for subscriber in subscribers {
@@ -302,6 +312,15 @@ impl<T> ReadSignal<T> {
     {
         let read_only = self.clone();
         Derived::new(move || f(read_only.get()))
+    }
+
+    /// Bind this signal to a data-model path.
+    #[must_use]
+    pub fn bind(self, path: impl Into<String>) -> Bound<Self>
+    where
+        Self: Reactive,
+    {
+        Bound::new(path, self)
     }
 }
 
@@ -397,10 +416,18 @@ where
         read_lock(&self.inner.value).as_ref().unwrap().clone()
     }
 
+    /// Bind this derived signal to a data-model path.
+    #[must_use]
+    pub fn bind(self, path: impl Into<String>) -> Bound<Self>
+    where
+        Self: Reactive,
+    {
+        Bound::new(path, self)
+    }
+
     fn recompute_if_dirty(&self) {
         let is_dirty = *read_lock(&self.inner.dirty);
         let is_computing = *read_lock(&self.inner.computing);
-
         if is_dirty && !is_computing {
             *write_lock(&self.inner.computing) = true;
 

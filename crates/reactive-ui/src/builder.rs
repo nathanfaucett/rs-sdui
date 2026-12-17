@@ -323,6 +323,16 @@ pub struct NamedAssignment {
     pub assignment: IdAssignment,
 }
 
+impl<B> From<B> for ComponentNode
+where
+    B: ComponentBuilder<Props = B>,
+{
+    fn from(builder: B) -> Self {
+        let state = builder.create_state(&builder);
+        ComponentBuilder::build(&builder, &builder, &state)
+    }
+}
+
 /// Tree mirroring `ComponentNode` with `RenderId` assigned from static path + slot keys.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct IdAssignment {

@@ -12,16 +12,17 @@ use std::{
 use a2a::{Message, Part, Role, StreamResponse, Task, TaskState, TaskStatus};
 use a2a_server::{AgentExecutor, ExecutorContext, User};
 use a2ui::{
-    AgentToRendererMessage, CallAgentFunction, Component, FunctionCall, ProtocolVersion,
-    RendererCapabilities, RendererCapability, RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, FunctionCall, ProtocolVersion, RendererCapabilities,
+    RendererCapability, RendererToAgentMessage,
 };
 use a2ui_a2a::{
-    InMemorySessionStore, SduiExecutor, SessionFactory, SessionHandle, SessionKey, SessionStore,
-    decode_task, renderer_data_part, renderer_metadata,
+    InMemorySessionStore, InstanceApplication, ReactiveApplication, SduiExecutor, SessionFactory,
+    SessionFactoryFuture, SessionHandle, SessionKey, SessionStore, decode_task, renderer_data_part,
+    renderer_metadata,
 };
-use futures::StreamExt;
+use futures::{StreamExt, executor::block_on};
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application};
+use sdui_todo::{COMMAND_CATALOG_ID, TodoApp};
 use tokio::{
     spawn,
     sync::{Mutex, Notify},
@@ -47,31 +48,31 @@ fn metadata() -> HashMap<String, serde_json::Value> {
     renderer_metadata(&capabilities(), None).unwrap()
 }
 
-fn counted_application(
-    state: TodoApp,
-    evaluations: Arc<AtomicUsize>,
-) -> sdui::Application<TodoApp> {
-    sdui::Application::new(BASIC_CATALOG_ID, state, move |scope| {
-        evaluations.fetch_add(1, Ordering::SeqCst);
-        TodoApp::view(scope)
-    })
-}
-
-fn counted_factory(
-    evaluations: Arc<AtomicUsize>,
-) -> impl Fn() -> (sdui::Application<TodoApp>, RendererMessageProcessor) + Send + Sync + 'static {
-    move || {
-        (
-            counted_application(TodoApp::default(), Arc::clone(&evaluations)),
-            processor(),
-        )
+/// A session factory that mounts the todo application per session.
+fn factory() -> impl Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static {
+    |surface_id| {
+        let surface_id = surface_id.to_owned();
+        Box::pin(async move {
+            let (instance, app) = sdui_todo::mount(&surface_id)
+                .await
+                .map_err(|error| a2a::A2AError::internal(error.to_string()))?;
+            Ok((
+                Box::new(InstanceApplication::new(instance, app))
+                    as Box<dyn ReactiveApplication<TodoApp>>,
+                processor(),
+            ))
+        })
     }
 }
 
-fn invalid_application() -> sdui::Application<TodoApp> {
-    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), |_| {
-        sdui::Element::new(Component::new("", "Not a component"))
-    })
+/// Counts session mounts, not view evaluations: reactive views build once.
+fn counted_factory(
+    evaluations: Arc<AtomicUsize>,
+) -> impl Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static {
+    move |surface_id| {
+        evaluations.fetch_add(1, Ordering::SeqCst);
+        factory()(surface_id)
+    }
 }
 
 fn processor() -> RendererMessageProcessor {
@@ -133,31 +134,39 @@ fn renderer_message(message: RendererToAgentMessage) -> Message {
     message
 }
 
-fn assert_next_id(task: &Task, expected: u64) {
-    assert!(decode_task(task).messages.iter().any(|message| {
-        matches!(
-            message,
-            AgentToRendererMessage::UpdateDataModel(update)
-                if update.update_data_model.surface_id == SURFACE_ID
-                    && update.update_data_model.path.as_deref() == Some("/nextId")
-                    && update.update_data_model.value.as_u64() == Some(expected)
-        )
-    }));
+/// Asserts that a task added a todo with the expected ID and title.
+fn assert_task_title(task: &Task, id: u64, title: &str) {
+    let path = TodoApp::paths().todo(id).title();
+    assert!(
+        decode_task(task).messages.iter().any(|message| {
+            matches!(
+                message,
+                AgentToRendererMessage::UpdateDataModel(update)
+                    if update.update_data_model.surface_id == SURFACE_ID
+                        && update.update_data_model.path.as_deref() == Some(path.as_str())
+                        && update.update_data_model.value.as_str() == Some(title)
+            )
+        }),
+        "expected a data update for {path}"
+    );
 }
 
-fn surface_next_id(messages: &[AgentToRendererMessage]) -> u64 {
+/// The title of one task in the first snapshot's data model.
+fn surface_task_title(messages: &[AgentToRendererMessage], id: u64) -> Option<String> {
     let AgentToRendererMessage::CreateSurface(surface) = &messages[0] else {
         panic!("expected createSurface")
     };
-    surface
-        .create_surface
-        .data_model
-        .as_ref()
-        .unwrap()
-        .0
-        .get("nextId")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap()
+    serde_json::Value::Object(
+        surface
+            .create_surface
+            .data_model
+            .as_ref()
+            .unwrap()
+            .0
+            .clone(),
+    )
+    .pointer(TodoApp::paths().todo(id).title().as_str())
+    .and_then(|value| value.as_str().map(str::to_owned))
 }
 
 async fn execute(executor: &SduiExecutor<TodoApp>, task_id: &str, message: Message) -> Task {
@@ -247,9 +256,7 @@ async fn try_execute_identity(
 
 #[tokio::test]
 async fn executor_rejects_missing_authenticated_principal() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
-        (application(), processor())
-    });
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, factory());
     let failed = try_execute_identity(
         &executor,
         "task-unauthenticated",
@@ -298,12 +305,13 @@ async fn executor_supports_start_action_and_agent_function() {
         renderer_message(add_todo_message(SURFACE_ID)),
     )
     .await;
-    assert_next_id(&after_action, 2);
+    assert_task_title(&after_action, 1, "A2A task");
+    // The keyed list mounts the new row instead of re-emitting the surface.
     assert!(
         decode_task(&after_action)
             .messages
             .iter()
-            .all(|message| { !matches!(message, AgentToRendererMessage::UpdateComponents(_)) })
+            .any(|message| matches!(message, AgentToRendererMessage::UpdateComponents(_)))
     );
 
     let call = CallAgentFunction::new(
@@ -340,36 +348,45 @@ async fn registered_function_error_does_not_fall_back_to_an_application_command(
     let handler_calls = Arc::new(AtomicUsize::new(0));
     let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, {
         let handler_calls = Arc::clone(&handler_calls);
-        move || {
-            let mut inputs = vec![
-                Catalog::from_json(include_str!("../../sdui/tests/function/test_catalog.json"))
-                    .unwrap(),
-            ];
-            inputs.extend(
-                application()
-                    .export_catalogs()
-                    .unwrap()
-                    .into_iter()
-                    .map(|document| Catalog::from_value(document).unwrap()),
-            );
-            let catalogs = CatalogSet::new(inputs).unwrap();
-            let mut processor = RendererMessageProcessor::new(catalogs);
-            processor
-                .agent_functions_mut()
-                .register(COMMAND_CATALOG_ID, "addTodo", {
-                    let handler_calls = Arc::clone(&handler_calls);
-                    move |_args: serde_json::Value, _context| {
-                        handler_calls.fetch_add(1, Ordering::SeqCst);
-                        async {
-                            Err::<serde_json::Value, _>(a2ui::FunctionError {
-                                code: "UNKNOWN_FUNCTION".into(),
-                                message: "registered handler rejected the call".into(),
-                            })
+        move |surface_id| {
+            let handler_calls = Arc::clone(&handler_calls);
+            let surface_id = surface_id.to_owned();
+            Box::pin(async move {
+                let mut inputs = vec![
+                    Catalog::from_json(include_str!("../../sdui/tests/function/test_catalog.json"))
+                        .unwrap(),
+                ];
+                inputs.extend(
+                    sdui_todo::catalog_documents()
+                        .into_iter()
+                        .map(|document| Catalog::from_value(document).unwrap()),
+                );
+                let catalogs = CatalogSet::new(inputs).unwrap();
+                let mut processor = RendererMessageProcessor::new(catalogs);
+                processor
+                    .agent_functions_mut()
+                    .register(COMMAND_CATALOG_ID, "addTodo", {
+                        let handler_calls = Arc::clone(&handler_calls);
+                        move |_args: serde_json::Value, _context| {
+                            handler_calls.fetch_add(1, Ordering::SeqCst);
+                            async {
+                                Err::<serde_json::Value, _>(a2ui::FunctionError {
+                                    code: "UNKNOWN_FUNCTION".into(),
+                                    message: "registered handler rejected the call".into(),
+                                })
+                            }
                         }
-                    }
-                })
-                .unwrap();
-            (application(), processor)
+                    })
+                    .unwrap();
+                let (instance, app) = sdui_todo::mount(&surface_id)
+                    .await
+                    .map_err(|error| a2a::A2AError::internal(error.to_string()))?;
+                Ok((
+                    Box::new(InstanceApplication::new(instance, app))
+                        as Box<dyn ReactiveApplication<TodoApp>>,
+                    processor,
+                ))
+            })
         }
     });
     execute(&executor, "task-register-initial", text_message()).await;
@@ -396,11 +413,13 @@ async fn registered_function_error_does_not_fall_back_to_an_application_command(
     assert_eq!(handler_calls.load(Ordering::SeqCst), 1);
 }
 
-#[test]
-fn session_close_uses_mount_identity_without_reevaluating_the_template() {
+#[tokio::test]
+async fn session_close_uses_mount_identity_without_reevaluating_the_template() {
     let evaluations = Arc::new(AtomicUsize::new(0));
     let factory: SessionFactory<TodoApp> = Arc::new(counted_factory(Arc::clone(&evaluations)));
-    let session = a2ui_a2a::Session::from_factory(&factory, SURFACE_ID).unwrap();
+    let session = a2ui_a2a::Session::from_factory(&factory, SURFACE_ID)
+        .await
+        .unwrap();
     let messages = session.application.close();
     assert!(matches!(
         messages.as_slice(),
@@ -415,13 +434,16 @@ async fn failed_session_mount_publishes_nothing_and_is_not_cached() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, {
         let attempts = Arc::clone(&attempts);
-        move || {
-            let application = if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
-                invalid_application()
-            } else {
-                application()
-            };
-            (application, processor())
+        move |surface_id| {
+            let attempts = Arc::clone(&attempts);
+            let surface_id = surface_id.to_owned();
+            Box::pin(async move {
+                if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Err(a2a::A2AError::internal("invalid application"))
+                } else {
+                    factory()(&surface_id).await
+                }
+            })
         }
     });
 
@@ -469,21 +491,14 @@ impl SessionStore<TodoApp> for RecordingStore {
 async fn custom_session_store_receives_saved_state() {
     let store = RecordingStore::default();
     let saves = Arc::clone(&store.saves);
-    let executor = SduiExecutor::with_store(
-        BASIC_CATALOG_ID,
-        SURFACE_ID,
-        || (application(), processor()),
-        store,
-    );
+    let executor = SduiExecutor::with_store(BASIC_CATALOG_ID, SURFACE_ID, factory(), store);
     execute(&executor, "task-1", text_message()).await;
     assert_eq!(saves.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn sessions_are_independent_by_context_and_principal() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
-        (application(), processor())
-    });
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, factory());
     execute(&executor, "task-1", text_message()).await;
 
     let other_initial = execute_identity(
@@ -506,9 +521,9 @@ async fn sessions_are_independent_by_context_and_principal() {
             .as_ref()
             .unwrap()
             .0
-            .get("nextId")
-            .and_then(serde_json::Value::as_u64),
-        Some(1)
+            .get("draft")
+            .and_then(serde_json::Value::as_str),
+        Some("")
     );
 
     let first_add = execute(
@@ -517,7 +532,7 @@ async fn sessions_are_independent_by_context_and_principal() {
         renderer_message(add_todo_message(SURFACE_ID)),
     )
     .await;
-    assert_next_id(&first_add, 2);
+    assert_task_title(&first_add, 1, "A2A task");
 
     let other_add = execute_identity(
         &executor,
@@ -528,7 +543,7 @@ async fn sessions_are_independent_by_context_and_principal() {
         None,
     )
     .await;
-    assert_next_id(&other_add, 2);
+    assert_task_title(&other_add, 1, "A2A task");
 
     let alice_initial = execute_identity(
         &executor,
@@ -576,7 +591,7 @@ async fn sessions_are_independent_by_context_and_principal() {
     )
     .await;
     for task in [alice_add, bob_add] {
-        assert_next_id(&task, 2);
+        assert_task_title(&task, 1, "A2A task");
     }
 }
 
@@ -593,15 +608,17 @@ impl SessionStore<TodoApp> for RestoringStore {
         surface_id: &str,
         _factory: &SessionFactory<TodoApp>,
     ) -> Result<SessionHandle<TodoApp>, a2a::A2AError> {
-        let application = counted_application(
-            TodoApp {
-                next_id: 7,
-                ..TodoApp::default()
-            },
-            Arc::clone(&self.evaluations),
-        );
-        let session =
-            a2ui_a2a::Session::restore(application, processor(), surface_id, Some(self.timestamp))?;
+        let (instance, app) = block_on(sdui_todo::mount(surface_id)).expect("mount todo");
+        app.set(TodoApp {
+            next_id: 7,
+            ..TodoApp::default()
+        });
+        self.evaluations.fetch_add(1, Ordering::SeqCst);
+        let session = a2ui_a2a::Session::restore(
+            Box::new(InstanceApplication::new(instance, app)),
+            processor(),
+            Some(self.timestamp),
+        )?;
         Ok(Arc::new(Mutex::new(session)))
     }
 
@@ -623,7 +640,7 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
     let executor = SduiExecutor::with_store(
         BASIC_CATALOG_ID,
         SURFACE_ID,
-        || (application(), processor()),
+        factory(),
         RestoringStore {
             timestamp,
             evaluations: Arc::clone(&evaluations),
@@ -643,8 +660,10 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
             .as_ref()
             .unwrap()
             .0
-            .get("nextId"),
-        Some(&serde_json::Value::from(7))
+            .get("summary")
+            .and_then(|summary| summary.get("remainingText"))
+            .and_then(serde_json::Value::as_str),
+        Some("0 tasks remaining")
     );
     assert!(restored.status.timestamp.unwrap() > timestamp);
     assert_eq!(evaluations.load(Ordering::SeqCst), 1);
@@ -656,21 +675,20 @@ async fn restored_sessions_start_from_state_without_replaying_rpc() {
     )
     .await;
     let action_messages = decode_task(&after_action).messages;
-    assert_eq!(
-        action_messages
-            .iter()
-            .filter(|message| matches!(message, AgentToRendererMessage::CreateSurface(_)))
-            .count(),
-        1
-    );
+    // The restoring store mounts a fresh session per execute, so the answer
+    // starts with one authoritative surface that carries the new row.
     let AgentToRendererMessage::CreateSurface(after_surface) = &action_messages[0] else {
         panic!("expected the restored surface after the command")
     };
-    assert_eq!(
-        after_surface.create_surface.components,
-        surface.create_surface.components
+    assert_eq!(after_surface.create_surface.surface_id, SURFACE_ID);
+    // The new row mounts through an incremental update, not the snapshot.
+    assert!(
+        action_messages
+            .iter()
+            .any(|message| matches!(message, AgentToRendererMessage::UpdateComponents(_)))
     );
-    assert_next_id(&after_action, 8);
+    // The restored next ID is 7, so the first new task gets ID 7.
+    assert_task_title(&after_action, 7, "A2A task");
     assert_eq!(evaluations.load(Ordering::SeqCst), 2);
 }
 
@@ -797,7 +815,10 @@ async fn failed_saves_restore_renderer_calls_and_authoritative_surface() {
     assert_eq!(failed.status.state, TaskState::Failed);
     let recovered = execute(&executor, "task-5", text_message()).await;
     let recovered_messages = decode_task(&recovered).messages;
-    assert_eq!(surface_next_id(&recovered_messages), 2);
+    assert_eq!(
+        surface_task_title(&recovered_messages, 1).as_deref(),
+        Some("A2A task")
+    );
     assert_eq!(evaluations.load(Ordering::SeqCst), 1);
 }
 
@@ -838,12 +859,7 @@ async fn dropping_execution_wakes_later_cancellation() {
     let store = BlockingStore::default();
     let entered = Arc::clone(&store.entered);
     let block_next = Arc::clone(&store.block_next);
-    let executor = SduiExecutor::with_store(
-        BASIC_CATALOG_ID,
-        SURFACE_ID,
-        || (application(), processor()),
-        store,
-    );
+    let executor = SduiExecutor::with_store(BASIC_CATALOG_ID, SURFACE_ID, factory(), store);
     execute(&executor, "task-1", text_message()).await;
     block_next.store(true, Ordering::SeqCst);
 
@@ -891,9 +907,7 @@ async fn dropping_execution_wakes_later_cancellation() {
 
 #[tokio::test]
 async fn dropping_events_retains_output_for_cancellation() {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
-        (application(), processor())
-    });
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, factory());
     execute(&executor, "task-1", text_message()).await;
     let (context, task) = execution_context(
         "task-drop-events",
@@ -931,7 +945,7 @@ async fn dropping_events_retains_output_for_cancellation() {
     let Ok(StreamResponse::Task(canceled)) = &cancellation[0] else {
         panic!("expected canceled task")
     };
-    assert_next_id(canceled, 2);
+    assert_task_title(canceled, 1, "A2A task");
 }
 
 #[tokio::test]
@@ -940,12 +954,7 @@ async fn cancellation_before_session_acquisition_stops_function_work() {
     let entered = Arc::clone(&store.entered);
     let resume = Arc::clone(&store.resume);
     let block_next = Arc::clone(&store.block_next);
-    let executor = SduiExecutor::with_store(
-        BASIC_CATALOG_ID,
-        SURFACE_ID,
-        || (application(), processor()),
-        store,
-    );
+    let executor = SduiExecutor::with_store(BASIC_CATALOG_ID, SURFACE_ID, factory(), store);
     execute(&executor, "task-1", text_message()).await;
     block_next.store(true, Ordering::SeqCst);
 

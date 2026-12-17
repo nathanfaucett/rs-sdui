@@ -24,7 +24,7 @@ pub use metadata::{
 pub use server::{InMemoryTaskStoreFactory, SduiExecutor, SduiRequestHandler, TaskStoreFactory};
 #[cfg(feature = "server")]
 pub use session::{
-    InMemorySessionStore, Session, SessionFactory, SessionHandle, SessionIdentity, SessionKey,
-    SessionStore,
+    InMemorySessionStore, InstanceApplication, ReactiveApplication, Session, SessionFactory,
+    SessionFactoryFuture, SessionHandle, SessionIdentity, SessionKey, SessionStore,
 };
 pub use task::{decode_task, decode_tasks};

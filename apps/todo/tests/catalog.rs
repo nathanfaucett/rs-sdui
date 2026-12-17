@@ -83,6 +83,7 @@ fn catalog_documents_cover_the_view_and_every_command() {
     ] {
         assert!(functions.contains_key(name), "missing {name}");
         assert_eq!(functions[name]["properties"]["@call"]["const"], json!(name));
+        assert_eq!(functions[name]["returnType"], json!("void"));
     }
 }
 

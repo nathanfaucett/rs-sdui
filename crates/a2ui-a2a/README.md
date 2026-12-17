@@ -2,7 +2,7 @@
 
 Native Rust bindings for **official A2UI v1.0 over official A2A v1 JSON-RPC**.
 
-The crate maps standard A2UI messages to A2A `DataPart` arrays with `metadata.mimeType = "application/a2ui+json"`. It adds no custom envelope, message field, compatibility transform, or parallel protocol. The unmounted `Application<S>` remains transport-independent and contains no surface ID or component IDs.
+The crate maps standard A2UI messages to A2A `DataPart` arrays with `metadata.mimeType = "application/a2ui+json"`. It adds no custom envelope, message field, compatibility transform, or parallel protocol. A session mounts one reactive application: `ReactiveApplication<S>`, usually `InstanceApplication` wrapping a `ReactiveInstance`, its renderer, and its state signal. The mounted instance is the surface-identity owner and contains no A2A transport.
 
 ## Features
 
@@ -13,7 +13,7 @@ Default features are empty.
 
 ## Server contract
 
-Construct `SduiExecutor` with a catalog ID, an explicit surface ID, an application factory, and an optional `SessionStore`. The executor is the mount-identity owner: it passes that exact surface ID into every new and restored application mount. A2A transport and renderer adapters consume standard messages and never rewrite or independently generate surface identity. Build `SduiRequestHandler` with its Agent Card capabilities and an identity resolver.
+Construct `SduiExecutor` with a catalog ID, an explicit surface ID, an application factory, and an optional `SessionStore`. The factory receives the surface ID and returns a `ReactiveApplication<S>` plus a fresh `RendererMessageProcessor`. The executor is the mount-identity owner: it passes that exact surface ID into every new and restored application mount. A2A transport and renderer adapters consume standard messages and never rewrite or independently generate surface identity. Build `SduiRequestHandler` with its Agent Card capabilities and an identity resolver.
 
 The identity resolver receives official `ServiceParams` and the requested tenant. It must:
 
@@ -48,10 +48,10 @@ A durable task store restores task reads and history. It does not restore active
 - `get_or_create` returns a live session or restores one through `Session::restore`.
 - `save` atomically persists application state and the last timestamp.
 - Do not persist initial messages, the RPC outbox, or pending function calls.
-- Restore state into an unmounted `Application<S>` and a fresh `RendererMessageProcessor`.
-- `Session::restore` mounts with the executor-supplied surface ID, emits one authoritative initial surface, and creates an empty RPC outbox.
-- Mounted components stay fixed and catalog commands remain independent of component IDs. Commands emit only data-model updates before their correlated function response. Standard events have no high-level state effect. Recovery snapshots reuse the same component definitions with current state and do not replay calls.
-- Before execution, the executor routes a catalog call to `MountedApplication::handle_message` only when the general `RendererMessageProcessor` has no registered handler for that exact catalog function. A registered processor handler owns the call even when it returns `UNKNOWN_FUNCTION`; its response is preserved and the application command does not run afterward. Unregistered application commands and existing processor agent functions retain standard message shapes.
+- Restore state into a mounted application: replace the state signal of the instance the factory returned, then call `Session::restore` with a fresh `RendererMessageProcessor`.
+- `Session::restore` emits one authoritative initial surface from the current snapshot and creates an empty RPC outbox.
+- Signal updates emit standard `updateComponents` and `updateDataModel`; catalog commands emit data-model updates before their correlated function response. Recovery snapshots rebuild the tree without re-evaluating templates and never replay calls.
+- Before execution, the executor routes a catalog call to `ReactiveApplication::handle_message` only when the general `RendererMessageProcessor` has no registered handler for that exact catalog function. Calls addressed to a different surface are rejected with `INVALID_FUNCTION_CALL`. A registered processor handler owns the call even when it returns `UNKNOWN_FUNCTION`; its response is preserved and the application command does not run afterward. Unregistered application commands and existing processor agent functions retain standard message shapes.
 
 A failed save restores unsent initial messages and queued renderer calls. The next turn emits an authoritative surface when required.
 

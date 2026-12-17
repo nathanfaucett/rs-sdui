@@ -14,7 +14,17 @@ categories = ["api-bindings"]
 [features]
 default = []
 client = ["dep:a2a-client", "dep:async-trait"]
-server = ["dep:a2a-server", "dep:async-trait", "dep:chrono", "dep:futures", "dep:sdui", "dep:tokio", "dep:tracing"]
+server = [
+    "dep:a2a-server",
+    "dep:async-trait",
+    "dep:chrono",
+    "dep:futures",
+    "dep:reactive-ui",
+    "dep:reactive-ui-a2ui",
+    "dep:sdui",
+    "dep:tokio",
+    "dep:tracing",
+]
 
 [dependencies]
 a2a.workspace = true
@@ -24,6 +34,8 @@ a2ui.workspace = true
 async-trait = { version = "0.1", optional = true }
 chrono = { version = "0.4", optional = true }
 futures = { workspace = true, optional = true }
+reactive-ui = { path = "../reactive-ui", optional = true }
+reactive-ui-a2ui = { path = "../reactive-ui-a2ui", optional = true }
 sdui = { workspace = true, features = ["function"], optional = true }
 serde.workspace = true
 serde_json.workspace = true
@@ -36,6 +48,8 @@ a2a-server.workspace = true
 async-trait = "0.1"
 axum = "0.8"
 futures.workspace = true
+reactive-ui = { path = "../reactive-ui" }
+reactive-ui-a2ui = { path = "../reactive-ui-a2ui" }
 sdui = { workspace = true, features = ["function"] }
 sdui-todo = { path = "../../apps/todo" }
 tokio.workspace = true

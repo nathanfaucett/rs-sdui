@@ -59,7 +59,10 @@ fn function_observes_cancellation() {
     let result = block_on(registry().execute("server", "saveCount", json!({"value": 3}), context));
 
     assert!(!result.success);
-    assert_eq!(result.error.as_deref(), Some("function call cancelled"));
+    assert_eq!(
+        result.error.map(|error| error.message).as_deref(),
+        Some("function call cancelled")
+    );
     assert_eq!(app.calls.load(Ordering::Relaxed), 0);
 }
 
@@ -75,7 +78,7 @@ fn registry_is_per_mount_and_reports_unknown_functions() {
 
     assert!(!result.success);
     assert_eq!(
-        result.error.as_deref(),
+        result.error.map(|error| error.message).as_deref(),
         Some("unknown function server/saveCount")
     );
 }

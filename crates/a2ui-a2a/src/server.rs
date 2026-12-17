@@ -26,16 +26,13 @@ use futures::{
     StreamExt,
     stream::{self, BoxStream},
 };
-use sdui::{
-    Application,
-    function::{Dispatch, PendingFunctionCall, RendererMessageProcessor},
-};
+use sdui::function::{Dispatch, PendingFunctionCall, RendererMessageProcessor};
 use serde::Serialize;
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 use crate::{
-    BindingError, InMemorySessionStore, Session, SessionFactory, SessionIdentity, SessionKey,
-    SessionStore, agent_extension, read_renderer_capabilities,
+    BindingError, InMemorySessionStore, Session, SessionFactory, SessionFactoryFuture,
+    SessionIdentity, SessionKey, SessionStore, agent_extension, read_renderer_capabilities,
 };
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -96,7 +93,7 @@ impl<S> fmt::Debug for SduiExecutor<S> {
 impl<S: Serialize + Send + Sync + 'static> SduiExecutor<S> {
     pub fn new<F>(catalog_id: impl Into<String>, surface_id: impl Into<String>, factory: F) -> Self
     where
-        F: Fn() -> (Application<S>, RendererMessageProcessor) + Send + Sync + 'static,
+        F: Fn(&str) -> SessionFactoryFuture<S> + Send + Sync + 'static,
     {
         Self::with_store(
             catalog_id,
@@ -113,7 +110,7 @@ impl<S: Serialize + Send + Sync + 'static> SduiExecutor<S> {
         store: impl SessionStore<S>,
     ) -> Self
     where
-        F: Fn() -> (Application<S>, RendererMessageProcessor) + Send + Sync + 'static,
+        F: Fn(&str) -> SessionFactoryFuture<S> + Send + Sync + 'static,
     {
         Self {
             store: Arc::new(store),
@@ -1153,7 +1150,13 @@ async fn execute_runtime<S: Serialize + Send + Sync + 'static>(
         runtime.initial_messages = previous_initial;
         runtime.outbox = previous_outbox;
         if !output.is_empty() {
-            runtime.initial_messages = Some(runtime.application.snapshot());
+            runtime.initial_messages = match runtime.application.snapshot() {
+                Ok(messages) => Some(messages),
+                Err(error) => {
+                    tracing::warn!(error = %error, "A2UI snapshot after failed save failed");
+                    None
+                }
+            };
         }
         drop(runtime);
         return ExecutionResult::error(&ctx, &error);

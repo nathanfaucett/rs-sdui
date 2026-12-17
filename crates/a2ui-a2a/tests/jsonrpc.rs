@@ -21,12 +21,12 @@ use a2ui::{
     RendererCapabilities, RendererCapability, RendererToAgentMessage,
 };
 use a2ui_a2a::{
-    A2uiClient, SduiExecutor, SduiRequestHandler, SessionIdentity, SessionKey,
-    decode_agent_messages, decode_task,
+    A2uiClient, InstanceApplication, ReactiveApplication, SduiExecutor, SduiRequestHandler,
+    SessionFactoryFuture, SessionIdentity, SessionKey, decode_agent_messages, decode_task,
 };
 use futures::{StreamExt, future::join_all};
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_todo::{COMMAND_CATALOG_ID, TodoApp, application};
+use sdui_todo::{COMMAND_CATALOG_ID, TodoApp};
 use tokio::{join, net::TcpListener, sync::Notify, task::JoinHandle, time::timeout};
 
 const CONTEXT_ID: &str = "jsonrpc-context";
@@ -54,11 +54,53 @@ fn catalogs() -> CatalogSet {
     .unwrap()
 }
 
-fn counted_application(evaluations: Arc<AtomicUsize>) -> sdui::Application<TodoApp> {
-    sdui::Application::new(BASIC_CATALOG_ID, TodoApp::default(), move |scope| {
+/// A session factory that mounts the todo application per session.
+fn factory() -> impl Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static {
+    |surface_id| {
+        let surface_id = surface_id.to_owned();
+        Box::pin(async move {
+            let (instance, app) = sdui_todo::mount(&surface_id)
+                .await
+                .map_err(|error| a2a::A2AError::internal(error.to_string()))?;
+            Ok((
+                Box::new(InstanceApplication::new(instance, app))
+                    as Box<dyn ReactiveApplication<TodoApp>>,
+                processor(),
+            ))
+        })
+    }
+}
+
+/// Counts session mounts, not view evaluations: reactive views build once.
+fn counted_factory(
+    evaluations: Arc<AtomicUsize>,
+) -> impl Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static {
+    move |surface_id| {
         evaluations.fetch_add(1, Ordering::SeqCst);
-        TodoApp::view(scope)
-    })
+        factory()(surface_id)
+    }
+}
+
+/// A session factory whose shared function blocks on the test gate.
+fn gated_factory(
+    started: Arc<Notify>,
+    gate: Arc<Notify>,
+) -> impl Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static {
+    move |surface_id| {
+        let started = Arc::clone(&started);
+        let gate = Arc::clone(&gate);
+        let surface_id = surface_id.to_owned();
+        Box::pin(async move {
+            let (instance, app) = sdui_todo::mount(&surface_id)
+                .await
+                .map_err(|error| a2a::A2AError::internal(error.to_string()))?;
+            Ok((
+                Box::new(InstanceApplication::new(instance, app))
+                    as Box<dyn ReactiveApplication<TodoApp>>,
+                gated_processor(Arc::clone(&started), Arc::clone(&gate)),
+            ))
+        })
+    }
 }
 
 fn processor() -> RendererMessageProcessor {
@@ -168,14 +210,14 @@ fn client(endpoint: impl Into<String>) -> A2uiClient {
 }
 
 async fn serve_application() -> (JoinHandle<()>, String, SduiExecutor<TodoApp>) {
-    serve_application_with_factory(|| (application(), processor())).await
+    serve_application_with_factory(factory()).await
 }
 
 async fn serve_application_with_factory<F>(
     factory: F,
 ) -> (JoinHandle<()>, String, SduiExecutor<TodoApp>)
 where
-    F: Fn() -> (sdui::Application<TodoApp>, RendererMessageProcessor) + Send + Sync + 'static,
+    F: Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static,
 {
     serve_application_with_identity(factory, verify_test_credential).await
 }
@@ -185,7 +227,7 @@ async fn serve_application_with_identity<F, R>(
     resolver: R,
 ) -> (JoinHandle<()>, String, SduiExecutor<TodoApp>)
 where
-    F: Fn() -> (sdui::Application<TodoApp>, RendererMessageProcessor) + Send + Sync + 'static,
+    F: Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static,
     R: Fn(&ServiceParams, Option<&str>) -> Result<SessionIdentity, a2a::A2AError>
         + Send
         + Sync
@@ -287,7 +329,8 @@ async fn jsonrpc_streaming_supports_start_action_and_agent_function() {
         matches!(
             message,
             AgentToRendererMessage::UpdateDataModel(update)
-                if update.update_data_model.path.as_deref() == Some("/nextId")
+                if update.update_data_model.path.as_deref() == Some("/todos/1/title")
+                    && update.update_data_model.value.as_str() == Some("JSON-RPC task")
         )
     }));
 
@@ -363,17 +406,9 @@ async fn jsonrpc_renderer_function_round_trip_and_recovery_skips_replay() {
 async fn jsonrpc_cancel_stops_blocked_work_and_notifies_subscribers() {
     let started = Arc::new(Notify::new());
     let gate = Arc::new(Notify::new());
-    let (server, endpoint, executor) = serve_application_with_factory({
-        let started = Arc::clone(&started);
-        let gate = Arc::clone(&gate);
-        move || {
-            (
-                application(),
-                gated_processor(Arc::clone(&started), Arc::clone(&gate)),
-            )
-        }
-    })
-    .await;
+    let (server, endpoint, executor) =
+        serve_application_with_factory(gated_factory(Arc::clone(&started), Arc::clone(&gate)))
+            .await;
     let client = Arc::new(client(endpoint));
     client.start(CONTEXT_ID).await.unwrap();
     let pending = executor
@@ -414,8 +449,8 @@ async fn jsonrpc_cancel_stops_blocked_work_and_notifies_subscribers() {
             matches!(
                 message,
                 AgentToRendererMessage::UpdateDataModel(update)
-                    if update.update_data_model.path.as_deref() == Some("/nextId")
-                        && update.update_data_model.value.as_f64() == Some(2.0)
+                    if update.update_data_model.path.as_deref() == Some("/todos/1/title")
+                        && update.update_data_model.value.as_str() == Some("JSON-RPC task")
             )
         }));
         assert!(canceled_messages.iter().any(|message| {
@@ -461,17 +496,9 @@ async fn jsonrpc_cancel_stops_blocked_work_and_notifies_subscribers() {
 async fn jsonrpc_recovery_paginates_in_commit_order() {
     let started = Arc::new(Notify::new());
     let gate = Arc::new(Notify::new());
-    let (server, endpoint, _executor) = serve_application_with_factory({
-        let started = Arc::clone(&started);
-        let gate = Arc::clone(&gate);
-        move || {
-            (
-                application(),
-                gated_processor(Arc::clone(&started), Arc::clone(&gate)),
-            )
-        }
-    })
-    .await;
+    let (server, endpoint, _executor) =
+        serve_application_with_factory(gated_factory(Arc::clone(&started), Arc::clone(&gate)))
+            .await;
     let client = Arc::new(client(endpoint));
     client.start(CONTEXT_ID).await.unwrap();
 
@@ -495,19 +522,29 @@ async fn jsonrpc_recovery_paginates_in_commit_order() {
     assert_eq!(tasks.len(), 102);
     let recovered = client.snapshot(CONTEXT_ID).await.unwrap();
 
-    let next_ids: Vec<f64> = recovered
+    // Every turn adds one task. Commit order is the order of the data updates.
+    let added: Vec<(u64, String)> = recovered
         .messages
         .iter()
         .filter_map(|message| match message {
-            AgentToRendererMessage::UpdateDataModel(update)
-                if update.update_data_model.path.as_deref() == Some("/nextId") =>
-            {
-                update.update_data_model.value.as_f64()
+            AgentToRendererMessage::UpdateDataModel(update) => {
+                let path = update.update_data_model.path.as_deref()?;
+                let id = path
+                    .strip_prefix("/todos/")?
+                    .strip_suffix("/title")?
+                    .parse::<u64>()
+                    .ok()?;
+                Some((id, update.update_data_model.value.as_str()?.to_owned()))
             }
             _ => None,
         })
         .collect();
-    assert_eq!(next_ids, (2..=102).map(f64::from).collect::<Vec<_>>());
+    assert_eq!(
+        added,
+        (1..=101)
+            .map(|id| (id, format!("task-{}", id - 1)))
+            .collect::<Vec<_>>()
+    );
 
     let stream = client
         .send_stream(CONTEXT_ID, &[function_message()], None)
@@ -531,17 +568,9 @@ async fn jsonrpc_recovery_paginates_in_commit_order() {
 async fn jsonrpc_cross_principal_cancel_does_not_stop_active_work() {
     let started = Arc::new(Notify::new());
     let gate = Arc::new(Notify::new());
-    let (server, endpoint, _executor) = serve_application_with_factory({
-        let started = Arc::clone(&started);
-        let gate = Arc::clone(&gate);
-        move || {
-            (
-                application(),
-                gated_processor(Arc::clone(&started), Arc::clone(&gate)),
-            )
-        }
-    })
-    .await;
+    let (server, endpoint, _executor) =
+        serve_application_with_factory(gated_factory(Arc::clone(&started), Arc::clone(&gate)))
+            .await;
     let alice = client(endpoint.clone());
     let bob = authenticated_client(endpoint, "bob");
     alice.start(CONTEXT_ID).await.unwrap();
@@ -598,15 +627,14 @@ async fn jsonrpc_failed_execution_is_terminal_and_recoverable() {
 #[tokio::test]
 async fn jsonrpc_identity_is_resolved_once_per_request() {
     let calls = Arc::new(AtomicUsize::new(0));
-    let (server, endpoint, _executor) =
-        serve_application_with_identity(|| (application(), processor()), {
-            let calls = Arc::clone(&calls);
-            move |params, tenant| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                verify_test_credential(params, tenant)
-            }
-        })
-        .await;
+    let (server, endpoint, _executor) = serve_application_with_identity(factory(), {
+        let calls = Arc::clone(&calls);
+        move |params, tenant| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            verify_test_credential(params, tenant)
+        }
+    })
+    .await;
     client(endpoint).start(CONTEXT_ID).await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     server.abort();
@@ -660,11 +688,8 @@ async fn jsonrpc_identity_and_tenant_isolate_task_history() {
 #[tokio::test]
 async fn jsonrpc_application_round_trip_and_recovery() {
     let evaluations = Arc::new(AtomicUsize::new(0));
-    let (server, endpoint, _executor) = serve_application_with_factory({
-        let evaluations = Arc::clone(&evaluations);
-        move || (counted_application(Arc::clone(&evaluations)), processor())
-    })
-    .await;
+    let (server, endpoint, _executor) =
+        serve_application_with_factory(counted_factory(Arc::clone(&evaluations))).await;
     let client = client(endpoint);
     let initial = client.start(CONTEXT_ID).await.unwrap();
     let initial_messages = decode_task(&initial).messages;
@@ -672,7 +697,6 @@ async fn jsonrpc_application_round_trip_and_recovery() {
         panic!("expected initial createSurface")
     };
     assert_eq!(surface.create_surface.surface_id, SURFACE_ID);
-    let initial_components = surface.create_surface.components.clone();
     let after_action = client
         .send(CONTEXT_ID, &[add_todo_message()], None)
         .await
@@ -683,13 +707,15 @@ async fn jsonrpc_application_round_trip_and_recovery() {
             message,
             AgentToRendererMessage::UpdateDataModel(update)
                 if update.update_data_model.surface_id == SURFACE_ID
-                    && update.update_data_model.path.as_deref() == Some("/nextId")
+                    && update.update_data_model.path.as_deref() == Some("/todos/1/title")
+                    && update.update_data_model.value.as_str() == Some("JSON-RPC task")
         )
     }));
+    // The keyed list mounts the new row instead of re-emitting the surface.
     assert!(
         action_messages
             .iter()
-            .all(|message| !matches!(message, AgentToRendererMessage::UpdateComponents(_)))
+            .any(|message| matches!(message, AgentToRendererMessage::UpdateComponents(_)))
     );
 
     let after_call = client
@@ -716,9 +742,12 @@ async fn jsonrpc_application_round_trip_and_recovery() {
         .collect::<Vec<_>>();
     assert_eq!(recovered_surfaces.len(), 1);
     assert_eq!(recovered_surfaces[0].create_surface.surface_id, SURFACE_ID);
-    assert_eq!(
-        recovered_surfaces[0].create_surface.components,
-        initial_components
+    // The recovered history mounts the new row through an incremental update.
+    assert!(
+        recovered
+            .messages
+            .iter()
+            .any(|message| matches!(message, AgentToRendererMessage::UpdateComponents(_)))
     );
     assert!(
         recovered

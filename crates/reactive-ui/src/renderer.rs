@@ -18,6 +18,13 @@ pub trait Renderer<R: Reactive>: MaybeSend + MaybeSync {
     /// Standard message type produced by this renderer.
     type Message: Clone + Debug + Send + Sync;
 
+    /// The mounted surface ID, when the renderer has one.
+    ///
+    /// Instances reject function calls addressed to a different surface.
+    fn surface_id(&self) -> Option<&str> {
+        None
+    }
+
     /// Process a render input and produce output.
     ///
     /// This is a pure function: given the same input, it should produce the same output.

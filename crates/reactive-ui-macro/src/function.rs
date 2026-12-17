@@ -5,6 +5,7 @@ use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::{Expr, ExprLit, FnArg, ItemFn, Lit, LitStr, MetaNameValue, Pat, ReturnType, Token, Type};
 
+#[allow(clippy::too_many_lines, reason = "one macro expansion pipeline")]
 pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
     let catalog = parse_catalog(args)?;
     let function = syn::parse2::<ItemFn>(input)?;
@@ -55,6 +56,7 @@ pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream>
         &camel_case(&function_ident.to_string()),
         function_ident.span(),
     );
+    let return_type = declared_return_type(&function.sig.output);
 
     Ok(quote! {
         // Handlers stay async by contract, even when a body never awaits.
@@ -85,6 +87,10 @@ pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream>
 
             fn name(&self) -> &'static str {
                 #wire_name
+            }
+
+            fn return_type(&self) -> &'static str {
+                #return_type
             }
 
             fn execute(
@@ -145,6 +151,39 @@ fn parse_catalog(args: TokenStream) -> syn::Result<LitStr> {
         ));
     };
     Ok(catalog.clone())
+}
+
+/// The declared result shape inferred from the `Ok` type.
+///
+/// Scalars, lists, and unit map to their precise shapes. Every other type is
+/// declared as `object`, which covers application structs; handlers returning
+/// other JSON shapes should use a typed struct instead of a dynamic value.
+fn declared_return_type(output: &ReturnType) -> &'static str {
+    let ReturnType::Type(_, ty) = output else {
+        return "object";
+    };
+    match ty.as_ref() {
+        Type::Tuple(tuple) if tuple.elems.is_empty() => "void",
+        Type::Path(path) => {
+            let Some(segment) = path.path.segments.last() else {
+                return "object";
+            };
+            match segment.ident.to_string().as_str() {
+                "String" | "str" | "char" | "Cow" => "string",
+                "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64"
+                | "u128" | "usize" | "f32" | "f64" => "number",
+                "bool" => "boolean",
+                "Vec" | "VecDeque" | "HashSet" | "BTreeSet" | "LinkedList" => "array",
+                _ => "object",
+            }
+        }
+        Type::Reference(reference) => match reference.elem.as_ref() {
+            Type::Path(path) if path.path.is_ident("str") => "string",
+            _ => "object",
+        },
+        Type::Slice(_) => "array",
+        _ => "object",
+    }
 }
 
 fn is_result(output: &ReturnType) -> bool {

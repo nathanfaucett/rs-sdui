@@ -60,6 +60,14 @@ where
     /// Camel-case function name used on the wire.
     fn name(&self) -> &'static str;
 
+    /// Declared JSON result shape used in catalog documents.
+    ///
+    /// One of `void`, `string`, `number`, `boolean`, `array`, or `object`.
+    /// The macro infers the shape from the handler's `Ok` type.
+    fn return_type(&self) -> &'static str {
+        "object"
+    }
+
     /// Deserialize arguments and execute the function.
     fn execute(&self, args: Value, context: FunctionContext<C>) -> FunctionFuture;
 
@@ -196,11 +204,12 @@ where
     #[must_use]
     pub fn catalog_documents(&self) -> Vec<Value> {
         let mut catalogs = BTreeMap::<&str, serde_json::Map<String, Value>>::new();
-        for (catalog, name) in self.handlers.keys() {
+        for ((catalog, name), handler) in &self.handlers {
             catalogs.entry(catalog).or_default().insert(
                 (*name).to_owned(),
                 serde_json::json!({
                     "type": "object",
+                    "returnType": handler.return_type(),
                     "properties": {
                         "@call": {"const": name},
                         "args": {"type": "object"},
@@ -212,10 +221,17 @@ where
         catalogs
             .into_iter()
             .map(|(catalog, functions)| {
+                // Standard catalogs resolve FunctionCall against
+                // `$defs/anyFunction`, so every declaration is referenced.
+                let any_function = functions
+                    .keys()
+                    .map(|name| serde_json::json!({"$ref": format!("#/functions/{name}")}))
+                    .collect::<Vec<_>>();
                 serde_json::json!({
                     "catalogId": catalog,
                     "protocolVersion": "1.0",
                     "functions": functions,
+                    "$defs": {"anyFunction": {"oneOf": any_function}},
                 })
             })
             .collect()

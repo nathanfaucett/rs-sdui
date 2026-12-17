@@ -554,6 +554,22 @@ where
                 Ok(output.messages)
             }
             a2ui::RendererToAgentMessage::CallAgentFunction(call) => {
+                if let Some(expected) = self.renderer.surface_id()
+                    && call.call_agent_function.surface_id() != expected
+                {
+                    let correlation_id = call.call_agent_function.function_call_id().to_owned();
+                    let output = self.render(vec![ComponentMessage::FunctionResponse {
+                        correlation_id,
+                        result: FunctionResult::failure(a2ui::FunctionError {
+                            code: "INVALID_FUNCTION_CALL".to_string(),
+                            message: format!(
+                                "call targets surface {}, but this instance mounts {expected}",
+                                call.call_agent_function.surface_id()
+                            ),
+                        }),
+                    }])?;
+                    return Ok(output.messages);
+                }
                 let function = call.call_agent_function.call_function();
                 let Some(executor) = self.functions.clone() else {
                     return Ok(Vec::new());
@@ -586,6 +602,12 @@ where
     #[must_use]
     pub const fn initial_output(&self) -> &RenderOutput<R::Message> {
         &self.initial_output
+    }
+
+    /// The pure renderer driving this instance.
+    #[must_use]
+    pub const fn renderer(&self) -> &R {
+        &self.renderer
     }
 
     /// Current component state.

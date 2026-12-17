@@ -569,14 +569,14 @@ pub struct FunctionCall {
 }
 
 /// Function call result.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FunctionResult {
     /// Whether the call succeeded.
     pub success: bool,
     /// Result value (if success).
     pub value: Option<Value>,
-    /// Error message (if failure).
-    pub error: Option<String>,
+    /// Standard error code and message (if failure).
+    pub error: Option<a2ui::FunctionError>,
 }
 
 impl FunctionResult {
@@ -590,12 +590,21 @@ impl FunctionResult {
         }
     }
 
-    /// Create an error result.
+    /// Create an error result with the generic `FUNCTION_ERROR` code.
     pub fn error(error: impl Into<String>) -> Self {
+        Self::failure(a2ui::FunctionError {
+            code: "FUNCTION_ERROR".to_string(),
+            message: error.into(),
+        })
+    }
+
+    /// Create an error result with a standard error code.
+    #[must_use]
+    pub const fn failure(error: a2ui::FunctionError) -> Self {
         Self {
             success: false,
             value: None,
-            error: Some(error.into()),
+            error: Some(error),
         }
     }
 }
@@ -836,7 +845,9 @@ mod tests {
         let error = FunctionResult::error("something failed");
         assert!(!error.success);
         assert!(error.value.is_none());
-        assert_eq!(error.error, Some("something failed".to_string()));
+        let failure = error.error.expect("failure carries an error");
+        assert_eq!(failure.code, "FUNCTION_ERROR");
+        assert_eq!(failure.message, "something failed");
     }
 
     /// Test `ReactiveBinding` creation.

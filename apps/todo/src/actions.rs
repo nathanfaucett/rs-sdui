@@ -3,7 +3,7 @@
 use crate::state::{Filter, Summary, Todo, TodoPaths};
 
 /// One todo list.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TodoApp {
     pub draft: String,
@@ -12,6 +12,18 @@ pub struct TodoApp {
     pub next_id: u64,
     #[serde(default)]
     pub summary: Summary,
+}
+
+impl Default for TodoApp {
+    fn default() -> Self {
+        Self {
+            draft: String::new(),
+            todos: Vec::new(),
+            filter: Filter::default(),
+            next_id: 1,
+            summary: Summary::default(),
+        }
+    }
 }
 
 impl TodoApp {

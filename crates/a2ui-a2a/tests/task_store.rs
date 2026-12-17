@@ -16,10 +16,11 @@ use a2a_server::{
 };
 use a2ui::{RendererCapabilities, RendererCapability};
 use a2ui_a2a::{
-    SduiExecutor, SduiRequestHandler, SessionIdentity, TaskStoreFactory, renderer_metadata,
+    InstanceApplication, ReactiveApplication, SduiExecutor, SduiRequestHandler,
+    SessionFactoryFuture, SessionIdentity, TaskStoreFactory, renderer_metadata,
 };
 use sdui::function::{Catalog, CatalogSet, RendererMessageProcessor};
-use sdui_todo::{TodoApp, application};
+use sdui_todo::TodoApp;
 use tokio::time::timeout;
 
 const BASIC_CATALOG_ID: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
@@ -129,11 +130,26 @@ fn processor() -> RendererMessageProcessor {
     RendererMessageProcessor::new(catalogs)
 }
 
+/// A session factory that mounts the todo application per session.
+fn session_factory() -> impl Fn(&str) -> SessionFactoryFuture<TodoApp> + Send + Sync + 'static {
+    |surface_id| {
+        let surface_id = surface_id.to_owned();
+        Box::pin(async move {
+            let (instance, app) = sdui_todo::mount(&surface_id)
+                .await
+                .map_err(|error| a2a::A2AError::internal(error.to_string()))?;
+            Ok((
+                Box::new(InstanceApplication::new(instance, app))
+                    as Box<dyn ReactiveApplication<TodoApp>>,
+                processor(),
+            ))
+        })
+    }
+}
+
 fn handler(factory: impl TaskStoreFactory) -> SduiRequestHandler<TodoApp> {
-    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, || {
-        (application(), processor())
-    })
-    .with_identity_resolver(|_, _| Ok(SessionIdentity::new("alice", Some("tenant-a"))));
+    let executor = SduiExecutor::new(BASIC_CATALOG_ID, SURFACE_ID, session_factory())
+        .with_identity_resolver(|_, _| Ok(SessionIdentity::new("alice", Some("tenant-a"))));
     SduiRequestHandler::with_task_store_factory(executor, AgentCapabilities::default(), factory)
 }
 

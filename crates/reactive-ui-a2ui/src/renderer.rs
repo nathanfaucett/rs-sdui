@@ -40,6 +40,12 @@ impl A2uiRenderer {
         }
     }
 
+    /// The surface this renderer emits messages for.
+    #[must_use]
+    pub fn surface_id(&self) -> &str {
+        &self.surface_id
+    }
+
     /// Control whether remove and replace may orphan old component definitions.
     #[must_use]
     pub const fn allow_orphan_components(mut self, allow: bool) -> Self {
@@ -244,12 +250,10 @@ impl A2uiRenderer {
         } else {
             FunctionResponse::failure(
                 correlation_id,
-                FunctionError {
+                result.error.unwrap_or_else(|| FunctionError {
                     code: "FUNCTION_ERROR".to_string(),
-                    message: result
-                        .error
-                        .unwrap_or_else(|| "function call failed".to_string()),
-                },
+                    message: "function call failed".to_string(),
+                }),
             )
         };
         output.push(A2uiMessage::Agent(response.into_agent_message()));
@@ -268,6 +272,10 @@ impl A2uiRenderer {
 
 impl Renderer<ErasedReactive> for A2uiRenderer {
     type Message = A2uiMessage;
+
+    fn surface_id(&self) -> Option<&str> {
+        Some(self.surface_id.as_str())
+    }
 
     fn render(&self, input: RenderInput) -> Result<RenderOutput<Self::Message>, RenderError> {
         let mut assignment = input.assignment;

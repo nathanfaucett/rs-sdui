@@ -105,6 +105,8 @@ dependencies = [
  "axum",
  "chrono",
  "futures",
+ "reactive-ui",
+ "reactive-ui-a2ui",
  "sdui",
  "sdui-todo",
  "serde",

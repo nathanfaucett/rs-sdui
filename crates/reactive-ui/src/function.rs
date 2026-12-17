@@ -1,8 +1,9 @@
 //! Typed function handlers collected for each mounted application.
 
 use crate::builder::FunctionResult;
+use crate::platform::{MaybeSend, MaybeSync};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -42,12 +43,16 @@ impl<C> FunctionContext<C> {
 }
 
 /// Future returned by an erased function handler.
+#[cfg(not(target_arch = "wasm32"))]
 pub type FunctionFuture = Pin<Box<dyn Future<Output = FunctionResult> + Send>>;
+/// Future returned by an erased function handler.
+#[cfg(target_arch = "wasm32")]
+pub type FunctionFuture = Pin<Box<dyn Future<Output = FunctionResult>>>;
 
 /// A typed function handler erased for storage in a per-mount registry.
-pub trait FunctionHandler<C>: Send + Sync
+pub trait FunctionHandler<C>: MaybeSend + MaybeSync
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     /// Catalog containing this function.
     fn catalog(&self) -> &'static str;
@@ -70,7 +75,7 @@ where
 /// One registered function handler.
 pub struct FunctionRegistration<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     catalog: &'static str,
     name: &'static str,
@@ -79,7 +84,7 @@ where
 
 impl<C> Clone for FunctionRegistration<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     fn clone(&self) -> Self {
         Self {
@@ -92,7 +97,7 @@ where
 
 impl<C> fmt::Debug for FunctionRegistration<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("FunctionRegistration")
@@ -104,7 +109,7 @@ where
 
 impl<C> FunctionRegistration<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     /// Erase a typed handler for registry storage.
     #[must_use]
@@ -125,14 +130,14 @@ where
 /// Function handlers collected for one mounted application.
 pub struct FunctionRegistry<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     handlers: HashMap<(&'static str, &'static str), Arc<dyn FunctionHandler<C>>>,
 }
 
 impl<C> fmt::Debug for FunctionRegistry<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("FunctionRegistry")
@@ -143,7 +148,7 @@ where
 
 impl<C> Default for FunctionRegistry<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     fn default() -> Self {
         Self {
@@ -154,7 +159,7 @@ where
 
 impl<C> FunctionRegistry<C>
 where
-    C: Send + Sync + 'static,
+    C: MaybeSend + MaybeSync + 'static,
 {
     /// Collect handlers discovered while mounting a template.
     #[must_use]
@@ -181,6 +186,39 @@ where
             (registration.catalog, registration.name),
             registration.handler,
         );
+    }
+
+    /// Schema-only catalog documents declaring every registered function.
+    ///
+    /// Documents are grouped by catalog ID in deterministic order. Argument
+    /// schemas stay permissive: the Rust handler validates its typed input,
+    /// and clients receive declarations only, never implementations.
+    #[must_use]
+    pub fn catalog_documents(&self) -> Vec<Value> {
+        let mut catalogs = BTreeMap::<&str, serde_json::Map<String, Value>>::new();
+        for (catalog, name) in self.handlers.keys() {
+            catalogs.entry(catalog).or_default().insert(
+                (*name).to_owned(),
+                serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "@call": {"const": name},
+                        "args": {"type": "object"},
+                    },
+                    "required": ["@call", "args"],
+                }),
+            );
+        }
+        catalogs
+            .into_iter()
+            .map(|(catalog, functions)| {
+                serde_json::json!({
+                    "catalogId": catalog,
+                    "protocolVersion": "1.0",
+                    "functions": functions,
+                })
+            })
+            .collect()
     }
 
     /// Execute a registered function with typed arguments and context.

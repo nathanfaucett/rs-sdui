@@ -1,5 +1,6 @@
 //! `ComponentBuilder` trait, `ComponentNode`, `ComponentMessage`, `IdAssignment`, and `ReactiveBinding`.
 
+use crate::platform::{MaybeSend, MaybeSync};
 use crate::signal::{ErasedReactive, Reactive};
 use crate::template::{ChildTemplate, ComponentMount};
 use serde::{Deserialize, Serialize};
@@ -162,13 +163,28 @@ impl Debug for PendingChild {
     }
 }
 
+/// The result of one node update pass.
+#[derive(Debug)]
+pub enum NodeUpdate {
+    /// Nothing changed.
+    Quiet,
+    /// The node emitted messages for parts of its own subtree.
+    Messages(Vec<ComponentMessage>),
+    /// The node replaced its own subtree.
+    ///
+    /// The replacement is rendered by the renderer, which answers with a fresh
+    /// ID assignment. Callers must not walk the new children with the
+    /// assignment of this pass.
+    Replaced(Vec<ComponentMessage>),
+}
+
 /// A node that changes its own subtree when signals change.
 ///
 /// Control-flow components use this to swap branches and keyed lists without
 /// asking their parent for anything.
-pub trait NodeUpdater: Send + Sync {
-    /// Updates this node and returns the messages the renderer must apply.
-    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> Vec<ComponentMessage>;
+pub trait NodeUpdater: MaybeSend + MaybeSync {
+    /// Updates this node and reports what the renderer must apply.
+    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> NodeUpdate;
 }
 
 /// Virtual node in the component tree. No `id` field — renderer assigns deterministic IDs via `IdAssignment`.
@@ -531,12 +547,12 @@ pub enum ComponentMessage {
     UpdateData { path: String, value: Value },
     /// Call a function (client -> server).
     CallFunction {
-        correlation_id: u64,
+        correlation_id: String,
         call: FunctionCall,
     },
     /// Function response (server -> client).
     FunctionResponse {
-        correlation_id: u64,
+        correlation_id: String,
         result: FunctionResult,
     },
 }
@@ -642,11 +658,11 @@ pub enum RenderError {
 }
 
 /// Trait implemented by all component builders (catalog + user-defined).
-pub trait ComponentBuilder: Send + Sync {
+pub trait ComponentBuilder: MaybeSend + MaybeSync {
     /// Props type for this component.
-    type Props: Clone + Send + Sync;
+    type Props: Clone + MaybeSend + MaybeSync;
     /// State type for this component (holds signals, derived, etc.).
-    type State: Send + Sync + 'static;
+    type State: MaybeSend + MaybeSync + 'static;
 
     /// Create initial state from props.
     fn create_state(&self, props: &Self::Props) -> Self::State;
@@ -769,7 +785,7 @@ mod tests {
                 value: json!("Alice"),
             },
             ComponentMessage::CallFunction {
-                correlation_id: 42,
+                correlation_id: "42".to_owned(),
                 call: FunctionCall {
                     name: "save".to_string(),
                     catalog_id: None,
@@ -777,7 +793,7 @@ mod tests {
                 },
             },
             ComponentMessage::FunctionResponse {
-                correlation_id: 42,
+                correlation_id: "42".to_owned(),
                 result: FunctionResult::success(json!({"ok": true})),
             },
             ComponentMessage::AddChild {

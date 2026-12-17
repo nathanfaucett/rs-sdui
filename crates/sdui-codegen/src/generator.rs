@@ -382,6 +382,16 @@ fn render_component(
                 self
             }
 
+            /// Sets one component property the catalog does not name.
+            pub fn property(
+                mut self,
+                name: impl Into<String>,
+                value: impl Into<::serde_json::Value>,
+            ) -> Self {
+                self.props.insert(name.into(), value.into());
+                self
+            }
+
             #(#optional_setters)*
             #check_setter
 
@@ -868,15 +878,16 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
         .get("requiresUserActivation")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // All reactive property aliases share one `Dynamic` type, so one impl
+    // covers every component input. `Condition` stays a protocol type for
+    // check rules.
     let dynamic_types = match schema.get("returnType").and_then(Value::as_str) {
-        Some("string") => vec![quote!(::a2ui::DynamicString), quote!(::a2ui::DynamicValue)],
-        Some("number") => vec![quote!(::a2ui::DynamicNumber), quote!(::a2ui::DynamicValue)],
-        Some("boolean" | "validationResult") => vec![
-            quote!(::a2ui::DynamicBoolean),
-            quote!(::a2ui::DynamicValue),
-            quote!(::a2ui::Condition),
-        ],
-        Some("array" | "object" | "any") => vec![quote!(::a2ui::DynamicValue)],
+        Some("string" | "number" | "array" | "object" | "any") => {
+            vec![quote!(::reactive_ui::Dynamic)]
+        }
+        Some("boolean" | "validationResult") => {
+            vec![quote!(::reactive_ui::Dynamic), quote!(::a2ui::Condition)]
+        }
         _ => Vec::new(),
     };
     let dynamic_conversions = if agent_only || requires_user_activation {

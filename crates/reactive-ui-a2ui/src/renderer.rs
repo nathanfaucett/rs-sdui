@@ -171,11 +171,11 @@ impl A2uiRenderer {
             ComponentMessage::CallFunction {
                 correlation_id,
                 call,
-            } => self.call_function(correlation_id, call, output)?,
+            } => self.call_function(&correlation_id, call, output)?,
             ComponentMessage::FunctionResponse {
                 correlation_id,
                 result,
-            } => Self::function_response(correlation_id, result, output),
+            } => Self::function_response(&correlation_id, result, output),
         }
         Ok(())
     }
@@ -209,7 +209,7 @@ impl A2uiRenderer {
 
     fn call_function(
         &self,
-        correlation_id: u64,
+        correlation_id: &str,
         call: FunctionCall,
         output: &mut Vec<A2uiMessage>,
     ) -> Result<(), RenderError> {
@@ -223,9 +223,8 @@ impl A2uiRenderer {
         for (name, value) in args {
             function_call = function_call.arg(name, value);
         }
-        let call =
-            CallAgentFunction::new(&self.surface_id, correlation_id.to_string(), function_call)
-                .map_err(|error| RenderError::Other(error.to_string()))?;
+        let call = CallAgentFunction::new(&self.surface_id, correlation_id, function_call)
+            .map_err(|error| RenderError::Other(error.to_string()))?;
         output.push(A2uiMessage::Renderer(
             RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
                 version: ProtocolVersion::V1_0,
@@ -236,16 +235,15 @@ impl A2uiRenderer {
     }
 
     fn function_response(
-        correlation_id: u64,
+        correlation_id: &str,
         result: FunctionResult,
         output: &mut Vec<A2uiMessage>,
     ) {
-        let id = correlation_id.to_string();
         let response = if result.success {
-            FunctionResponse::success(id, result.value.unwrap_or(Value::Null))
+            FunctionResponse::success(correlation_id, result.value.unwrap_or(Value::Null))
         } else {
             FunctionResponse::failure(
-                id,
+                correlation_id,
                 FunctionError {
                     code: "FUNCTION_ERROR".to_string(),
                     message: result

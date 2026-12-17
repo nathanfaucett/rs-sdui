@@ -2058,7 +2058,8 @@ version = "0.1.0"
 dependencies = [
  "a2ui",
  "futures",
- "sdui",
+ "reactive-ui",
+ "reactive-ui-a2ui",
  "sdui-codegen",
  "serde",
  "serde_json",

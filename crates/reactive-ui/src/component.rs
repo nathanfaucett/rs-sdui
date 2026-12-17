@@ -1,9 +1,11 @@
 //! Mounted component state and the reactive test/runtime seam.
 
 use crate::builder::{
-    ComponentBuilder, ComponentMessage, ComponentNode, IdAssignment, NamedAssignment, RenderError,
-    RenderId, RenderInput, RenderOutput,
+    ComponentBuilder, ComponentMessage, ComponentNode, FunctionResult, IdAssignment,
+    NamedAssignment, NodeUpdate, RenderError, RenderId, RenderInput, RenderOutput,
 };
+use crate::function::{FunctionContext, FunctionRegistry};
+use crate::platform::{MaybeSend, MaybeSync};
 use crate::renderer::Renderer;
 use crate::signal::flush_microtasks;
 use crate::signal::{ErasedReactive, Reactive};
@@ -11,6 +13,7 @@ use crate::transport::{Transport, TransportControl, TransportError, TransportMes
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::pin::Pin;
 use std::sync::Arc;
 
 /// Error produced while mounting or updating a reactive instance.
@@ -91,7 +94,13 @@ impl ComponentState {
 fn run_updaters(node: &mut ComponentNode, assignment: &IdAssignment) -> Vec<ComponentMessage> {
     let mut messages = Vec::new();
     if let Some(updater) = node.updater.clone() {
-        messages.extend(updater.update(node, assignment));
+        match updater.update(node, assignment) {
+            // The replacement is rendered in this pass and keeps the assignment
+            // the renderer returns, so its children are walked next pass.
+            NodeUpdate::Replaced(emitted) => return emitted,
+            NodeUpdate::Messages(emitted) => messages.extend(emitted),
+            NodeUpdate::Quiet => {}
+        }
     }
     for (child, child_assignment) in node.children.iter_mut().zip(&assignment.children) {
         messages.extend(run_updaters(child, child_assignment));
@@ -202,6 +211,11 @@ impl<B: ComponentBuilder> ComponentInstance<B> {
         B::State: Clone,
     {
         self.state = new_state.clone();
+        self.update_tree()
+    }
+
+    /// Run one update pass over the current state.
+    pub fn update_tree(&mut self) -> Vec<ComponentMessage> {
         let messages = self
             .builder
             .update(&self.props, &mut self.state, &self.assignment);
@@ -272,7 +286,146 @@ fn assign_ids(root: &ComponentNode) -> IdAssignment {
 }
 
 /// A server-side handler for one component action event.
+#[cfg(not(target_arch = "wasm32"))]
 pub type ActionHandler = Arc<dyn Fn(&a2ui::ActionEvent) + Send + Sync>;
+/// A server-side handler for one component action event.
+#[cfg(target_arch = "wasm32")]
+pub type ActionHandler = std::rc::Rc<dyn Fn(&a2ui::ActionEvent)>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn action_handler(handler: impl Fn(&a2ui::ActionEvent) + Send + Sync + 'static) -> ActionHandler {
+    Arc::new(handler)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn action_handler(handler: impl Fn(&a2ui::ActionEvent) + 'static) -> ActionHandler {
+    std::rc::Rc::new(handler)
+}
+
+/// A future that returns one function result.
+#[cfg(not(target_arch = "wasm32"))]
+pub type CallFuture = Pin<Box<dyn Future<Output = FunctionResult> + Send>>;
+/// A future that returns one function result.
+#[cfg(target_arch = "wasm32")]
+pub type CallFuture = Pin<Box<dyn Future<Output = FunctionResult>>>;
+
+/// Executes one standard A2UI function call for a mounted surface.
+pub trait FunctionExecutor: MaybeSend + MaybeSync {
+    /// Runs the call and returns its result.
+    fn execute(&self, call: &a2ui::FunctionCall) -> CallFuture;
+}
+
+/// Resolves one data-model path to its current value.
+#[cfg(not(target_arch = "wasm32"))]
+pub type PathResolver = Arc<dyn Fn(&str) -> Option<Value> + Send + Sync>;
+/// Resolves one data-model path to its current value.
+#[cfg(target_arch = "wasm32")]
+pub type PathResolver = std::rc::Rc<dyn Fn(&str) -> Option<Value>>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn path_resolver(resolve: impl Fn(&str) -> Option<Value> + Send + Sync + 'static) -> PathResolver {
+    Arc::new(resolve)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn path_resolver(resolve: impl Fn(&str) -> Option<Value> + 'static) -> PathResolver {
+    std::rc::Rc::new(resolve)
+}
+
+/// Runs function calls through one registry and one application context.
+pub struct RegistryExecutor<C>
+where
+    C: MaybeSend + MaybeSync + 'static,
+{
+    registry: FunctionRegistry<C>,
+    context: C,
+    surface_id: String,
+    resolve: Option<PathResolver>,
+}
+
+impl<C> fmt::Debug for RegistryExecutor<C>
+where
+    C: MaybeSend + MaybeSync + 'static,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RegistryExecutor")
+            .field("surface_id", &self.surface_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<C> RegistryExecutor<C>
+where
+    C: MaybeSend + MaybeSync + 'static,
+{
+    /// Create an executor for one surface.
+    pub fn new(surface_id: impl Into<String>, registry: FunctionRegistry<C>, context: C) -> Self {
+        Self {
+            registry,
+            context,
+            surface_id: surface_id.into(),
+            resolve: None,
+        }
+    }
+
+    /// Resolve data-binding arguments from the application state.
+    #[must_use]
+    pub fn with_resolver(
+        mut self,
+        resolve: impl Fn(&str) -> Option<Value> + MaybeSend + MaybeSync + 'static,
+    ) -> Self {
+        self.resolve = Some(path_resolver(resolve));
+        self
+    }
+
+    /// The catalog of a call, or the surface catalog when the call names none.
+    fn catalog(&self, call: &a2ui::FunctionCall) -> String {
+        call.catalog_id
+            .clone()
+            .unwrap_or_else(|| self.surface_id.clone())
+    }
+
+    /// Resolve one call argument against the data model.
+    fn resolve_argument(&self, value: &Value) -> Value {
+        let Some(path) = value.get("@path").and_then(Value::as_str) else {
+            return value.clone();
+        };
+        self.resolve
+            .as_ref()
+            .and_then(|resolve| resolve(path))
+            .unwrap_or_else(|| value.clone())
+    }
+}
+
+impl<C> FunctionExecutor for RegistryExecutor<C>
+where
+    C: Clone + MaybeSend + MaybeSync + 'static,
+{
+    fn execute(&self, call: &a2ui::FunctionCall) -> CallFuture {
+        let args = call
+            .args
+            .iter()
+            .map(|(name, value)| (name.clone(), self.resolve_argument(value)))
+            .collect::<serde_json::Map<_, _>>();
+        let context =
+            FunctionContext::new(self.surface_id.clone(), call_id(call), self.context.clone());
+        self.registry.execute(
+            &self.catalog(call),
+            &call.name,
+            Value::Object(args),
+            context,
+        )
+    }
+}
+
+/// The correlation ID of one call, or an empty string when the call has none.
+fn call_id(call: &a2ui::FunctionCall) -> String {
+    call.args
+        .get("functionCallId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
 
 /// A mounted component connected to a pure renderer and a message transport.
 pub struct ReactiveInstance<B, R, T>
@@ -286,6 +439,7 @@ where
     transport: T,
     initial_output: RenderOutput<R::Message>,
     actions: HashMap<String, ActionHandler>,
+    functions: Option<Arc<dyn FunctionExecutor>>,
 }
 
 impl<B, R, T> fmt::Debug for ReactiveInstance<B, R, T>
@@ -327,6 +481,7 @@ where
             transport,
             initial_output,
             actions: HashMap::new(),
+            functions: None,
         })
     }
 
@@ -350,16 +505,22 @@ where
             transport,
             initial_output,
             actions: HashMap::new(),
+            functions: None,
         })
+    }
+
+    /// Registers the executor that answers renderer-initiated function calls.
+    pub fn with_functions(&mut self, functions: Arc<dyn FunctionExecutor>) {
+        self.functions = Some(functions);
     }
 
     /// Registers a handler for one component action event name.
     pub fn on_action(
         &mut self,
         name: impl Into<String>,
-        handler: impl Fn(&a2ui::ActionEvent) + Send + Sync + 'static,
+        handler: impl Fn(&a2ui::ActionEvent) + MaybeSend + MaybeSync + 'static,
     ) {
-        self.actions.insert(name.into(), Arc::new(handler));
+        self.actions.insert(name.into(), action_handler(handler));
     }
 
     /// Handles one standard renderer-to-agent message and returns the messages it produces.
@@ -367,26 +528,58 @@ where
     /// # Errors
     ///
     /// Returns an error when rendering or transport fails.
-    pub fn handle_message(
+    ///
+    /// # Panics
+    ///
+    /// Panics when the renderer drops the function response it just rendered.
+    pub async fn handle_message(
         &mut self,
         message: &a2ui::RendererToAgentMessage,
     ) -> Result<Vec<R::Message>, InstanceError>
     where
         B::State: Clone,
     {
-        let a2ui::RendererToAgentMessage::Action(action) = message else {
-            return Ok(Vec::new());
-        };
-        flush_microtasks();
-        if let Some(handler) = self.actions.get(&action.action.name).cloned() {
-            handler(&action.action);
+        match message {
+            a2ui::RendererToAgentMessage::Action(action) => {
+                flush_microtasks();
+                if let Some(handler) = self.actions.get(&action.action.name).cloned() {
+                    handler(&action.action);
+                }
+                flush_microtasks();
+                let messages = self.component.update_tree();
+                // The caller receives the answer directly. Forwarding it to
+                // the peer as well would duplicate every update.
+                let mut output = self.refresh(messages, false)?;
+                self.drain_remote(&mut output)?;
+                Ok(output.messages)
+            }
+            a2ui::RendererToAgentMessage::CallAgentFunction(call) => {
+                let function = call.call_agent_function.call_function();
+                let Some(executor) = self.functions.clone() else {
+                    return Ok(Vec::new());
+                };
+                flush_microtasks();
+                let result = executor.execute(function).await;
+                flush_microtasks();
+                let correlation_id = call.call_agent_function.function_call_id().to_owned();
+                let messages = self.component.update_tree();
+                let mut output = self.refresh(messages, false)?;
+                output.messages.push(
+                    self.render(vec![ComponentMessage::FunctionResponse {
+                        correlation_id,
+                        result,
+                    }])?
+                    .messages
+                    .into_iter()
+                    .next()
+                    .expect("one response message"),
+                );
+                self.drain_remote(&mut output)?;
+                Ok(output.messages)
+            }
+            a2ui::RendererToAgentMessage::RendererFunctionResponse(_)
+            | a2ui::RendererToAgentMessage::Error(_) => Ok(Vec::new()),
         }
-        flush_microtasks();
-        let state = self.component.state().clone();
-        let messages = self.component.update(&state);
-        let mut output = self.render(messages)?;
-        self.drain_remote(&mut output)?;
-        Ok(output.messages)
     }
 
     /// Initial mount output produced by the renderer.
@@ -399,6 +592,38 @@ where
     #[must_use]
     pub const fn state(&self) -> &B::State {
         self.component.state()
+    }
+
+    /// Number of update passes used to settle one refresh.
+    const REFRESH_PASSES: usize = 16;
+
+    /// Re-render until a pass reports no further change.
+    ///
+    /// Swapping a branch or a list row replaces part of the tree. The renderer
+    /// answers with a fresh ID assignment, and the swapped-in subtree can
+    /// change again in the next pass. Each pass is fed the assignment the
+    /// renderer returned, so nested control flow settles. The pass count is
+    /// bounded so a builder that always reports changes cannot block the
+    /// caller.
+    fn refresh(
+        &mut self,
+        mut messages: Vec<ComponentMessage>,
+        forward_to_peer: bool,
+    ) -> Result<RenderOutput<R::Message>, InstanceError> {
+        let mut output = RenderOutput::new(Vec::new(), self.component.assignment.clone());
+        for _ in 0..Self::REFRESH_PASSES {
+            if messages.is_empty() {
+                break;
+            }
+            let pass = self.render(messages.clone())?;
+            if forward_to_peer {
+                self.transport.send(TransportMessage::Update(messages))?;
+            }
+            output.assignment.clone_from(&pass.assignment);
+            output.messages.extend(pass.messages);
+            messages = self.component.update_tree();
+        }
+        Ok(output)
     }
 
     /// Update state, render local changes, send them, and drain remote changes.
@@ -415,9 +640,7 @@ where
     {
         flush_microtasks();
         let messages = self.component.update(new_state);
-        self.transport
-            .send(TransportMessage::Update(messages.clone()))?;
-        let mut output = self.render(messages)?;
+        let mut output = self.refresh(messages, true)?;
         self.drain_remote(&mut output)?;
         Ok(output)
     }
@@ -472,6 +695,7 @@ mod tests {
     use super::*;
     use crate::renderer::NoopRenderer;
     use crate::transport::InMemoryTransport;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Clone, Debug, PartialEq)]
@@ -482,6 +706,7 @@ mod tests {
     #[derive(Debug)]
     struct TestBuilder {
         builds: Arc<AtomicUsize>,
+        reported: Arc<Mutex<Option<i32>>>,
     }
 
     impl ComponentBuilder for TestBuilder {
@@ -505,6 +730,17 @@ mod tests {
             state: &mut Self::State,
             _assignment: &IdAssignment,
         ) -> Vec<ComponentMessage> {
+            // Builders settle: a pass over unchanged state emits nothing, so
+            // the instance can repeat passes until the tree is quiet.
+            let changed = {
+                let mut reported = self.reported.lock().expect("reported lock");
+                let changed = *reported != Some(state.value);
+                *reported = Some(state.value);
+                changed
+            };
+            if !changed {
+                return Vec::new();
+            }
             vec![ComponentMessage::UpdateData {
                 path: "/value".to_string(),
                 value: serde_json::json!(state.value),
@@ -521,6 +757,7 @@ mod tests {
         let instance = ReactiveInstance::new(
             TestBuilder {
                 builds: Arc::clone(&builds),
+                reported: Arc::new(Mutex::new(None)),
             },
             TestState { value: 1 },
             NoopRenderer::new(),
@@ -580,6 +817,19 @@ mod tests {
                 value: serde_json::json!(3),
             }
         );
+    }
+
+    #[test]
+    fn update_without_a_change_emits_nothing() {
+        let (mut instance, remote, _builds) = instance();
+        let first = instance.update(&TestState { value: 2 }).unwrap();
+        assert_eq!(first.messages.len(), 1);
+        assert!(remote.try_receive().unwrap().is_some());
+
+        let second = instance.update(&TestState { value: 2 }).unwrap();
+
+        assert_eq!(second.messages, Vec::new());
+        assert!(remote.try_receive().unwrap().is_none());
     }
 
     #[test]

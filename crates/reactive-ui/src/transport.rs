@@ -166,3 +166,24 @@ mod tests {
         assert!(local.send(update()).is_err());
     }
 }
+
+/// A transport with no peer. Sends are accepted and dropped.
+///
+/// Applications that own their whole loop, such as an in-process server or a
+/// test harness, use this so updates never fail on a missing endpoint.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopTransport;
+
+impl Transport for NoopTransport {
+    fn send(&self, _message: TransportMessage) -> Result<(), TransportError> {
+        Ok(())
+    }
+
+    fn try_receive(&self) -> Result<Option<TransportMessage>, TransportError> {
+        Ok(None)
+    }
+
+    fn close(&self) -> Result<(), TransportError> {
+        Ok(())
+    }
+}

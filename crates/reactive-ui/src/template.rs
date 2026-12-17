@@ -1,21 +1,63 @@
 //! Template types for async component setup and nested child components.
 
 use crate::builder::{ComponentBuilder, ComponentNode, PendingSlot};
+use crate::platform::{MaybeSend, MaybeSync};
 use crate::signal::{ErasedReactive, Reactive};
 use std::fmt;
 use std::mem;
 use std::pin::Pin;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 /// A template is an async computation that produces a `ComponentNode`.
 /// Runs once per component instance at mount time.
+///
+/// Futures are `Send` on native targets. WASM runs single-threaded, so its
+/// futures hold `Rc` state instead.
+#[cfg(not(target_arch = "wasm32"))]
 pub type Template<R = ErasedReactive> = Pin<Box<dyn Future<Output = ComponentNode<R>> + Send>>;
+/// A template is an async computation that produces a `ComponentNode`.
+#[cfg(target_arch = "wasm32")]
+pub type Template<R = ErasedReactive> = Pin<Box<dyn Future<Output = ComponentNode<R>>>>;
 
 /// Async component setup returning the state and tree used for later updates.
+#[cfg(not(target_arch = "wasm32"))]
 pub type ComponentMount<S> = Pin<Box<dyn Future<Output = (S, ComponentNode)> + Send>>;
+/// Async component setup returning the state and tree used for later updates.
+#[cfg(target_arch = "wasm32")]
+pub type ComponentMount<S> = Pin<Box<dyn Future<Output = (S, ComponentNode)>>>;
 
 /// The boxed future produced by a child template.
+#[cfg(not(target_arch = "wasm32"))]
 pub type ChildFuture = Pin<Box<dyn Future<Output = ComponentNode> + Send>>;
+/// The boxed future produced by a child template.
+#[cfg(target_arch = "wasm32")]
+pub type ChildFuture = Pin<Box<dyn Future<Output = ComponentNode>>>;
+
+/// The shared factory stored in a child template.
+#[cfg(not(target_arch = "wasm32"))]
+type Factory = Arc<dyn Fn() -> ChildFuture + Send + Sync>;
+/// The shared factory stored in a child template.
+#[cfg(target_arch = "wasm32")]
+type Factory = std::rc::Rc<dyn Fn() -> ChildFuture>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn shared_factory<F, Fut>(factory: F) -> Factory
+where
+    F: Fn() -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = ComponentNode> + Send + 'static,
+{
+    Arc::new(move || Box::pin(factory()))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn shared_factory<F, Fut>(factory: F) -> Factory
+where
+    F: Fn() -> Fut + 'static,
+    Fut: Future<Output = ComponentNode> + 'static,
+{
+    std::rc::Rc::new(move || Box::pin(factory()))
+}
 
 /// A nested component mounted as a child of another component.
 ///
@@ -23,26 +65,26 @@ pub type ChildFuture = Pin<Box<dyn Future<Output = ComponentNode> + Send>>;
 /// mount. Cloning a template shares the same component construction.
 #[derive(Clone)]
 pub struct ChildTemplate {
-    build: Arc<dyn Fn() -> ChildFuture + Send + Sync>,
+    build: Factory,
 }
 
 impl ChildTemplate {
     /// Create a child template from a factory that builds a fresh child future.
     pub fn new<F, Fut>(factory: F) -> Self
     where
-        F: Fn() -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = ComponentNode> + Send + 'static,
+        F: Fn() -> Fut + MaybeSend + MaybeSync + 'static,
+        Fut: Future<Output = ComponentNode> + MaybeSend + 'static,
     {
         Self {
-            build: Arc::new(move || Box::pin(factory())),
+            build: shared_factory(factory),
         }
     }
 
     /// Create a child template from a component builder and its props.
     pub fn from_builder<B>(builder: B, props: B::Props) -> Self
     where
-        B: ComponentBuilder + Clone + Send + Sync + 'static,
-        B::Props: Send + 'static,
+        B: ComponentBuilder + Clone + 'static,
+        B::Props: 'static,
     {
         Self::new(move || {
             let builder = builder.clone();

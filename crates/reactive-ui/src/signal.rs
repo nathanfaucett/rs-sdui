@@ -3,10 +3,12 @@
 use std::cell::RefCell;
 use std::fmt::{self, Debug};
 use std::mem;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::dynamic::Bound;
+use crate::dynamic::{Bound, DataPath};
 use crate::platform::{MaybeSend, MaybeSync};
 use serde::Serialize;
 
@@ -254,7 +256,7 @@ impl<T> Signal<T> {
 
     /// Bind this signal to a data-model path.
     #[must_use]
-    pub fn bind(self, path: impl Into<String>) -> Bound<Self>
+    pub fn bind(self, path: impl Into<DataPath>) -> Bound<Self>
     where
         Self: Reactive,
     {
@@ -316,7 +318,7 @@ impl<T> ReadSignal<T> {
 
     /// Bind this signal to a data-model path.
     #[must_use]
-    pub fn bind(self, path: impl Into<String>) -> Bound<Self>
+    pub fn bind(self, path: impl Into<DataPath>) -> Bound<Self>
     where
         Self: Reactive,
     {
@@ -418,7 +420,7 @@ where
 
     /// Bind this derived signal to a data-model path.
     #[must_use]
-    pub fn bind(self, path: impl Into<String>) -> Bound<Self>
+    pub fn bind(self, path: impl Into<DataPath>) -> Bound<Self>
     where
         Self: Reactive,
     {
@@ -605,8 +607,41 @@ fn run_effect(inner: Shared<EffectInner>) {
     }
 }
 
+/// One queued effect or notification.
+#[cfg(not(target_arch = "wasm32"))]
+type Microtask = Box<dyn FnOnce() + Send>;
+/// One queued effect or notification.
+#[cfg(target_arch = "wasm32")]
+type Microtask = Box<dyn FnOnce()>;
+
 /// Micro-task queue for batching signal updates.
-static MICROTASK_QUEUE: Mutex<Vec<Box<dyn FnOnce() + Send>>> = Mutex::new(Vec::new());
+#[cfg(not(target_arch = "wasm32"))]
+static MICROTASK_QUEUE: Mutex<Vec<Microtask>> = Mutex::new(Vec::new());
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static MICROTASK_QUEUE: RefCell<Vec<Microtask>> = const { RefCell::new(Vec::new()) };
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn take_microtasks() -> Vec<Microtask> {
+    mem::take(&mut *MICROTASK_QUEUE.lock().unwrap())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn take_microtasks() -> Vec<Microtask> {
+    MICROTASK_QUEUE.with(|queue| mem::take(&mut *queue.borrow_mut()))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn push_microtask(task: Microtask) {
+    MICROTASK_QUEUE.lock().unwrap().push(task);
+}
+
+#[cfg(target_arch = "wasm32")]
+fn push_microtask(task: Microtask) {
+    MICROTASK_QUEUE.with(|queue| queue.borrow_mut().push(task));
+}
 
 /// Flush all pending micro-tasks.
 ///
@@ -615,10 +650,7 @@ static MICROTASK_QUEUE: Mutex<Vec<Box<dyn FnOnce() + Send>>> = Mutex::new(Vec::n
 /// Panics if the micro-task queue lock is poisoned.
 pub fn flush_microtasks() {
     loop {
-        let tasks = {
-            let mut queue = MICROTASK_QUEUE.lock().unwrap();
-            mem::take(&mut *queue)
-        };
+        let tasks = take_microtasks();
         if tasks.is_empty() {
             break;
         }
@@ -633,8 +665,8 @@ pub fn flush_microtasks() {
 /// # Panics
 ///
 /// Panics if the micro-task queue lock is poisoned.
-pub fn schedule_microtask<F: FnOnce() + Send + 'static>(f: F) {
-    MICROTASK_QUEUE.lock().unwrap().push(Box::new(f));
+pub fn schedule_microtask<F: FnOnce() + MaybeSend + 'static>(f: F) {
+    push_microtask(Box::new(f));
 }
 #[cfg(test)]
 mod tests {

@@ -4,10 +4,10 @@
 //! support: they emit the same component messages as every other component.
 
 use crate::builder::{
-    ComponentBuilder, ComponentMessage, ComponentNode, IdAssignment, NodeUpdater,
+    ComponentBuilder, ComponentMessage, ComponentNode, IdAssignment, NodeUpdate, NodeUpdater,
 };
 use crate::platform::{MaybeSend, MaybeSync};
-use crate::signal::{ErasedReactive, Reactive, ReadSignal, Signal};
+use crate::signal::{ErasedReactive, Reactive, Signal};
 use crate::template::{ChildTemplate, ComponentMount};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -30,7 +30,7 @@ impl IntoBranch for ChildTemplate {
 
 impl<B> IntoBranch for B
 where
-    B: ComponentBuilder<Props = B> + Clone + Send + Sync + 'static,
+    B: ComponentBuilder<Props = B> + Clone + 'static,
 {
     fn into_branch(self) -> ChildTemplate {
         let props = self.clone();
@@ -41,8 +41,8 @@ where
 /// Builds a nested component template from any builder and its props.
 pub fn child_template<B>(builder: B, props: B::Props) -> ChildTemplate
 where
-    B: ComponentBuilder + Clone + Send + Sync + 'static,
-    B::Props: Send + 'static,
+    B: ComponentBuilder + Clone + 'static,
+    B::Props: 'static,
 {
     ChildTemplate::from_builder(builder, props)
 }
@@ -60,11 +60,16 @@ struct ShowInner {
 }
 
 impl ShowInner {
-    fn active(&self) -> &ComponentNode {
+    fn active(&self) -> ComponentNode {
         if self.current {
-            &self.then
+            self.then.clone()
         } else {
-            self.else_.as_ref().unwrap_or(&self.then)
+            // A hidden branch without an else template mounts an empty
+            // container, so the slot keeps a valid catalog component instead
+            // of rendering the branch it hides.
+            self.else_
+                .clone()
+                .unwrap_or_else(|| ComponentNode::new("Column"))
         }
     }
 }
@@ -83,21 +88,30 @@ impl fmt::Debug for ShowState {
 
 struct ShowUpdater {
     inner: Arc<Mutex<ShowInner>>,
+    /// The active branch's own control-flow updater, when it has one.
+    ///
+    /// `Show` stays transparent: its node is the active branch. Between swaps
+    /// the branch updater keeps working, so a `For` or a nested `Show` inside
+    /// the branch still emits its own updates.
+    branch: Option<Arc<dyn NodeUpdater>>,
 }
 
 impl NodeUpdater for ShowUpdater {
-    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> Vec<ComponentMessage> {
-        let branch = swap_branch(&self.inner);
-        let Some(branch) = branch else {
-            return Vec::new();
-        };
-        *node = branch.clone().with_updater(Arc::new(Self {
-            inner: Arc::clone(&self.inner),
-        }));
-        vec![ComponentMessage::ReplaceSubtree {
-            component_id: assignment.render_id,
-            node: branch.to_data(),
-        }]
+    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> NodeUpdate {
+        if let Some(branch) = swap_branch(&self.inner) {
+            let branch_updater = branch.updater.clone();
+            *node = branch.clone().with_updater(Arc::new(Self {
+                inner: Arc::clone(&self.inner),
+                branch: branch_updater,
+            }));
+            return NodeUpdate::Replaced(vec![ComponentMessage::ReplaceSubtree {
+                component_id: assignment.render_id,
+                node: branch.to_data(),
+            }]);
+        }
+        self.branch.as_ref().map_or(NodeUpdate::Quiet, |updater| {
+            updater.update(node, assignment)
+        })
     }
 }
 
@@ -111,13 +125,13 @@ fn swap_branch(inner: &Mutex<ShowInner>) -> Option<ComponentNode> {
         return None;
     }
     inner.current = current;
-    Some(inner.active().clone())
+    Some(inner.active())
 }
 
 /// `Show` builder: mounts one branch and swaps it when the signal changes.
 #[derive(Clone, Debug, Default)]
 pub struct ShowBuilder {
-    when: Option<ReadSignal<bool>>,
+    when: Option<ErasedReactive>,
     then: Option<ChildTemplate>,
     else_: Option<ChildTemplate>,
 }
@@ -125,9 +139,9 @@ pub struct ShowBuilder {
 impl ShowBuilder {
     /// Create a `Show` for one branch signal.
     #[must_use]
-    pub const fn new(when: ReadSignal<bool>) -> Self {
+    pub fn new(when: impl Reactive) -> Self {
         Self {
-            when: Some(when),
+            when: Some(ErasedReactive::new(when)),
             then: None,
             else_: None,
         }
@@ -157,7 +171,10 @@ impl ShowBuilder {
             .clone()
             .expect("ShowBuilder requires a then branch");
         let else_ = self.else_.clone();
-        let current = when.get();
+        let current = match when.to_value() {
+            Value::Bool(current) => current,
+            _ => true,
+        };
         let then_node = then.future().await;
         let else_node = match else_ {
             Some(template) => Some(template.future().await),
@@ -169,7 +186,7 @@ impl ShowBuilder {
             else_: else_node,
             current,
         };
-        let node = inner.active().clone();
+        let node = inner.active();
         (inner, node)
     }
 }
@@ -194,7 +211,7 @@ impl ComponentBuilder for ShowBuilder {
     }
 
     fn build(&self, _props: &Self::Props, state: &Self::State) -> ComponentNode {
-        lock(&state.inner).active().clone()
+        lock(&state.inner).active()
     }
 
     fn mount(&self, _props: &Self::Props) -> ComponentMount<Self::State> {
@@ -204,8 +221,10 @@ impl ComponentBuilder for ShowBuilder {
             let state = ShowState {
                 inner: Arc::new(Mutex::new(inner)),
             };
+            let branch_updater = node.updater.clone();
             let node = node.with_updater(Arc::new(ShowUpdater {
                 inner: Arc::clone(&state.inner),
+                branch: branch_updater,
             }));
             (state, node)
         })
@@ -227,7 +246,7 @@ impl ComponentBuilder for ShowBuilder {
     }
 
     fn root(&self, state: &Self::State) -> Option<ComponentNode> {
-        Some(lock(&state.inner).active().clone())
+        Some(lock(&state.inner).active())
     }
 }
 
@@ -244,10 +263,44 @@ pub struct ForState {
     inner: Arc<Mutex<ForInner>>,
 }
 
+/// The shared key function of a keyed list.
+#[cfg(not(target_arch = "wasm32"))]
+type RowKeyFn = Arc<dyn Fn(&Value) -> String + Send + Sync>;
+/// The shared key function of a keyed list.
+#[cfg(target_arch = "wasm32")]
+type RowKeyFn = std::rc::Rc<dyn Fn(&Value) -> String>;
+
+/// The shared row renderer of a keyed list.
+#[cfg(not(target_arch = "wasm32"))]
+type RowRenderFn = Arc<dyn Fn(&Value) -> ComponentNode + Send + Sync>;
+/// The shared row renderer of a keyed list.
+#[cfg(target_arch = "wasm32")]
+type RowRenderFn = std::rc::Rc<dyn Fn(&Value) -> ComponentNode>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn row_key_fn(key: impl Fn(&Value) -> String + Send + Sync + 'static) -> RowKeyFn {
+    Arc::new(key)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn row_key_fn(key: impl Fn(&Value) -> String + 'static) -> RowKeyFn {
+    std::rc::Rc::new(key)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn row_render_fn(render: impl Fn(&Value) -> ComponentNode + Send + Sync + 'static) -> RowRenderFn {
+    Arc::new(render)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn row_render_fn(render: impl Fn(&Value) -> ComponentNode + 'static) -> RowRenderFn {
+    std::rc::Rc::new(render)
+}
+
 struct ForInner {
     items: ErasedReactive,
-    key: Arc<dyn Fn(&Value) -> String + Send + Sync>,
-    render: Arc<dyn Fn(&Value) -> ComponentNode + Send + Sync>,
+    key: RowKeyFn,
+    render: RowRenderFn,
     rows: Vec<ForRow>,
 }
 
@@ -262,12 +315,18 @@ struct ForUpdater {
 }
 
 impl NodeUpdater for ForUpdater {
-    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> Vec<ComponentMessage> {
+    // The row lock serializes the whole diff: the keys, the row list, and the
+    // rendered nodes must stay consistent with each other.
+    #[allow(
+        clippy::significant_drop_tightening,
+        reason = "the diff holds the row lock"
+    )]
+    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> NodeUpdate {
         let items = {
             let inner = lock(&self.inner);
             match inner.items.to_value() {
                 Value::Array(items) => items,
-                _ => return Vec::new(),
+                _ => return NodeUpdate::Quiet,
             }
         };
         let mut inner = lock(&self.inner);
@@ -320,7 +379,13 @@ impl NodeUpdater for ForUpdater {
 
         inner.rows = rows;
         node.children = inner.rows.iter().map(|row| row.node.clone()).collect();
-        messages
+        if messages.is_empty() {
+            NodeUpdate::Quiet
+        } else {
+            // Add, move, and remove all reassign the row list in the renderer,
+            // so rows are walked in the next pass with the fresh assignment.
+            NodeUpdate::Replaced(messages)
+        }
     }
 }
 
@@ -338,19 +403,19 @@ impl ForBuilder {
     ///
     /// Panics when a list item is not serializable, which cannot happen because
     /// `Item` is serializable.
-    pub fn new<Item, K, R>(items: ReadSignal<Vec<Item>>, key: K, render: R) -> Self
+    pub fn new<Item, K, R>(items: impl Reactive, key: K, render: R) -> Self
     where
         Item: Clone + Serialize + DeserializeOwned + MaybeSend + MaybeSync + 'static,
-        K: Fn(&Item) -> String + Send + Sync + 'static,
-        R: Fn(&Item) -> ComponentNode + Send + Sync + 'static,
+        K: Fn(&Item) -> String + MaybeSend + MaybeSync + 'static,
+        R: Fn(&Item) -> ComponentNode + MaybeSend + MaybeSync + 'static,
     {
         let items = ErasedReactive::new(items);
-        let item_key = Arc::new(move |value: &Value| {
+        let item_key = row_key_fn(move |value: &Value| {
             let item: Item =
                 serde_json::from_value(value.clone()).expect("list items must be serializable");
             key(&item)
         });
-        let item_render = Arc::new(move |value: &Value| {
+        let item_render = row_render_fn(move |value: &Value| {
             let item: Item =
                 serde_json::from_value(value.clone()).expect("list items must be serializable");
             render(&item)
@@ -444,10 +509,14 @@ impl ComponentBuilder for ForBuilder {
         assignment: &IdAssignment,
     ) -> Vec<ComponentMessage> {
         let mut node = ComponentBuilder::build(self, props, state);
-        ForUpdater {
+        match (ForUpdater {
             inner: Arc::clone(&state.inner),
-        }
+        })
         .update(&mut node, assignment)
+        {
+            NodeUpdate::Quiet => Vec::new(),
+            NodeUpdate::Messages(messages) | NodeUpdate::Replaced(messages) => messages,
+        }
     }
 
     fn root(&self, state: &Self::State) -> Option<ComponentNode> {

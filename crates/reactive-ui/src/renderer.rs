@@ -3,6 +3,7 @@
 use crate::builder::{
     ComponentMessage, ComponentNode, IdAssignment, RenderError, RenderInput, RenderOutput,
 };
+use crate::platform::{MaybeSend, MaybeSync};
 use crate::signal::Reactive;
 use std::fmt::Debug;
 use std::marker::PhantomData;
@@ -13,7 +14,7 @@ use std::sync::Mutex;
 /// The renderer is a pure function that translates `ComponentMessage`s into
 /// platform-specific messages (e.g., A2UI `UpdateComponents`, DOM mutations).
 /// It does not own state or transport — those are managed externally.
-pub trait Renderer<R: Reactive>: Send + Sync {
+pub trait Renderer<R: Reactive>: MaybeSend + MaybeSync {
     /// Standard message type produced by this renderer.
     type Message: Clone + Debug + Send + Sync;
 
@@ -206,7 +207,7 @@ mod tests {
                 value: json!(42),
             },
             ComponentMessage::CallFunction {
-                correlation_id: 1,
+                correlation_id: "1".to_string(),
                 call: FunctionCall {
                     name: "fn".to_string(),
                     catalog_id: None,

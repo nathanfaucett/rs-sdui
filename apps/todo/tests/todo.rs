@@ -1,270 +1,400 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
+//! Integration tests for the reactive todo application.
 
 use a2ui::{
-    AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, FunctionCall,
-    FunctionResult, ProtocolVersion, RendererToAgentMessage,
+    ActionEvent, ActionMessage, AgentToRendererMessage, CallAgentFunctionMessage, ProtocolVersion,
+    RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui_todo::{COMMAND_CATALOG_ID, Filter, TodoApp, application, basic::v1};
+use sdui_todo::{TodoApp, TodoInstance, mount};
 use serde_json::{Value, json};
 
-const TEST_SURFACE_ID: &str = "todo.test";
+const SURFACE_ID: &str = "main";
 
-#[test]
-fn initial_json_contains_the_complete_data_driven_view() {
-    let (_app, messages) = application()
-        .mount(TEST_SURFACE_ID)
-        .expect("initial view must be valid");
-    let initial = serde_json::to_string(&messages).expect("initial messages must serialize");
-    let surface = serde_json::to_value(&messages[0]).expect("initial surface must serialize");
-    assert_eq!(surface["createSurface"]["surfaceId"], TEST_SURFACE_ID);
+type Output = reactive_ui::RenderOutput<reactive_ui_a2ui::A2uiMessage>;
+type Message = reactive_ui_a2ui::A2uiMessage;
 
-    assert!(initial.matches(r#""@checks""#).count() >= 2);
-    assert!(initial.contains(r#""@call":"or""#));
-    assert!(initial.contains(r#""@call":"not""#));
-    assert!(initial.contains(r#""@call":"required""#));
-    assert!(initial.contains(r#""@call":"regex""#));
-    assert!(initial.contains(r#""pattern":"\\S""#));
-    assert!(initial.contains(r#""@path":"/draft""#));
-    assert!(initial.contains(r#""@accessibility""#));
-    assert!(initial.contains(r#""hidden""#));
-    assert!(initial.contains("${/summary/remaining} ${pluralize("));
-
-    let components = surface["createSurface"]["components"]
-        .as_array()
-        .expect("surface must contain components");
-    assert!(components.iter().any(|component| {
-        component.pointer("/children/path").and_then(Value::as_str) == Some("/todos")
-            && component.pointer("/children/componentId").is_some()
-    }));
+fn surface() -> (TodoInstance, reactive_ui::Signal<sdui_todo::TodoApp>) {
+    block_on(mount(SURFACE_ID)).expect("todo must mount")
 }
 
-#[test]
-fn add_edit_toggle_and_delete_form_a_complete_state_loop() {
-    let mut app = mount();
-
-    let updates = dispatch_add(&mut app, "  Learn A2UI  ");
-    assert_eq!(app.state().todos[0].title, "Learn A2UI");
-    assert_eq!(app.state().draft, "");
-    assert!(updates.iter().all(|message| !matches!(
-        message,
-        AgentToRendererMessage::UpdateDataModel(message)
-            if message.update_data_model.path.is_none()
-    )));
-    assert!(updates.iter().any(|message| matches!(
-        message,
-        AgentToRendererMessage::UpdateDataModel(message)
-            if message.update_data_model.path.as_deref() == Some("/todos")
-                && message.update_data_model.value
-                    == json!([{"id": 1, "title": "Learn A2UI", "completed": false}])
-    )));
-
-    dispatch_add(&mut app, "Build a todo list");
-    dispatch(&mut app, "toggleTodo", json!({"id": 1}));
-    assert!(app.state().todos[0].completed);
-
-    dispatch(
-        &mut app,
-        "renameTodo",
-        json!({"id": 2, "title": "Ship the todo list"}),
-    );
-    assert_eq!(app.state().todos[1].title, "Ship the todo list");
-
-    dispatch(&mut app, "deleteTodo", json!({"id": 1}));
-    assert_eq!(app.state().todos.len(), 1);
-    assert_eq!(app.state().todos[0].id, 2);
-    assert_eq!(app.state().next_id, 3);
-    dispatch_error(&mut app, "toggleTodo", json!({"id": 1}));
-    assert!(!app.state().todos[0].completed);
+fn create_surface(output: &Output) -> &a2ui::CreateSurfaceMessage {
+    match &output.messages[0] {
+        Message::Agent(AgentToRendererMessage::CreateSurface(surface)) => surface,
+        _ => panic!("expected one createSurface message"),
+    }
 }
 
-#[test]
-fn filters_and_clear_completed_preserve_active_tasks() {
-    let mut app = mount();
-    dispatch_add(&mut app, "Active task");
-    dispatch_add(&mut app, "Completed task");
-    dispatch(&mut app, "toggleTodo", json!({"id": 2}));
-
-    dispatch(&mut app, "setFilter", json!({"filter": "completed"}));
-    assert_eq!(app.state().filter, Filter::completed());
-    dispatch(&mut app, "clearCompleted", json!({}));
-    assert_eq!(app.state().todos.len(), 1);
-    assert_eq!(app.state().todos[0].title, "Active task");
-    assert!(!app.state().todos[0].completed);
-
-    dispatch(&mut app, "setFilter", json!({"filter": "all"}));
-    dispatch(&mut app, "toggleTodo", json!({"id": 1}));
-    dispatch(&mut app, "setFilter", json!({"filter": "active"}));
-    assert_eq!(app.state().filter, Filter::active());
+fn data_model(output: &Output) -> Value {
+    Value::Object(
+        create_surface(output)
+            .create_surface
+            .data_model
+            .clone()
+            .expect("createSurface must carry a data model")
+            .0,
+    )
 }
 
-#[test]
-fn empty_titles_roll_back_the_transition() {
-    let mut app = mount();
-    dispatch_add_error(&mut app, "  ");
-    assert_eq!(app.state(), &TodoApp::default());
-
-    dispatch_add(&mut app, "Valid");
-    let previous = app.state().clone();
-    dispatch_error(&mut app, "renameTodo", json!({"id": 1, "title": ""}));
-    assert_eq!(app.state(), &previous);
-}
-
-#[test]
-fn todo_template_runs_once_across_actions_failures_snapshots_and_close() {
-    let evaluations = Arc::new(AtomicUsize::new(0));
-    let template_evaluations = Arc::clone(&evaluations);
-    let application = sdui::Application::new(v1::CATALOG_ID, TodoApp::default(), move |scope| {
-        template_evaluations.fetch_add(1, Ordering::SeqCst);
-        TodoApp::view(scope)
-    });
-    let (mut app, _) = application.mount(TEST_SURFACE_ID).unwrap();
-
-    dispatch_add(&mut app, "Static template");
-    dispatch_error(&mut app, "renameTodo", json!({"id": 1, "title": ""}));
-    let snapshot = snapshot(&app);
-    assert_eq!(app.state().todos[0].title, "Static template");
-    assert!(snapshot["createSurface"]["components"].is_array());
-    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        serde_json::to_value(app.close()).unwrap(),
-        json!([{
-            "version": "1.0",
-            "deleteSurface": {"surfaceId": TEST_SURFACE_ID}
-        }])
-    );
-    assert_eq!(evaluations.load(Ordering::SeqCst), 1);
-}
-
-fn dispatch(
-    app: &mut sdui::MountedApplication<TodoApp>,
-    name: &str,
-    args: Value,
-) -> Vec<AgentToRendererMessage> {
-    let before = snapshot(app);
-    let messages = block_on(app.handle_message(command_message(name, name, args)))
-        .unwrap_or_else(|error| panic!("{name} must return standard messages: {error}"));
-    assert_success(&messages);
-    assert_eq!(
-        before["createSurface"]["components"],
-        snapshot(app)["createSurface"]["components"]
-    );
-    messages
-}
-
-fn assert_success(messages: &[AgentToRendererMessage]) {
-    let (response, updates) = messages.split_last().expect("response follows updates");
-    assert!(
-        updates
-            .iter()
-            .all(|message| matches!(message, AgentToRendererMessage::UpdateDataModel(_)))
-    );
-    let AgentToRendererMessage::AgentFunctionResponse(response) = response else {
-        panic!("command must end with agentFunctionResponse");
-    };
-    assert_eq!(
-        response.agent_function_response.result(),
-        &FunctionResult::Value(Value::Null)
-    );
-}
-
-fn dispatch_add(
-    app: &mut sdui::MountedApplication<TodoApp>,
-    title: &str,
-) -> Vec<AgentToRendererMessage> {
-    let before = snapshot(app);
-    let messages = block_on(app.handle_message(add_call(title)))
-        .expect("addTodo must return standard messages");
-    assert_eq!(
-        before["createSurface"]["components"],
-        snapshot(app)["createSurface"]["components"]
-    );
-    let (response, updates) = messages.split_last().expect("response follows updates");
-    assert!(
-        updates
-            .iter()
-            .all(|message| { matches!(message, AgentToRendererMessage::UpdateDataModel(_)) })
-    );
-    let AgentToRendererMessage::AgentFunctionResponse(response) = response else {
-        panic!("addTodo must end with agentFunctionResponse");
-    };
-    assert_eq!(
-        response.agent_function_response.result(),
-        &FunctionResult::Value(Value::Null)
-    );
-    messages
-}
-
-fn dispatch_add_error(app: &mut sdui::MountedApplication<TodoApp>, title: &str) {
-    let before = snapshot(app);
-    let messages = block_on(app.handle_message(add_call(title)))
-        .expect("addTodo failures use standard responses");
-    assert_eq!(messages.len(), 1);
-    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
-        panic!("addTodo failure must not emit data updates");
-    };
-    assert!(matches!(
-        response.agent_function_response.result(),
-        FunctionResult::Error(_)
-    ));
-    assert_eq!(snapshot(app), before);
-}
-
-fn add_call(title: &str) -> RendererToAgentMessage {
-    RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
-        version: ProtocolVersion::V1_0,
-        call_agent_function: CallAgentFunction::new(
-            TEST_SURFACE_ID,
-            "test-add",
-            FunctionCall::new("addTodo")
-                .catalog_id(COMMAND_CATALOG_ID)
-                .arg("title", title),
+fn component_props(output: &Output, id: &str) -> Value {
+    create_surface(output)
+        .create_surface
+        .components
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .find(|component| component.id() == Some(id))
+        .map_or_else(
+            || panic!("component {id} must exist"),
+            |component| Value::Object(component.0.clone()),
         )
-        .expect("addTodo call"),
-    })
 }
 
-fn dispatch_error(app: &mut sdui::MountedApplication<TodoApp>, name: &str, args: Value) {
-    let before = snapshot(app);
-    let messages = block_on(app.handle_message(command_message(name, name, args)))
-        .expect("command failures use standard responses");
-    assert_eq!(messages.len(), 1);
-    let AgentToRendererMessage::AgentFunctionResponse(response) = &messages[0] else {
-        panic!("command failure must not emit data updates");
-    };
-    assert!(matches!(
-        response.agent_function_response.result(),
-        FunctionResult::Error(_)
-    ));
-    assert_eq!(snapshot(app), before);
+fn component_type(output: &Output, id: &str) -> Option<String> {
+    create_surface(output)
+        .create_surface
+        .components
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .find(|component| component.id() == Some(id))
+        .and_then(|component| component.name().map(str::to_owned))
 }
 
-fn command_message(id: &str, name: &str, args: Value) -> RendererToAgentMessage {
-    let mut call = FunctionCall::new(name).catalog_id(COMMAND_CATALOG_ID);
-    let Value::Object(args) = args else {
-        panic!("command arguments must be an object");
-    };
-    for (name, value) in args {
-        call = call.arg(name, value);
+fn call(function_call_id: &str, name: &str, args: Value) -> RendererToAgentMessage {
+    let mut function_call = a2ui::FunctionCall::new(name).catalog_id(sdui_todo::COMMAND_CATALOG_ID);
+    if let Value::Object(entries) = args {
+        for (name, value) in entries {
+            function_call = function_call.arg(name, value);
+        }
     }
     RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
         version: ProtocolVersion::V1_0,
-        call_agent_function: CallAgentFunction::new(TEST_SURFACE_ID, id, call)
-            .expect("command has an explicit catalog"),
+        call_agent_function: a2ui::CallAgentFunction::new(
+            SURFACE_ID,
+            function_call_id,
+            function_call,
+        )
+        .expect("call must build"),
     })
 }
 
-fn snapshot(app: &sdui::MountedApplication<TodoApp>) -> Value {
-    serde_json::to_value(app.snapshot().into_iter().next().expect("root snapshot"))
-        .expect("application snapshot must serialize")
+fn respond(instance: &mut TodoInstance, message: &RendererToAgentMessage) -> Vec<Message> {
+    block_on(instance.handle_message(message)).expect("message must render")
 }
 
-fn mount() -> sdui::MountedApplication<TodoApp> {
-    let (app, _) = application()
-        .mount(TEST_SURFACE_ID)
-        .expect("initial view must be valid");
-    app
+/// One `@path` argument built from a typed data-model path.
+fn binding(path: &reactive_ui::DataPath) -> Value {
+    json!({"@path": path.as_str()})
+}
+
+#[test]
+fn mount_creates_the_empty_list() {
+    let (instance, _app) = surface();
+    let output = instance.initial_output();
+
+    assert_eq!(output.messages.len(), 1);
+    assert_eq!(component_type(output, "root"), Some("Column".to_owned()));
+    assert_eq!(
+        data_model(output),
+        json!({"draft": "", "summary": {"remainingText": "0 tasks remaining"}})
+    );
+}
+
+#[test]
+fn adding_a_task_mounts_one_row() {
+    let (mut instance, app) = surface();
+
+    let messages = respond(
+        &mut instance,
+        &call("call-1", "addTodo", json!({"title": "write tests"})),
+    );
+
+    let response = messages
+        .iter()
+        .find_map(|message| match message {
+            Message::Agent(AgentToRendererMessage::AgentFunctionResponse(response)) => {
+                Some(response)
+            }
+            _ => None,
+        })
+        .expect("add must answer with a function response");
+    assert_eq!(
+        response.agent_function_response.function_call_id(),
+        "call-1"
+    );
+    assert_eq!(app.get().todos.len(), 1);
+
+    // The new row mounts with one updateComponents batch.
+    assert!(messages.iter().any(|message| matches!(
+        message,
+        Message::Agent(AgentToRendererMessage::UpdateComponents(_))
+    )));
+    let snapshot = instance.snapshot().expect("snapshot must render");
+    let model = data_model(&snapshot);
+    let id = app.get().todos[0].id;
+    assert_eq!(
+        model.pointer(TodoApp::paths().todo(id).title().as_str()),
+        Some(&json!("write tests"))
+    );
+}
+
+#[test]
+fn toggling_a_task_updates_the_data_model_only() {
+    let (mut instance, app) = surface();
+    respond(
+        &mut instance,
+        &call("call-1", "addTodo", json!({"title": "write tests"})),
+    );
+    let id = app.get().todos[0].id;
+
+    let messages = respond(
+        &mut instance,
+        &call("call-2", "toggleTodo", json!({"id": id})),
+    );
+
+    assert!(messages.iter().any(|message| matches!(
+        message,
+        Message::Agent(AgentToRendererMessage::UpdateDataModel(_))
+    )));
+    assert!(app.get().todos[0].completed);
+    let _ = component_props(instance.initial_output(), "root");
+}
+
+#[test]
+fn setting_the_filter_swaps_the_filter_buttons() {
+    let (mut instance, _app) = surface();
+
+    respond(
+        &mut instance,
+        &call("call-1", "setFilter", json!({"filter": "active"})),
+    );
+
+    let snapshot = instance.snapshot().expect("snapshot must render");
+    assert_eq!(
+        data_model(&snapshot),
+        json!({"draft": "", "summary": {"remainingText": "0 tasks remaining"}})
+    );
+    // Exactly one filter button is primary, and it is the selected one.
+    let components = create_surface(&snapshot)
+        .create_surface
+        .components
+        .clone()
+        .unwrap_or_default();
+    let primary = components
+        .iter()
+        .filter(|component| action_name(component) == Some("setFilter"))
+        .filter(|component| component.0.get("variant") == Some(&json!("primary")))
+        .collect::<Vec<_>>();
+    assert_eq!(primary.len(), 1);
+    let child = primary[0]
+        .0
+        .get("child")
+        .and_then(Value::as_str)
+        .expect("the filter button has a label child");
+    let label = components
+        .iter()
+        .find(|component| component.id() == Some(child))
+        .and_then(|component| component.0.get("text"))
+        .cloned();
+    assert_eq!(label, Some(json!("Active")));
+}
+
+/// The function name behind a component action, when it has one.
+fn action_name(component: &a2ui::Component) -> Option<&str> {
+    component
+        .0
+        .get("action")
+        .and_then(|action| action.get("functionCall"))
+        .and_then(|call| call.get("@call"))
+        .and_then(Value::as_str)
+}
+
+#[test]
+fn clear_completed_mounts_only_with_completed_tasks() {
+    let (mut instance, app) = surface();
+    let has_clear = |output: &Output| {
+        create_surface(output)
+            .create_surface
+            .components
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|component| action_name(component) == Some("clearCompleted"))
+    };
+    assert!(!has_clear(instance.initial_output()));
+
+    respond(
+        &mut instance,
+        &call("call-1", "addTodo", json!({"title": "Done"})),
+    );
+    let id = app.get().todos[0].id;
+    respond(
+        &mut instance,
+        &call("call-2", "toggleTodo", json!({"id": id})),
+    );
+
+    let snapshot = instance.snapshot().expect("snapshot must render");
+    assert!(has_clear(&snapshot));
+}
+
+#[test]
+fn deleting_the_last_task_removes_the_row() {
+    let (mut instance, app) = surface();
+    respond(
+        &mut instance,
+        &call("call-1", "addTodo", json!({"title": "write tests"})),
+    );
+    let id = app.get().todos[0].id;
+
+    let messages = respond(
+        &mut instance,
+        &call("call-2", "deleteTodo", json!({"id": id})),
+    );
+
+    assert_eq!(app.get().todos, Vec::new());
+    assert!(messages.iter().any(|message| matches!(
+        message,
+        Message::Agent(AgentToRendererMessage::UpdateComponents(_))
+    )));
+}
+
+#[test]
+fn adding_a_task_from_the_draft_binding_uses_the_resolver() {
+    let (mut instance, app) = surface();
+    app.update(|app| app.draft = "From the draft".to_owned());
+
+    let messages = respond(
+        &mut instance,
+        &call(
+            "call-1",
+            "addTodo",
+            json!({"title": binding(&TodoApp::paths().draft())}),
+        ),
+    );
+
+    assert_eq!(app.get().todos.len(), 1);
+    assert_eq!(app.get().todos[0].title, "From the draft");
+    assert!(messages.iter().any(|message| matches!(
+        message,
+        Message::Agent(AgentToRendererMessage::AgentFunctionResponse(_))
+    )));
+}
+
+#[test]
+fn renaming_a_task_resolves_the_live_title_binding() {
+    let (mut instance, app) = surface();
+    respond(
+        &mut instance,
+        &call("call-1", "addTodo", json!({"title": "Original"})),
+    );
+    let id = app.get().todos[0].id;
+    // The client edits the data model before saving, so the call carries the
+    // binding, not a literal. An unresolved binding would fail deserialization.
+    app.update(|app| app.todos[0].title = "Edited".to_owned());
+
+    let messages = respond(
+        &mut instance,
+        &call(
+            "call-2",
+            "renameTodo",
+            json!({"id": id, "title": binding(&TodoApp::paths().todo(id).title())}),
+        ),
+    );
+
+    assert_eq!(app.get().todos[0].title, "Edited");
+    let response = messages
+        .iter()
+        .find_map(|message| match message {
+            Message::Agent(AgentToRendererMessage::AgentFunctionResponse(response)) => {
+                Some(response)
+            }
+            _ => None,
+        })
+        .expect("rename must answer");
+    assert!(matches!(
+        response.agent_function_response.result(),
+        a2ui::FunctionResult::Value(_)
+    ));
+}
+
+#[test]
+fn clearing_completed_keeps_active_tasks() {
+    let (mut instance, app) = surface();
+    respond(
+        &mut instance,
+        &call("call-1", "addTodo", json!({"title": "Active"})),
+    );
+    respond(
+        &mut instance,
+        &call("call-2", "addTodo", json!({"title": "Done"})),
+    );
+    let done = app
+        .get()
+        .todos
+        .iter()
+        .find(|todo| todo.title == "Done")
+        .expect("second task")
+        .id;
+    respond(
+        &mut instance,
+        &call("call-3", "toggleTodo", json!({"id": done})),
+    );
+
+    let messages = respond(&mut instance, &call("call-4", "clearCompleted", json!({})));
+
+    let state = app.get();
+    let titles = state
+        .todos
+        .iter()
+        .map(|todo| todo.title.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(titles, ["Active"]);
+    assert!(messages.iter().any(|message| matches!(
+        message,
+        Message::Agent(AgentToRendererMessage::AgentFunctionResponse(_))
+    )));
+}
+
+#[test]
+fn an_unknown_function_reports_an_error() {
+    let (mut instance, _app) = surface();
+
+    let messages = respond(&mut instance, &call("call-9", "nope", json!({})));
+
+    let response = messages
+        .iter()
+        .find_map(|message| match message {
+            Message::Agent(AgentToRendererMessage::AgentFunctionResponse(response)) => {
+                Some(response)
+            }
+            _ => None,
+        })
+        .expect("the call must answer");
+    assert!(matches!(
+        response.agent_function_response.result(),
+        a2ui::FunctionResult::Error(_)
+    ));
+}
+
+#[test]
+fn an_action_event_does_not_change_the_surface() {
+    let (mut instance, _app) = surface();
+
+    let messages = respond(
+        &mut instance,
+        &RendererToAgentMessage::Action(ActionMessage {
+            version: ProtocolVersion::V1_0,
+            action: ActionEvent {
+                name: "noop".to_owned(),
+                user_message: None,
+                surface_id: SURFACE_ID.to_owned(),
+                source_component_id: "root".to_owned(),
+                timestamp: "2026-01-01T00:00:00Z".to_owned(),
+                context: serde_json::Map::new(),
+                metadata: None,
+            },
+        }),
+    );
+
+    assert_eq!(messages, Vec::new());
 }

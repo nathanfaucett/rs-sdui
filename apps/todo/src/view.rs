@@ -1,310 +1,260 @@
-use a2ui::{CheckRule, DataBinding, DynamicBoolean, DynamicString};
-use sdui::{
-    CatalogDefinition, Command, CommandValue, Element, FormatTemplate, Template, ViewScope,
-};
-use serde::Deserialize;
+//! The reactive todo view and its function handlers.
+
+use std::fmt;
+
+use a2ui::{CheckRule, DataBinding, FunctionCall};
+use reactive_ui::{ComponentNode, DataPath, ForBuilder, ShowBuilder, Signal, component, function};
 use serde_json::json;
 
-use crate::state::{Filter, FilterPaths, TodoApp, TodoAppPaths, TodoPaths};
+use crate::actions::TodoApp;
+use crate::basic::v1;
+use crate::state::{Filter, Todo};
 
+/// Catalog that owns the todo functions.
 pub const COMMAND_CATALOG_ID: &str = "todo:commands";
-const COMMANDS: CatalogDefinition =
-    CatalogDefinition::new(COMMAND_CATALOG_ID, "Todo application commands");
 
-/// Adds one Todo with a non-empty title.
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-pub struct AddTodo {
-    title: String,
+/// Context that every todo function handler receives.
+#[derive(Clone)]
+pub struct TodoContext {
+    /// The whole application state.
+    pub app: Signal<TodoApp>,
 }
 
-/// Renames one Todo with a non-empty title.
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-pub struct RenameTodo {
-    id: u64,
-    title: String,
+/// Adds one task from the draft title.
+///
+/// # Errors
+///
+/// Returns an error for an empty title or an exhausted ID space.
+#[function(catalog = "todo:commands")]
+pub async fn add_todo(ctx: TodoContext, title: String) -> Result<(), String> {
+    let next = ctx.app.get().add_title(&title)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-/// Completes or reopens one Todo.
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-pub struct ToggleTodo {
-    id: u64,
+/// Renames one task.
+///
+/// # Errors
+///
+/// Returns an error for an empty title or a missing task.
+#[function(catalog = "todo:commands")]
+pub async fn rename_todo(ctx: TodoContext, id: u64, title: String) -> Result<(), String> {
+    let next = ctx.app.get().rename(id, &title)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-/// Deletes one Todo.
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-pub struct DeleteTodo {
-    id: u64,
+/// Toggles one task.
+///
+/// # Errors
+///
+/// Returns an error for a missing task.
+#[function(catalog = "todo:commands")]
+pub async fn toggle_todo(ctx: TodoContext, id: u64) -> Result<(), String> {
+    let next = ctx.app.get().toggle(id)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-#[derive(Clone, Copy, Debug, CommandValue, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SetFilterFilter {
-    All,
-    Active,
-    Completed,
+/// Deletes one task.
+///
+/// # Errors
+///
+/// Returns an error for a missing task.
+#[function(catalog = "todo:commands")]
+pub async fn delete_todo(ctx: TodoContext, id: u64) -> Result<(), String> {
+    let next = ctx.app.get().remove(id)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-/// Selects the visible Todo filter.
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-pub struct SetFilter {
-    filter: SetFilterFilter,
+/// Selects one filter.
+///
+/// # Errors
+///
+/// Reserved for validation; selecting a filter always succeeds.
+#[function(catalog = "todo:commands")]
+pub async fn set_filter(ctx: TodoContext, filter: Filter) -> Result<(), String> {
+    let next = ctx.app.get().with_filter(filter);
+    ctx.app.set(next);
+    Ok(())
 }
 
-/// Deletes every completed Todo.
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-pub struct ClearCompleted {}
-use crate::basic::v1::{
-    self, Button, ButtonVariant, Card, Column, List, Row, RowAlign, RowJustify, Text, TextField,
-    TextVariant,
-};
+/// Deletes every complete task.
+///
+/// # Errors
+///
+/// Reserved for validation; clearing complete tasks always succeeds.
+#[function(catalog = "todo:commands")]
+pub async fn clear_completed(ctx: TodoContext) -> Result<(), String> {
+    let next = ctx.app.get().clear_completed();
+    ctx.app.set(next);
+    Ok(())
+}
 
-impl TodoApp {
-    #[must_use]
-    pub fn view(scope: ViewScope<Self>) -> Element {
-        todo(&scope.paths()).into()
+/// Props of the todo view.
+#[derive(Clone)]
+pub struct TodoProps {
+    /// The whole application state.
+    pub app: Signal<TodoApp>,
+}
+
+/// The todo list.
+#[component]
+pub async fn TodoApp(props: TodoProps) -> Template {
+    let app = props.app;
+    let draft = app.read_only().map(|app| app.draft);
+    let visible = app.read_only().map(|app| app.visible());
+    let has_visible = app.read_only().map(|app| !app.visible().is_empty());
+    let no_todos = app.read_only().map(|app| app.todos.is_empty());
+    let has_completed = app
+        .read_only()
+        .map(|app| app.todos.iter().any(|todo| todo.completed));
+    let remaining = app.read_only().map(|app| app.summary.remaining_text());
+
+    v1::Column::new((
+        composer(&draft),
+        ShowBuilder::new(has_visible)
+            .then(ForBuilder::new(
+                visible,
+                |todo: &Todo| todo.id.to_string(),
+                {
+                    let app = app.clone();
+                    move |todo: &Todo| card(&app, todo.id)
+                },
+            ))
+            .else_(v1::Column::new(())),
+        ShowBuilder::new(no_todos).then(caption("No tasks yet. Add one above.")),
+        caption(remaining.bind(TodoApp::paths().remaining_text())),
+        filters(&app),
+        ShowBuilder::new(has_completed).then(v1::Button::new(
+            v1::Text::new("Clear completed"),
+            call("clearCompleted"),
+        )),
+    ))
+}
+
+/// The draft field and the add button.
+fn composer(draft: &reactive_ui::Derived<String>) -> v1::Row {
+    v1::Row::new((
+        v1::Column::new((v1::TextField::new(
+            "New task",
+            draft.clone().bind(TodoApp::paths().draft()),
+        )
+        .placeholder("What needs to be done?")
+        .checks([non_blank_title(&TodoApp::paths().draft())]),))
+        .weight(json!(1)),
+        v1::Button::new(
+            v1::Text::new("+"),
+            FunctionCall::new("addTodo")
+                .catalog_id(COMMAND_CATALOG_ID)
+                .arg("title", DataBinding::new(TodoApp::paths().draft().as_str())),
+        )
+        .variant(v1::ButtonVariant::Primary)
+        .checks([non_blank_title(&TodoApp::paths().draft())]),
+    ))
+    .align(v1::RowAlign::End)
+    .justify(v1::RowJustify::Start)
+}
+
+/// The filter buttons.
+fn filters(app: &Signal<TodoApp>) -> v1::Row {
+    v1::Row::new((
+        filter_button(app, Filter::All, "All"),
+        filter_button(app, Filter::Active, "Active"),
+        filter_button(app, Filter::Completed, "Completed"),
+    ))
+}
+
+/// One filter button. The selected filter shows the primary variant.
+///
+/// Returning the builder keeps `Show` an async child template. Converting it
+/// to a node here would use the sync build and keep the pending placeholder.
+fn filter_button(app: &Signal<TodoApp>, filter: Filter, label: &str) -> ShowBuilder {
+    let selected = app.read_only().map(move |app| app.filter == filter);
+    let primary = v1::Button::new(v1::Text::new(label), filter_call(filter))
+        .variant(v1::ButtonVariant::Primary);
+    let plain = v1::Button::new(v1::Text::new(label), filter_call(filter))
+        .variant(v1::ButtonVariant::Default);
+    ShowBuilder::new(selected).then(primary).else_(plain)
+}
+
+/// One task card.
+fn card(app: &Signal<TodoApp>, id: u64) -> ComponentNode {
+    let title = TodoApp::paths().todo(id).title();
+    v1::Card::new(v1::Column::new((
+        v1::TextField::new("Title", title_binding(app, id)).checks([non_blank_title(&title)]),
+        v1::Row::new((
+            v1::Button::new(
+                v1::Text::new("Save"),
+                FunctionCall::new("renameTodo")
+                    .catalog_id(COMMAND_CATALOG_ID)
+                    .arg("id", json!(id))
+                    .arg("title", DataBinding::new(title.as_str())),
+            )
+            .checks([non_blank_title(&title)]),
+            v1::Button::new(
+                v1::Text::new("Complete"),
+                FunctionCall::new("toggleTodo")
+                    .catalog_id(COMMAND_CATALOG_ID)
+                    .arg("id", json!(id)),
+            ),
+            v1::Button::new(
+                v1::Text::new("Delete"),
+                FunctionCall::new("deleteTodo")
+                    .catalog_id(COMMAND_CATALOG_ID)
+                    .arg("id", json!(id)),
+            )
+            .variant(v1::ButtonVariant::Default),
+        )),
+    )))
+    .into()
+}
+
+/// Reads one task title from the live state.
+fn title_binding(app: &Signal<TodoApp>, id: u64) -> reactive_ui::DynamicString {
+    reactive_ui::DynamicString::signal(
+        TodoApp::paths().todo(id).title(),
+        app.read_only().map(move |app| {
+            app.todos
+                .iter()
+                .find(|todo| todo.id == id)
+                .map_or_else(String::new, |todo| todo.title.clone())
+        }),
+    )
+}
+
+/// One caption text node.
+fn caption(text: impl Into<reactive_ui::DynamicString>) -> v1::Text {
+    v1::Text::new(text).variant(v1::TextVariant::Caption)
+}
+
+/// One catalog function call without arguments.
+fn call(name: &str) -> FunctionCall {
+    FunctionCall::new(name).catalog_id(COMMAND_CATALOG_ID)
+}
+
+/// One filter function call.
+fn filter_call(filter: Filter) -> FunctionCall {
+    FunctionCall::new("setFilter")
+        .catalog_id(COMMAND_CATALOG_ID)
+        .arg("filter", json!(filter))
+}
+
+/// One check rule that rejects a whitespace-only title.
+fn non_blank_title(path: &DataPath) -> CheckRule {
+    CheckRule::new(v1::functions::regex("\\S", DataBinding::new(path.as_str())))
+        .message("Enter a non-whitespace title")
+}
+
+impl fmt::Debug for TodoContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TodoContext").finish_non_exhaustive()
     }
 }
 
-fn todo(paths: &TodoAppPaths) -> Column {
-    let clear_completed =
-        ClearCompleted::handler(|state: &TodoApp, _args: ClearCompleted| state.clear_completed());
-    let filter = paths.filter();
-    let summary = paths.summary();
-    Column::new((
-        composer(paths.draft()),
-        List::new(Template::new(paths.todos(), {
-            let filter = filter.clone();
-            move |item| todo_card(&item, &filter)
-        })),
-        empty_message(
-            "No tasks yet. Add one above.",
-            all([filter.all().into(), negate(summary.has_todos())]),
-        ),
-        empty_message(
-            "No active tasks.",
-            all([filter.active().into(), negate(summary.has_active())]),
-        ),
-        empty_message(
-            "No completed tasks.",
-            all([filter.completed().into(), negate(summary.has_completed())]),
-        ),
-        Text::new(v1::functions::format_string(
-            FormatTemplate::new(
-                "${remaining} ${pluralize(value:${remaining},one:'task remaining',other:'tasks remaining')}",
-            )
-            .path("remaining", summary.remaining()),
-        ))
-        .variant(TextVariant::Caption),
-        filters(&filter),
-        Button::new(
-            Text::new(v1::functions::format_string(
-                FormatTemplate::new("Clear completed (${completed})")
-                    .path("completed", summary.completed()),
-            )),
-            clear_completed.call(),
-        )
-        .variant(ButtonVariant::Borderless),
-    ))
-}
-
-fn composer(draft: DataBinding) -> Row {
-    let add_todo = AddTodo::handler(|state: &TodoApp, args: AddTodo| state.add_title(&args.title));
-    let title_rule = non_empty_title(draft.clone());
-    Row::new((
-        Column::new(
-            TextField::new("New task", draft.clone())
-                .placeholder("What needs to be done?")
-                .checks([non_blank_title_if_present(draft.clone())]),
-        )
-        .weight(serde_json::json!(1)),
-        Button::new(Text::new("+"), add_todo.call(draft))
-            .variant(ButtonVariant::Primary)
-            .checks([title_rule]),
-    ))
-    .align(RowAlign::End)
-    .justify(RowJustify::Start)
-}
-
-fn empty_message(message: &'static str, visible: DynamicBoolean) -> Element {
-    hidden(
-        Text::new(message).variant(TextVariant::Caption),
-        negate(visible),
-    )
-}
-
-fn filters(filter: &FilterPaths<TodoApp>) -> Row {
-    let set_filter = SetFilter::handler(|state: &TodoApp, args: SetFilter| {
-        state.with_filter(match args.filter {
-            SetFilterFilter::All => Filter::all(),
-            SetFilterFilter::Active => Filter::active(),
-            SetFilterFilter::Completed => Filter::completed(),
-        })
-    });
-    let buttons = [
-        filter_button(&set_filter, SetFilterFilter::All, "All", filter.all()),
-        filter_button(
-            &set_filter,
-            SetFilterFilter::Active,
-            "Active",
-            filter.active(),
-        ),
-        filter_button(
-            &set_filter,
-            SetFilterFilter::Completed,
-            "Completed",
-            filter.completed(),
-        ),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>();
-    Row::new(buttons)
-}
-
-fn filter_button(
-    set_filter: &SetFilterHandler<TodoApp>,
-    filter: SetFilterFilter,
-    label: &'static str,
-    selected: DataBinding,
-) -> [Element; 2] {
-    let primary =
-        Button::new(Text::new(label), set_filter.call(filter)).variant(ButtonVariant::Primary);
-    let default =
-        Button::new(Text::new(label), set_filter.call(filter)).variant(ButtonVariant::Default);
-    [
-        hidden(primary, negate(selected.clone())),
-        hidden(default, selected),
-    ]
-}
-
-fn todo_card(item: &TodoPaths, filter: &FilterPaths<TodoApp>) -> Element {
-    let rename_todo =
-        RenameTodo::handler(|state: &TodoApp, args: RenameTodo| state.rename(args.id, &args.title));
-    let toggle_todo =
-        ToggleTodo::handler(|state: &TodoApp, args: ToggleTodo| state.toggle(args.id));
-    let delete_todo =
-        DeleteTodo::handler(|state: &TodoApp, args: DeleteTodo| state.remove(args.id));
-    let id = item.id();
-    let title = item.title();
-    let completed = item.completed();
-    let title_rule = non_empty_title(title.clone());
-    let visible = any([
-        filter.all().into(),
-        all([filter.active().into(), negate(completed.clone())]),
-        all([filter.completed().into(), completed.clone().into()]),
-    ]);
-
-    hidden(
-        Card::new(Column::new((
-            hidden(
-                Text::new("Active").variant(TextVariant::Caption),
-                completed.clone(),
-            ),
-            hidden(
-                Text::new("Completed").variant(TextVariant::Caption),
-                negate(completed.clone()),
-            ),
-            TextField::new(
-                v1::functions::format_string(
-                    FormatTemplate::new("Edit ${title}").path("title", title.clone()),
-                ),
-                title.clone(),
-            )
-                .checks([non_blank_title_if_present(title.clone())]),
-            Row::new((
-                Element::from(
-                    Button::new(
-                        Text::new("Save"),
-                        rename_todo.call(id.clone(), title.clone()),
-                    )
-                    .checks([title_rule]),
-                )
-                .property(
-                    "@accessibility",
-                    json!({"label": DynamicString::from(v1::functions::format_string(FormatTemplate::new("Save ${title}").path("title", title.clone())))}),
-                ),
-                labeled_hidden(
-                    Button::new(
-                        Text::new("Complete"),
-                        toggle_todo.call(id.clone()),
-                    ),
-                    v1::functions::format_string(
-                        FormatTemplate::new("Complete ${title}").path("title", title.clone()),
-                    ),
-                    completed.clone(),
-                ),
-                labeled_hidden(
-                    Button::new(
-                        Text::new("Reopen"),
-                        toggle_todo.call(id.clone()),
-                    ),
-                    v1::functions::format_string(
-                        FormatTemplate::new("Reopen ${title}").path("title", title.clone()),
-                    ),
-                    negate(completed),
-                ),
-                Element::from(
-                    Button::new(
-                        Text::new("Delete"),
-                        delete_todo.call(id),
-                    )
-                    .variant(ButtonVariant::Default),
-                )
-                .property(
-                    "@accessibility",
-                    json!({"label": DynamicString::from(v1::functions::format_string(FormatTemplate::new("Delete ${title}").path("title", title)))}),
-                ),
-            )),
-        ))),
-        negate(visible),
-    )
-}
-
-fn hidden(view: impl Into<Element>, condition: impl Into<DynamicBoolean>) -> Element {
-    let condition = condition.into();
-    view.into()
-        .property("@accessibility", json!({"hidden": condition}))
-}
-
-fn labeled_hidden(
-    view: impl Into<Element>,
-    label: impl Into<DynamicString>,
-    condition: impl Into<DynamicBoolean>,
-) -> Element {
-    let label = label.into();
-    let condition = condition.into();
-    view.into().property(
-        "@accessibility",
-        json!({"label": label, "hidden": condition}),
-    )
-}
-
-fn all(values: impl IntoIterator<Item = DynamicBoolean>) -> DynamicBoolean {
-    v1::functions::and(json!(values.into_iter().collect::<Vec<_>>())).into()
-}
-
-fn any(values: impl IntoIterator<Item = DynamicBoolean>) -> DynamicBoolean {
-    v1::functions::or(json!(values.into_iter().collect::<Vec<_>>())).into()
-}
-
-fn negate(value: impl Into<DynamicBoolean>) -> DynamicBoolean {
-    v1::functions::not(value).into()
-}
-
-fn non_empty_title(path: impl Into<DynamicString>) -> CheckRule {
-    CheckRule::new(v1::functions::regex("\\S", path)).message("Enter a non-whitespace title")
-}
-
-fn non_blank_title_if_present(path: DataBinding) -> CheckRule {
-    CheckRule::new(v1::functions::or(json!([
-        DynamicBoolean::from(v1::functions::not(v1::functions::required(path.clone(),))),
-        DynamicBoolean::from(v1::functions::regex("\\S", path))
-    ])))
-    .message("Enter a non-whitespace title")
+impl fmt::Debug for TodoProps {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TodoProps").finish_non_exhaustive()
+    }
 }

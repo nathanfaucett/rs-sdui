@@ -163,7 +163,7 @@ impl IntoChild for ChildTemplate {
 
 impl<B> IntoChild for B
 where
-    B: ComponentBuilder<Props = B> + Clone + Send + Sync + 'static,
+    B: ComponentBuilder<Props = B> + Clone + 'static,
 {
     fn into_child(self) -> Child {
         if self.builds_without_await() {

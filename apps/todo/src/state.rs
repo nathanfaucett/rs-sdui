@@ -1,56 +1,68 @@
-use sdui::A2uiData;
-use serde::Serialize;
+use reactive_ui::DataPath;
+use serde::{Deserialize, Serialize};
 
-#[derive(A2uiData, Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct Filter {
-    pub all: bool,
-    pub active: bool,
-    pub completed: bool,
+/// One visible filter of the todo list.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Filter {
+    /// Every task.
+    #[default]
+    All,
+    /// Tasks that are not complete.
+    Active,
+    /// Tasks that are complete.
+    Completed,
 }
 
-impl Filter {
+/// Typed paths into the todo data model.
+///
+/// The view and the function resolver use these accessors instead of path
+/// strings, so a rename of the data model has one place to change.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TodoPaths;
+
+/// Typed paths below one task ID.
+#[derive(Clone, Debug)]
+pub struct TodoItemPaths(DataPath);
+
+impl TodoPaths {
+    /// The draft title being edited.
     #[must_use]
-    pub const fn all() -> Self {
-        Self {
-            all: true,
-            active: false,
-            completed: false,
-        }
+    pub fn draft(self) -> DataPath {
+        DataPath::root().segment("draft")
     }
 
+    /// The "N tasks remaining" caption.
     #[must_use]
-    pub const fn active() -> Self {
-        Self {
-            all: false,
-            active: true,
-            completed: false,
-        }
+    pub fn remaining_text(self) -> DataPath {
+        DataPath::root().segment("summary").segment("remainingText")
     }
 
+    /// Paths below one task ID.
     #[must_use]
-    pub const fn completed() -> Self {
-        Self {
-            all: false,
-            active: false,
-            completed: true,
-        }
+    pub fn todo(self, id: u64) -> TodoItemPaths {
+        TodoItemPaths(DataPath::root().segment("todos").index(id))
     }
 }
 
-impl Default for Filter {
-    fn default() -> Self {
-        Self::all()
+impl TodoItemPaths {
+    /// The task title.
+    #[must_use]
+    pub fn title(&self) -> DataPath {
+        self.0.clone().segment("title")
     }
 }
 
-#[derive(A2uiData, Clone, Debug, PartialEq, Eq, Serialize)]
+/// One task.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Todo {
     pub id: u64,
     pub title: String,
     pub completed: bool,
 }
 
-#[derive(A2uiData, Clone, Debug, Default, PartialEq, Eq, Serialize)]
+/// Counts shown above the list.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub remaining: usize,
@@ -61,7 +73,19 @@ pub struct Summary {
 }
 
 impl Summary {
-    fn from_todos(todos: &[Todo]) -> Self {
+    /// The "N tasks remaining" caption.
+    #[must_use]
+    pub fn remaining_text(&self) -> String {
+        format!(
+            "{} {} remaining",
+            self.remaining,
+            if self.remaining == 1 { "task" } else { "tasks" }
+        )
+    }
+
+    /// Counts the tasks that remain and the tasks that are complete.
+    #[must_use]
+    pub fn from_todos(todos: &[Todo]) -> Self {
         let remaining = todos.iter().filter(|todo| !todo.completed).count();
         let completed = todos.len() - remaining;
         Self {
@@ -74,30 +98,15 @@ impl Summary {
     }
 }
 
-#[derive(A2uiData, Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TodoApp {
-    pub draft: String,
-    pub todos: Vec<Todo>,
-    pub filter: Filter,
-    pub next_id: u64,
-    pub summary: Summary,
-}
-
-impl Default for TodoApp {
-    fn default() -> Self {
-        Self {
-            draft: String::new(),
-            todos: Vec::new(),
-            filter: Filter::default(),
-            next_id: 1,
-            summary: Summary::default(),
+/// A task that a filter shows.
+impl Todo {
+    /// Whether one filter shows this task.
+    #[must_use]
+    pub const fn matches(&self, filter: Filter) -> bool {
+        match filter {
+            Filter::All => true,
+            Filter::Active => !self.completed,
+            Filter::Completed => self.completed,
         }
-    }
-}
-
-impl TodoApp {
-    pub(crate) fn refresh_summary(&mut self) {
-        self.summary = Summary::from_todos(&self.todos);
     }
 }

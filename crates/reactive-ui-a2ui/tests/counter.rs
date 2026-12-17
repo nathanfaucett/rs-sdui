@@ -26,7 +26,7 @@ async fn Counter(props: CounterProps) -> Template {
             count
                 .read_only()
                 .map(|value| format!("count: {value}"))
-                .bind("/count"),
+                .bind(reactive_ui::DataPath::root().segment("count")),
         )
         .variant(TextVariant::Body),
         Button::new(Text::new("+"), Event::new("increment")),
@@ -104,9 +104,7 @@ fn click_updates_only_the_bound_data_model_path() {
     let (mut instance, count) = mount();
     reactive_ui::flush_microtasks();
 
-    let output = instance
-        .handle_message(&click())
-        .expect("click must render");
+    let output = block_on(instance.handle_message(&click())).expect("click must render");
 
     assert_eq!(count.get(), 1);
     assert_eq!(
@@ -121,9 +119,7 @@ fn click_updates_only_the_bound_data_model_path() {
 fn snapshot_keeps_the_same_ids_and_current_values() {
     let (mut instance, count) = mount();
 
-    instance
-        .handle_message(&click())
-        .expect("click must render");
+    block_on(instance.handle_message(&click())).expect("click must render");
     count.set(3);
     reactive_ui::flush_microtasks();
 

@@ -16,15 +16,18 @@ pub mod transport;
 
 pub use builder::{
     ComponentBuilder, ComponentMessage, ComponentNode, ComponentNodeData, FunctionCall,
-    FunctionResult, IdAssignment, NamedAssignment, NamedChild, NamedChildData, PendingChild,
-    PendingSlot, ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
+    FunctionResult, IdAssignment, NamedAssignment, NamedChild, NamedChildData, NodeUpdate,
+    PendingChild, PendingSlot, ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
 };
 pub use children::{Child, IntoChild, IntoChildren, NamedEntry};
+pub use component::{
+    CallFuture, ComponentInstance, ComponentState, FunctionExecutor, InstanceError, PathResolver,
+    ReactiveInstance, RegistryExecutor,
+};
 pub use control::{ForBuilder, ForState, IntoBranch, ShowBuilder, ShowState, child_template};
-pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};
 pub use dynamic::{
-    Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,
-    DynamicValue,
+    Bind, Bound, DataPath, Dynamic, DynamicBoolean, DynamicNumber, DynamicString,
+    DynamicStringList, DynamicValue,
 };
 pub use function::{FunctionContext, FunctionHandler, FunctionRegistration, FunctionRegistry};
 pub use macros::{component, function};
@@ -37,5 +40,5 @@ pub use template::{
     ChildFuture, ChildTemplate, ComponentMount, Template, resolve_templates, template,
 };
 pub use transport::{
-    InMemoryTransport, Transport, TransportControl, TransportError, TransportMessage,
+    InMemoryTransport, NoopTransport, Transport, TransportControl, TransportError, TransportMessage,
 };

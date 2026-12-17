@@ -57,6 +57,8 @@ pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream>
     );
 
     Ok(quote! {
+        // Handlers stay async by contract, even when a body never awaits.
+        #[allow(clippy::unused_async)]
         #function
 
         #[derive(::serde::Deserialize)]

@@ -8,16 +8,67 @@ use crate::builder::ReactiveBinding;
 use crate::signal::{ErasedReactive, Reactive};
 use std::fmt;
 
+/// A data-model path built from typed segments.
+///
+/// Bindings take a `DataPath` instead of a string, so a path cannot drift from
+/// the state shape through a hand-written literal. State types expose typed
+/// accessors that build paths from segments; the string form is used only at
+/// the protocol boundary.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DataPath(String);
+
+impl DataPath {
+    /// The data-model root.
+    #[must_use]
+    pub const fn root() -> Self {
+        Self(String::new())
+    }
+
+    /// Append one named segment.
+    #[must_use]
+    pub fn segment(mut self, segment: impl Into<String>) -> Self {
+        self.0.push('/');
+        self.0.push_str(&segment.into());
+        self
+    }
+
+    /// Append one numeric segment, such as a task ID.
+    #[must_use]
+    pub fn index(self, index: impl fmt::Display) -> Self {
+        self.segment(index.to_string())
+    }
+
+    /// Build a path from segments.
+    #[must_use]
+    pub fn from_segments<S: AsRef<str>>(segments: impl IntoIterator<Item = S>) -> Self {
+        segments
+            .into_iter()
+            .fold(Self::root(), |path, segment| path.segment(segment.as_ref()))
+    }
+
+    /// The path string used on the wire.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for DataPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// A reactive value bound to a data-model path.
 #[derive(Clone, Debug)]
 pub struct Bound<R> {
-    path: String,
+    path: DataPath,
     source: R,
 }
 
 impl<R: Reactive> Bound<R> {
     /// Bind a reactive value to a data-model path.
-    pub fn new(path: impl Into<String>, source: R) -> Self {
+    pub fn new(path: impl Into<DataPath>, source: R) -> Self {
         Self {
             path: path.into(),
             source,
@@ -27,7 +78,7 @@ impl<R: Reactive> Bound<R> {
     /// The data-model path this value is mirrored to.
     #[must_use]
     pub fn path(&self) -> &str {
-        &self.path
+        self.path.as_str()
     }
 
     /// The bound reactive value.
@@ -40,18 +91,18 @@ impl<R: Reactive> Bound<R> {
 /// Binds a reactive value to a data-model path.
 pub trait Bind: Sized {
     /// Bind this reactive value to a data-model path.
-    fn bind(self, path: impl Into<String>) -> Bound<Self>;
+    fn bind(self, path: impl Into<DataPath>) -> Bound<Self>;
 }
 
 impl<R: Reactive> Bind for R {
-    fn bind(self, path: impl Into<String>) -> Bound<Self> {
+    fn bind(self, path: impl Into<DataPath>) -> Bound<Self> {
         Bound::new(path, self)
     }
 }
 
 impl<R: Reactive> From<Bound<R>> for ReactiveBinding<ErasedReactive> {
     fn from(bound: Bound<R>) -> Self {
-        Self::new(bound.path, bound.source)
+        Self::new(bound.path.0, bound.source)
     }
 }
 
@@ -86,8 +137,8 @@ impl Dynamic {
     }
 
     /// Bind a signal to a data-model path for this property.
-    pub fn signal<R: Reactive>(path: impl Into<String>, source: R) -> Self {
-        Self::Signal(ReactiveBinding::new(path, source))
+    pub fn signal<R: Reactive>(path: impl Into<DataPath>, source: R) -> Self {
+        Self::Signal(ReactiveBinding::new(path.into().0, source))
     }
 }
 
@@ -168,6 +219,12 @@ impl From<a2ui::DynamicValue> for Dynamic {
     }
 }
 
+impl From<a2ui::FunctionCall> for Dynamic {
+    fn from(value: a2ui::FunctionCall) -> Self {
+        Self::Literal(value.into())
+    }
+}
+
 impl fmt::Display for Dynamic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -193,11 +250,21 @@ mod tests {
     #[test]
     fn bound_signals_carry_their_path() {
         let count = Signal::new(2);
-        let value = DynamicNumber::from(count.read_only().bind("/count"));
+        let value = DynamicNumber::from(count.read_only().bind(DataPath::root().segment("count")));
 
         let binding = value.as_signal().expect("bound value must be a signal");
         assert_eq!(binding.path, "/count");
         assert_eq!(binding.source.to_value(), serde_json::json!(2));
+    }
+
+    #[test]
+    fn data_paths_compose_from_segments() {
+        let path = DataPath::from_segments(["todos", "3"]).segment("title");
+        assert_eq!(path.as_str(), "/todos/3/title");
+        assert_eq!(
+            DataPath::root().segment("todos").index(3).to_string(),
+            "/todos/3"
+        );
     }
 
     #[test]

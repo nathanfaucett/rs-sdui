@@ -248,7 +248,7 @@ fn function_messages_use_standard_correlation() {
         .render(RenderInput::new(
             vec![
                 ComponentMessage::CallFunction {
-                    correlation_id: 42,
+                    correlation_id: "42".to_string(),
                     call: FunctionCall {
                         name: "saveCount".to_string(),
                         catalog_id: None,
@@ -256,7 +256,7 @@ fn function_messages_use_standard_correlation() {
                     },
                 },
                 ComponentMessage::FunctionResponse {
-                    correlation_id: 42,
+                    correlation_id: "42".to_string(),
                     result: FunctionResult::success(json!(2)),
                 },
             ],

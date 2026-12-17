@@ -5,6 +5,7 @@ use crate::template::{ChildTemplate, ComponentMount};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::{self, Debug};
+use std::sync::Arc;
 
 /// Unique render ID assigned deterministically by the renderer.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
@@ -161,8 +162,17 @@ impl Debug for PendingChild {
     }
 }
 
+/// A node that changes its own subtree when signals change.
+///
+/// Control-flow components use this to swap branches and keyed lists without
+/// asking their parent for anything.
+pub trait NodeUpdater: Send + Sync {
+    /// Updates this node and returns the messages the renderer must apply.
+    fn update(&self, node: &mut ComponentNode, assignment: &IdAssignment) -> Vec<ComponentMessage>;
+}
+
 /// Virtual node in the component tree. No `id` field — renderer assigns deterministic IDs via `IdAssignment`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ComponentNode<R: Reactive = ErasedReactive> {
     /// The component type name (e.g., "Column", "Button", "Text").
     pub component_type: String,
@@ -176,6 +186,22 @@ pub struct ComponentNode<R: Reactive = ErasedReactive> {
     pub reactive_bindings: Vec<ReactiveBinding<R>>,
     /// Nested child templates resolved during mount.
     pub pending: Vec<PendingChild>,
+    /// Control-flow updater that runs before binding diffing.
+    pub updater: Option<Arc<dyn NodeUpdater>>,
+}
+
+impl<R: Reactive + Debug> Debug for ComponentNode<R> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ComponentNode")
+            .field("component_type", &self.component_type)
+            .field("props", &self.props)
+            .field("children", &self.children)
+            .field("named", &self.named)
+            .field("reactive_bindings", &self.reactive_bindings)
+            .field("pending", &self.pending)
+            .field("updater", &self.updater.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl<R: Reactive> ComponentNode<R> {
@@ -188,6 +214,7 @@ impl<R: Reactive> ComponentNode<R> {
             named: Vec::new(),
             reactive_bindings: Vec::new(),
             pending: Vec::new(),
+            updater: None,
         }
     }
 
@@ -256,6 +283,13 @@ impl<R: Reactive> ComponentNode<R> {
         self
     }
 
+    /// Attach a control-flow updater to this node.
+    #[must_use]
+    pub fn with_updater(mut self, updater: Arc<dyn NodeUpdater>) -> Self {
+        self.updater = Some(updater);
+        self
+    }
+
     /// Reserve a child slot for a nested async component.
     #[must_use]
     pub fn with_child_template(mut self, template: ChildTemplate) -> Self {
@@ -321,16 +355,6 @@ pub struct NamedAssignment {
     pub props: Value,
     /// The child assignment.
     pub assignment: IdAssignment,
-}
-
-impl<B> From<B> for ComponentNode
-where
-    B: ComponentBuilder<Props = B>,
-{
-    fn from(builder: B) -> Self {
-        let state = builder.create_state(&builder);
-        ComponentBuilder::build(&builder, &builder, &state)
-    }
 }
 
 /// Tree mirroring `ComponentNode` with `RenderId` assigned from static path + slot keys.
@@ -498,6 +522,11 @@ pub enum ComponentMessage {
         from_index: usize,
         to_index: usize,
     },
+    /// Replace one component's props and its whole subtree.
+    ReplaceSubtree {
+        component_id: RenderId,
+        node: ComponentNodeData,
+    },
     /// Update data model at a path.
     UpdateData { path: String, value: Value },
     /// Call a function (client -> server).
@@ -632,6 +661,15 @@ pub trait ComponentBuilder: Send + Sync {
     /// Build the virtual node tree from props and state.
     fn build(&self, props: &Self::Props, state: &Self::State) -> ComponentNode;
 
+    /// Whether `build` produces the full tree without awaiting setup.
+    ///
+    /// Components that need async setup return false. Nested children of those
+    /// components are mounted as child templates instead of built eagerly.
+    #[must_use]
+    fn builds_without_await(&self) -> bool {
+        true
+    }
+
     /// Update the component: compute messages based on prop changes and state.
     fn update(
         &self,
@@ -639,6 +677,15 @@ pub trait ComponentBuilder: Send + Sync {
         state: &mut Self::State,
         assignment: &IdAssignment,
     ) -> Vec<ComponentMessage>;
+
+    /// The current component tree, when the state can change it.
+    ///
+    /// Control-flow components override this so snapshots and later updates use
+    /// the swapped subtree.
+    #[must_use]
+    fn root(&self, _state: &Self::State) -> Option<ComponentNode> {
+        None
+    }
 }
 
 #[cfg(test)]

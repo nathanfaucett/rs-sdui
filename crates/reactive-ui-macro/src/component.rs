@@ -63,6 +63,7 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
     } else {
         props.call(&sync_ident)
     };
+    let sync_builder = quote!(!#is_async);
     let factory = props.factory(visibility, component_ident, &builder_ident, generics);
 
     Ok(quote! {
@@ -125,9 +126,17 @@ pub fn expand(input: TokenStream) -> syn::Result<TokenStream> {
                 &self,
                 _props: &Self::Props,
                 state: &mut Self::State,
-                _assignment: &::reactive_ui::IdAssignment,
+                assignment: &::reactive_ui::IdAssignment,
             ) -> Vec<::reactive_ui::ComponentMessage> {
-                state.update()
+                state.update(assignment)
+            }
+
+            fn root(&self, state: &Self::State) -> Option<::reactive_ui::ComponentNode> {
+                Some(::std::clone::Clone::clone(state.root()))
+            }
+
+            fn builds_without_await(&self) -> bool {
+                #sync_builder
             }
         }
     })

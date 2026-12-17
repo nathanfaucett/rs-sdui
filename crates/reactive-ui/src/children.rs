@@ -13,6 +13,15 @@ pub enum Child {
 }
 
 impl Child {
+    /// The built node, or a placeholder for a pending template.
+    #[must_use]
+    pub fn into_node(self) -> ComponentNode {
+        match self {
+            Self::Node(node) => node,
+            Self::Template(_) => ComponentNode::new("Pending"),
+        }
+    }
+
     /// Reserve the child slot in a node, appending a placeholder when needed.
     pub fn push_to(self, node: &mut ComponentNode) {
         match self {
@@ -70,6 +79,16 @@ where
 {
     fn from(builder: B) -> Self {
         builder.into_child()
+    }
+}
+
+impl<B> From<B> for ComponentNode
+where
+    B: ComponentBuilder<Props = B>,
+{
+    fn from(builder: B) -> Self {
+        let state = builder.create_state(&builder);
+        ComponentBuilder::build(&builder, &builder, &state)
     }
 }
 
@@ -144,11 +163,15 @@ impl IntoChild for ChildTemplate {
 
 impl<B> IntoChild for B
 where
-    B: ComponentBuilder<Props = Self>,
+    B: ComponentBuilder<Props = B> + Clone + Send + Sync + 'static,
 {
     fn into_child(self) -> Child {
-        let state = self.create_state(&self);
-        Child::Node(self.build(&self, &state))
+        if self.builds_without_await() {
+            let state = self.create_state(&self);
+            Child::Node(self.build(&self, &state))
+        } else {
+            Child::Template(ChildTemplate::from_builder(self.clone(), self))
+        }
     }
 }
 

@@ -4,12 +4,21 @@
 
 **Blocked by:** 05-a2ui-renderer
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `#[component] async fn Counter() -> Template` compiles and runs
-- [ ] `Column::new((Text::new(count.map(...)), Button::new("+").on_click(...)))`
-- [ ] Mount: `createSurface` has `root` (Column), `root_i0` (Text with `@path`), `root_i1` (Button with action)
-- [ ] Click: `ComponentMessage::UpdateData { path: "/count", value: 1 }` → `UpdateDataModel` on wire
-- [ ] Data model updates, Text re-renders via reactive binding, no `UpdateComponents` for static tree
-- [ ] Snapshot: same component IDs, `dataModel: {"count": 1}`
-- [ ] Test: `ReactiveInstance` harness asserts all above
+- [x] `#[component] async fn Counter(props) -> Template` compiles and runs
+- [x] `Column::new((Text::new(count.map(...).bind("/count")), Button::new(Text::new("+"), Event::new("increment"))))`
+- [x] Mount: `createSurface` has `root` (Column), `root_i0` (Text with `@path`), `root_i1` (Button with action), `root_i1_i0` (Button label)
+- [x] Click: `UpdateData { path: "/count", value: 1 }` → `UpdateDataModel` on wire
+- [x] Data model updates, Text re-renders via reactive binding, no `UpdateComponents` for static tree
+- [x] Snapshot: same component IDs, `dataModel: {"count": ...}`
+- [x] Test: `ReactiveInstance` harness asserts all above (`crates/reactive-ui-a2ui/tests/counter.rs`)
+
+Notes:
+
+- The A2UI catalog places a Button label in its own component, so the mounted tree
+  has four components: `root`, `root_i0`, `root_i1`, `root_i1_i0`.
+- `ReactiveInstance::on_action` wires a component action event name to a handler.
+  `handle_message` runs the handler, flushes microtasks, and renders the diff.
+- Nested async children use `ChildTemplate`; catalog builders accept them through
+  `IntoChildren`.

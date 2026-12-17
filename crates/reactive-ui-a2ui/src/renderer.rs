@@ -47,6 +47,10 @@ impl A2uiRenderer {
         self
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "message translation stays in one function"
+    )]
     fn render_message(
         &self,
         message: ComponentMessage,
@@ -142,6 +146,27 @@ impl A2uiRenderer {
             }
             ComponentMessage::UpdateData { path, value } => {
                 self.update_data(&path, value, output);
+            }
+            ComponentMessage::ReplaceSubtree { component_id, node } => {
+                self.require_orphans_allowed()?;
+                let existing = assignment
+                    .find_by_id(component_id)
+                    .ok_or(RenderError::ComponentNotFound(component_id))?
+                    .clone();
+                let next_id = next_render_id(assignment);
+                let (parent_path, slot) = split_static_path(&existing.static_path);
+                let mut rebuilt = assignment_from_data(&node, &parent_path, slot, &mut { next_id });
+                rebuilt.render_id = existing.render_id;
+                rebuilt.static_path.clone_from(&existing.static_path);
+                rebuilt.slot_key.clone_from(&existing.slot_key);
+                let target = assignment
+                    .find_by_id_mut(component_id)
+                    .ok_or(RenderError::ComponentNotFound(component_id))?;
+                let mut components = Vec::new();
+                let mut data = Value::Object(Map::new());
+                let rebuilt = render_node(&from_data(node), &rebuilt, &mut components, &mut data)?;
+                *target = rebuilt;
+                output.push(agent(UpdateComponents::new(&self.surface_id, components)));
             }
             ComponentMessage::CallFunction {
                 correlation_id,
@@ -477,8 +502,18 @@ fn from_data(node: ComponentNodeData) -> ComponentNode {
         props: node.props,
         children: node.children.into_iter().map(from_data).collect(),
         reactive_bindings: Vec::new(),
-        named: Vec::new(),
+        named: node
+            .named
+            .into_iter()
+            .map(|named| reactive_ui::NamedChild {
+                property: named.property,
+                index: named.index,
+                props: named.props,
+                node: from_data(named.node),
+            })
+            .collect(),
         pending: Vec::new(),
+        updater: None,
     }
 }
 
@@ -553,6 +588,20 @@ fn insert_data_value(model: &mut Value, path: &str, value: Value) -> Result<(), 
         .expect("object initialized")
         .insert(segments[segments.len() - 1].clone(), value);
     Ok(())
+}
+
+/**
+ * Splits a static path into its parent path and the numeric slot index.
+ */
+fn split_static_path(path: &str) -> (String, usize) {
+    path.rfind('[').map_or_else(
+        || (path.to_owned(), 0),
+        |open| {
+            let slot = path[open + 1..].trim_end_matches(']');
+            let index = slot.parse::<usize>().unwrap_or(0);
+            (path[..open].to_owned(), index)
+        },
+    )
 }
 
 const fn agent(message: UpdateComponents) -> A2uiMessage {

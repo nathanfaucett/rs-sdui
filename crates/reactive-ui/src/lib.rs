@@ -3,6 +3,7 @@
 pub mod builder;
 pub mod children;
 pub mod component;
+pub mod control;
 pub mod dynamic;
 pub mod function;
 pub mod macros;
@@ -19,6 +20,7 @@ pub use builder::{
     PendingSlot, ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
 };
 pub use children::{Child, IntoChild, IntoChildren, NamedEntry};
+pub use control::{IntoBranch, ShowBuilder, ShowState, child_template};
 pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};
 pub use dynamic::{
     Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,

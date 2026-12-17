@@ -60,9 +60,17 @@ impl ComponentState {
         self.root = root;
     }
 
+    /// Emit control-flow updates and data updates for changed bindings.
+    #[doc(hidden)]
+    pub fn update(&mut self, assignment: &IdAssignment) -> Vec<ComponentMessage> {
+        let mut messages = run_updaters(&mut self.root, assignment);
+        messages.extend(self.changed_bindings());
+        messages
+    }
+
     /// Emit data updates for bindings whose values changed.
     #[doc(hidden)]
-    pub fn update(&mut self) -> Vec<ComponentMessage> {
+    pub fn changed_bindings(&mut self) -> Vec<ComponentMessage> {
         let new_values = binding_values(&self.root);
         let mut changed = BTreeMap::new();
         for (key, value) in &new_values {
@@ -78,6 +86,20 @@ impl ComponentState {
             .map(|(path, value)| ComponentMessage::UpdateData { path, value })
             .collect()
     }
+}
+
+fn run_updaters(node: &mut ComponentNode, assignment: &IdAssignment) -> Vec<ComponentMessage> {
+    let mut messages = Vec::new();
+    if let Some(updater) = node.updater.clone() {
+        messages.extend(updater.update(node, assignment));
+    }
+    for (child, child_assignment) in node.children.iter_mut().zip(&assignment.children) {
+        messages.extend(run_updaters(child, child_assignment));
+    }
+    for (named, named_assignment) in node.named.iter_mut().zip(&assignment.named) {
+        messages.extend(run_updaters(&mut named.node, &named_assignment.assignment));
+    }
+    messages
 }
 
 fn binding_values(root: &ComponentNode) -> BTreeMap<(usize, usize), Value> {
@@ -180,8 +202,13 @@ impl<B: ComponentBuilder> ComponentInstance<B> {
         B::State: Clone,
     {
         self.state = new_state.clone();
-        self.builder
-            .update(&self.props, &mut self.state, &self.assignment)
+        let messages = self
+            .builder
+            .update(&self.props, &mut self.state, &self.assignment);
+        if let Some(root) = self.builder.root(&self.state) {
+            self.root = root;
+        }
+        messages
     }
 
     /// Current component state.

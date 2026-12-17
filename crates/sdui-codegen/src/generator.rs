@@ -429,9 +429,13 @@ fn render_component(
                 &self,
                 _props: &Self::Props,
                 state: &mut Self::State,
-                _assignment: &::reactive_ui::IdAssignment,
+                assignment: &::reactive_ui::IdAssignment,
             ) -> Vec<::reactive_ui::ComponentMessage> {
-                state.update()
+                state.update(assignment)
+            }
+
+            fn root(&self, state: &Self::State) -> Option<::reactive_ui::ComponentNode> {
+                Some(::std::clone::Clone::clone(state.root()))
             }
         }
 

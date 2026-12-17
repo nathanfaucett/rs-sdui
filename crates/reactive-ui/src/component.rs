@@ -1,8 +1,8 @@
 //! Mounted component state and the reactive test/runtime seam.
 
 use crate::builder::{
-    ComponentBuilder, ComponentMessage, ComponentNode, IdAssignment, RenderError, RenderId,
-    RenderInput, RenderOutput,
+    ComponentBuilder, ComponentMessage, ComponentNode, IdAssignment, NamedAssignment, RenderError,
+    RenderId, RenderInput, RenderOutput,
 };
 use crate::renderer::Renderer;
 use crate::signal::{ErasedReactive, Reactive};
@@ -92,6 +92,9 @@ fn binding_values(root: &ComponentNode) -> BTreeMap<(usize, usize), Value> {
         for child in &node.children {
             visit(child, node_index, values);
         }
+        for named in &node.named {
+            visit(&named.node, node_index, values);
+        }
     }
 
     let mut values = BTreeMap::new();
@@ -117,6 +120,11 @@ fn binding_path(root: &ComponentNode, target: (usize, usize)) -> Option<String> 
         }
         for child in &node.children {
             if let Some(path) = visit(child, node_index, target) {
+                return Some(path);
+            }
+        }
+        for named in &node.named {
+            if let Some(path) = visit(&named.node, node_index, target) {
                 return Some(path);
             }
         }
@@ -208,6 +216,24 @@ fn assign_ids(root: &ComponentNode) -> IdAssignment {
             .enumerate()
             .map(|(child_index, child)| {
                 assign_node(child, Some(&assignment.static_path), child_index, next_id)
+            })
+            .collect();
+        assignment.named = node
+            .named
+            .iter()
+            .map(|named| {
+                let child = assign_node(
+                    &named.node,
+                    Some(&assignment.static_path),
+                    named.index.unwrap_or(0),
+                    next_id,
+                );
+                NamedAssignment {
+                    property: named.property.clone(),
+                    index: named.index,
+                    props: named.props.clone(),
+                    assignment: child,
+                }
             })
             .collect();
         assignment

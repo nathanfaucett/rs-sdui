@@ -66,6 +66,19 @@ impl ReactiveBinding<ErasedReactive> {
     }
 }
 
+/// Serializable named child for use in messages.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct NamedChildData {
+    /// Component property that drives this child.
+    pub property: String,
+    /// Position inside a child-reference array property.
+    pub index: Option<usize>,
+    /// Entry props for child-reference properties.
+    pub props: Value,
+    /// The child node.
+    pub node: ComponentNodeData,
+}
+
 /// Serializable version of `ComponentNode` for use in messages.
 /// Does not contain reactive bindings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -76,6 +89,8 @@ pub struct ComponentNodeData {
     pub props: Value,
     /// Child nodes.
     pub children: Vec<Self>,
+    /// Children driven by a named component property.
+    pub named: Vec<NamedChildData>,
 }
 
 impl ComponentNodeData {
@@ -85,6 +100,7 @@ impl ComponentNodeData {
             component_type: component_type.into(),
             props: Value::Object(serde_json::Map::new()),
             children: Vec::new(),
+            named: Vec::new(),
         }
     }
 
@@ -103,11 +119,36 @@ impl ComponentNodeData {
     }
 }
 
+/// A child component driven by a named component property.
+///
+/// Components such as `Card` take one child through `child`, and components
+/// such as `Tabs` take an array of entries through a property such as `tabs`.
+#[derive(Clone, Debug)]
+pub struct NamedChild<R: Reactive = ErasedReactive> {
+    /// Component property that drives this child ("child", "trigger", "tabs").
+    pub property: String,
+    /// Position inside a child-reference array property.
+    pub index: Option<usize>,
+    /// Entry props for child-reference properties (for example a tab title).
+    pub props: Value,
+    /// The child node.
+    pub node: ComponentNode<R>,
+}
+
+/// The child slot a pending template fills.
+#[derive(Clone, Copy, Debug)]
+pub enum PendingSlot {
+    /// Position inside `ComponentNode::children`.
+    Position(usize),
+    /// Index inside `ComponentNode::named`.
+    Named(usize),
+}
+
 /// A child component mounted as a nested async template.
 #[derive(Clone)]
 pub struct PendingChild {
     /// Child slot the resolved node replaces.
-    pub index: usize,
+    pub slot: PendingSlot,
     /// The template awaiting resolution.
     pub template: ChildTemplate,
 }
@@ -115,7 +156,7 @@ pub struct PendingChild {
 impl Debug for PendingChild {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PendingChild")
-            .field("index", &self.index)
+            .field("slot", &self.slot)
             .finish_non_exhaustive()
     }
 }
@@ -127,8 +168,10 @@ pub struct ComponentNode<R: Reactive = ErasedReactive> {
     pub component_type: String,
     /// Component properties as a JSON value.
     pub props: Value,
-    /// Child nodes.
+    /// Child nodes of the default `children` property.
     pub children: Vec<Self>,
+    /// Children driven by a named component property.
+    pub named: Vec<NamedChild<R>>,
     /// Reactive bindings for `@path` translation.
     pub reactive_bindings: Vec<ReactiveBinding<R>>,
     /// Nested child templates resolved during mount.
@@ -142,6 +185,7 @@ impl<R: Reactive> ComponentNode<R> {
             component_type: component_type.into(),
             props: Value::Object(serde_json::Map::new()),
             children: Vec::new(),
+            named: Vec::new(),
             reactive_bindings: Vec::new(),
             pending: Vec::new(),
         }
@@ -182,12 +226,66 @@ impl<R: Reactive> ComponentNode<R> {
         self
     }
 
+    /// Add a child driven by a named component property.
+    #[must_use]
+    pub fn with_named_child(mut self, property: impl Into<String>, child: Self) -> Self {
+        self.named.push(NamedChild::<R> {
+            property: property.into(),
+            index: None,
+            props: Value::Null,
+            node: child,
+        });
+        self
+    }
+
+    /// Add one entry of a child-reference array property.
+    #[must_use]
+    pub fn with_named_entry(
+        mut self,
+        property: impl Into<String>,
+        index: usize,
+        props: Value,
+        child: Self,
+    ) -> Self {
+        self.named.push(NamedChild::<R> {
+            property: property.into(),
+            index: Some(index),
+            props,
+            node: child,
+        });
+        self
+    }
+
     /// Reserve a child slot for a nested async component.
     #[must_use]
     pub fn with_child_template(mut self, template: ChildTemplate) -> Self {
         let index = self.children.len();
         self.children.push(Self::new("Pending"));
-        self.pending.push(PendingChild { index, template });
+        self.pending.push(PendingChild {
+            slot: PendingSlot::Position(index),
+            template,
+        });
+        self
+    }
+
+    /// Reserve a named child slot for a nested async component.
+    #[must_use]
+    pub fn with_named_template(
+        mut self,
+        property: impl Into<String>,
+        template: ChildTemplate,
+    ) -> Self {
+        let index = self.named.len();
+        self.named.push(NamedChild::<R> {
+            property: property.into(),
+            index: None,
+            props: Value::Null,
+            node: Self::new("Pending"),
+        });
+        self.pending.push(PendingChild {
+            slot: PendingSlot::Named(index),
+            template,
+        });
         self
     }
 
@@ -198,8 +296,31 @@ impl<R: Reactive> ComponentNode<R> {
             component_type: self.component_type.clone(),
             props: self.props.clone(),
             children: self.children.iter().map(Self::to_data).collect(),
+            named: self
+                .named
+                .iter()
+                .map(|named| NamedChildData {
+                    property: named.property.clone(),
+                    index: named.index,
+                    props: named.props.clone(),
+                    node: named.node.to_data(),
+                })
+                .collect(),
         }
     }
+}
+
+/// A named child assignment mirroring `NamedChild`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct NamedAssignment {
+    /// Component property that drives this child.
+    pub property: String,
+    /// Position inside a child-reference array property.
+    pub index: Option<usize>,
+    /// Entry props for child-reference properties.
+    pub props: Value,
+    /// The child assignment.
+    pub assignment: IdAssignment,
 }
 
 /// Tree mirroring `ComponentNode` with `RenderId` assigned from static path + slot keys.
@@ -217,6 +338,8 @@ pub struct IdAssignment {
     pub slot_key: Option<String>,
     /// Child assignments.
     pub children: Vec<Self>,
+    /// Named child assignments.
+    pub named: Vec<NamedAssignment>,
 }
 
 impl IdAssignment {
@@ -230,6 +353,7 @@ impl IdAssignment {
             static_path: "root".to_string(),
             slot_key: None,
             children: Vec::new(),
+            named: Vec::new(),
         }
     }
 
@@ -252,6 +376,7 @@ impl IdAssignment {
             static_path,
             slot_key,
             children: Vec::new(),
+            named: Vec::new(),
         }
     }
 
@@ -259,6 +384,24 @@ impl IdAssignment {
     #[must_use]
     pub fn with_child(mut self, child: Self) -> Self {
         self.children.push(child);
+        self
+    }
+
+    /// Add a named child assignment.
+    #[must_use]
+    pub fn with_named(
+        mut self,
+        property: impl Into<String>,
+        index: Option<usize>,
+        props: Value,
+        assignment: Self,
+    ) -> Self {
+        self.named.push(NamedAssignment {
+            property: property.into(),
+            index,
+            props,
+            assignment,
+        });
         self
     }
 
@@ -270,6 +413,11 @@ impl IdAssignment {
         }
         for child in &self.children {
             if let Some(found) = child.find_by_id(id) {
+                return Some(found);
+            }
+        }
+        for named in &self.named {
+            if let Some(found) = named.assignment.find_by_id(id) {
                 return Some(found);
             }
         }
@@ -286,6 +434,11 @@ impl IdAssignment {
                 return Some(found);
             }
         }
+        for named in &mut self.named {
+            if let Some(found) = named.assignment.find_by_id_mut(id) {
+                return Some(found);
+            }
+        }
         None
     }
 
@@ -295,6 +448,9 @@ impl IdAssignment {
         let mut ids = vec![self.render_id];
         for child in &self.children {
             ids.extend(child.all_ids());
+        }
+        for named in &self.named {
+            ids.extend(named.assignment.all_ids());
         }
         ids
     }

@@ -1,6 +1,6 @@
 //! Template types for async component setup and nested child components.
 
-use crate::builder::{ComponentBuilder, ComponentNode};
+use crate::builder::{ComponentBuilder, ComponentNode, PendingSlot};
 use crate::signal::{ErasedReactive, Reactive};
 use std::fmt;
 use std::mem;
@@ -76,13 +76,20 @@ where
 pub async fn resolve_templates(mut node: ComponentNode) -> ComponentNode {
     for pending in mem::take(&mut node.pending) {
         let resolved = Box::pin(resolve_templates(pending.template.future().await)).await;
-        node.children[pending.index] = resolved;
+        match pending.slot {
+            PendingSlot::Position(index) => node.children[index] = resolved,
+            PendingSlot::Named(index) => node.named[index].node = resolved,
+        }
     }
     let mut children = Vec::with_capacity(node.children.len());
     for child in node.children {
         children.push(Box::pin(resolve_templates(child)).await);
     }
     node.children = children;
+    for named in &mut node.named {
+        let node = mem::replace(&mut named.node, ComponentNode::new("Pending"));
+        named.node = Box::pin(resolve_templates(node)).await;
+    }
     node
 }
 

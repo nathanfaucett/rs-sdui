@@ -15,8 +15,8 @@ pub mod transport;
 
 pub use builder::{
     ComponentBuilder, ComponentMessage, ComponentNode, ComponentNodeData, FunctionCall,
-    FunctionResult, IdAssignment, PendingChild, ReactiveBinding, RenderError, RenderId,
-    RenderInput, RenderOutput,
+    FunctionResult, IdAssignment, NamedAssignment, NamedChild, NamedChildData, PendingChild,
+    PendingSlot, ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
 };
 pub use children::{Child, IntoChild, IntoChildren};
 pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};

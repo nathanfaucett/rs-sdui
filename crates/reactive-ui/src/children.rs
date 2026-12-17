@@ -1,6 +1,6 @@
 //! Child values accepted by generated catalog component builders.
 
-use crate::builder::{ComponentBuilder, ComponentNode, PendingChild};
+use crate::builder::{ComponentBuilder, ComponentNode, NamedChild, PendingChild, PendingSlot};
 use crate::template::ChildTemplate;
 
 /// One child of a component: a built node or a nested async template.
@@ -20,7 +20,41 @@ impl Child {
             Self::Template(template) => {
                 let index = node.children.len();
                 node.children.push(ComponentNode::new("Pending"));
-                node.pending.push(PendingChild { index, template });
+                node.pending.push(PendingChild {
+                    slot: PendingSlot::Position(index),
+                    template,
+                });
+            }
+        }
+    }
+
+    /// Reserve a named child slot in a node.
+    pub fn push_named_to(
+        self,
+        node: &mut ComponentNode,
+        property: &str,
+        index: Option<usize>,
+        props: serde_json::Value,
+    ) {
+        match self {
+            Self::Node(child) => node.named.push(NamedChild {
+                property: property.to_owned(),
+                index,
+                props,
+                node: child,
+            }),
+            Self::Template(template) => {
+                let slot = node.named.len();
+                node.named.push(NamedChild {
+                    property: property.to_owned(),
+                    index,
+                    props,
+                    node: ComponentNode::new("Pending"),
+                });
+                node.pending.push(PendingChild {
+                    slot: PendingSlot::Named(slot),
+                    template,
+                });
             }
         }
     }
@@ -169,5 +203,6 @@ mod tests {
         assert_eq!(node.children.len(), 1);
         assert_eq!(node.children[0].component_type, "Pending");
         assert_eq!(node.pending.len(), 1);
+        assert!(matches!(node.pending[0].slot, PendingSlot::Position(0)));
     }
 }

@@ -298,7 +298,9 @@ fn render_node(
     components: &mut Vec<Component>,
     data: &mut Value,
 ) -> Result<IdAssignment, RenderError> {
-    if node.children.len() != assignment.children.len() {
+    if node.children.len() != assignment.children.len()
+        || node.named.len() != assignment.named.len()
+    {
         return Err(RenderError::Other(
             "component and assignment child counts differ".into(),
         ));
@@ -325,6 +327,33 @@ fn render_node(
             ),
         );
     }
+    for (named, named_assignment) in node.named.iter().zip(&assignment.named) {
+        let id = a2ui_id(&named_assignment.assignment);
+        match named.index {
+            None => {
+                props.insert(named.property.clone(), Value::String(id));
+            }
+            Some(index) => {
+                let entries = props
+                    .entry(named.property.clone())
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                let Value::Array(entries) = entries else {
+                    return Err(RenderError::Other(format!(
+                        "property {} must be a child-reference array",
+                        named.property
+                    )));
+                };
+                let mut entry = named.props.as_object().cloned().unwrap_or_default();
+                entry.insert("child".to_string(), Value::String(id));
+                let entry = Value::Object(entry);
+                if index < entries.len() {
+                    entries[index] = entry;
+                } else {
+                    entries.push(entry);
+                }
+            }
+        }
+    }
     props.insert("id".to_string(), Value::String(a2ui_id(assignment)));
     props.insert(
         "component".to_string(),
@@ -336,6 +365,18 @@ fn render_node(
         .iter()
         .zip(&assignment.children)
         .map(|(child, child_assignment)| render_node(child, child_assignment, components, data))
+        .collect::<Result<_, _>>()?;
+    result.named = node
+        .named
+        .iter()
+        .zip(&assignment.named)
+        .map(|(named, named_assignment)| {
+            let mut assignment = named_assignment.clone();
+            assignment.props = named.props.clone();
+            assignment.assignment =
+                render_node(&named.node, &named_assignment.assignment, components, data)?;
+            Ok::<_, RenderError>(assignment)
+        })
         .collect::<Result<_, _>>()?;
     Ok(result)
 }
@@ -354,12 +395,39 @@ fn component_from_assignment(assignment: &IdAssignment) -> Component {
             ),
         );
     }
+    insert_named_props(assignment, &mut props);
     props.insert("id".to_string(), Value::String(a2ui_id(assignment)));
     props.insert(
         "component".to_string(),
         Value::String(assignment.component_type.clone()),
     );
     Component(props)
+}
+
+fn insert_named_props(assignment: &IdAssignment, props: &mut Map<String, Value>) {
+    for named in &assignment.named {
+        let id = a2ui_id(&named.assignment);
+        match named.index {
+            None => {
+                props.insert(named.property.clone(), Value::String(id));
+            }
+            Some(index) => {
+                let entries = props
+                    .entry(named.property.clone())
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                if let Value::Array(entries) = entries {
+                    let mut entry = named.props.as_object().cloned().unwrap_or_default();
+                    entry.insert("child".to_string(), Value::String(id));
+                    let entry = Value::Object(entry);
+                    if index < entries.len() {
+                        entries[index] = entry;
+                    } else {
+                        entries.push(entry);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn assignment_from_data(
@@ -382,6 +450,24 @@ fn assignment_from_data(
             assignment_from_data(child, &assignment.static_path, child_index, next_id)
         })
         .collect();
+    assignment.named = node
+        .named
+        .iter()
+        .map(|named| {
+            let child = assignment_from_data(
+                &named.node,
+                &assignment.static_path,
+                named.index.unwrap_or(0),
+                next_id,
+            );
+            reactive_ui::NamedAssignment {
+                property: named.property.clone(),
+                index: named.index,
+                props: named.props.clone(),
+                assignment: child,
+            }
+        })
+        .collect();
     assignment
 }
 
@@ -391,6 +477,7 @@ fn from_data(node: ComponentNodeData) -> ComponentNode {
         props: node.props,
         children: node.children.into_iter().map(from_data).collect(),
         reactive_bindings: Vec::new(),
+        named: Vec::new(),
         pending: Vec::new(),
     }
 }

@@ -18,7 +18,7 @@ pub use builder::{
     FunctionResult, IdAssignment, NamedAssignment, NamedChild, NamedChildData, PendingChild,
     PendingSlot, ReactiveBinding, RenderError, RenderId, RenderInput, RenderOutput,
 };
-pub use children::{Child, IntoChild, IntoChildren};
+pub use children::{Child, IntoChild, IntoChildren, NamedEntry};
 pub use component::{ComponentInstance, ComponentState, InstanceError, ReactiveInstance};
 pub use dynamic::{
     Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,

@@ -191,7 +191,7 @@ enum PropertyKind {
     DynamicValue,
     ChildList,
     Child,
-    ChildReferences(Ident, String),
+    ChildReferences(Ident),
     Action,
     FunctionCall,
     DataBinding,
@@ -211,9 +211,10 @@ struct Property {
     docs: TokenStream,
 }
 
+/// Generates one `ComponentBuilder` implementation for a catalog component.
 #[allow(
     clippy::too_many_lines,
-    reason = "builder assembly stays in one module"
+    reason = "builder assembly stays in one function"
 )]
 fn render_component(
     name: &str,
@@ -265,77 +266,20 @@ fn render_component(
     let required_setters = required.iter().map(|property| {
         let wire_name = &property.wire_name;
         let rust_name = &property.rust_name;
-        match &property.kind {
-            PropertyKind::Child => quote! {
-                let element = element.child(#wire_name, #rust_name);
-            },
-            PropertyKind::ChildList => quote! {
-                let element = element.children(#wire_name, #rust_name);
-            },
-            PropertyKind::ChildReferences(_, reference) => quote! {
-                let element = element.child_references(
-                    #wire_name,
-                    #reference,
-                    #rust_name.into_iter().map(|entry| entry.0),
-                );
-            },
-            PropertyKind::Action => quote! {
-                let element = element.action(#wire_name, #rust_name);
-            },
-            _ => {
-                let value = input_value(&property.kind, rust_name);
-                quote! {
-                    let element = element.property(#wire_name, #value);
-                }
-            }
-        }
+        apply_property(&property.kind, wire_name, rust_name, &quote!(builder))
     });
     let optional_setters = optional.iter().map(|property| {
         let wire_name = &property.wire_name;
         let rust_name = &property.rust_name;
         let input = input_type(&property.kind);
-        let value = input_value(&property.kind, rust_name);
+        let application = apply_property(&property.kind, wire_name, rust_name, &quote!(self));
         let docs = &property.docs;
-        match &property.kind {
-            PropertyKind::Child => quote! {
-                #docs
-                pub fn #rust_name(mut self, #rust_name: #input) -> Self {
-                    self.0 = self.0.child(#wire_name, #rust_name);
-                    self
-                }
-            },
-            PropertyKind::ChildList => quote! {
-                #docs
-                pub fn #rust_name(mut self, #rust_name: #input) -> Self {
-                    self.0 = self.0.children(#wire_name, #rust_name);
-                    self
-                }
-            },
-            PropertyKind::ChildReferences(_, reference) => quote! {
-                #docs
-                pub fn #rust_name(mut self, #rust_name: #input) -> Self {
-                    self.0 = self.0.child_references(
-                        #wire_name,
-                        #reference,
-                        #rust_name.into_iter().map(|entry| entry.0),
-                    );
-                    self
-                }
-            },
-            PropertyKind::Action => quote! {
-                #docs
-                pub fn #rust_name(mut self, #rust_name: #input) -> Self {
-                    self.0 = self.0.action(#wire_name, #rust_name);
-                    self
-                }
-            },
-            _ => quote! {
-                #docs
-                pub fn #rust_name(mut self, #rust_name: #input) -> Self {
-                    self.0 = self.0.property(#wire_name, #value);
-                    self
-                }
-            },
+        quote! {
+            #docs
+            pub fn #rust_name(mut self, #rust_name: #input) -> Self {
+                #application
+                self
+            }
         }
     });
     let definitions = properties.iter().map(|property| &property.definition);
@@ -358,48 +302,196 @@ fn render_component(
                     .into_iter()
                     .map(::serde_json::Value::from)
                     .collect::<Vec<_>>();
-                self.0 = self.0.property("@checks", ::serde_json::Value::Array(checks));
+                self.props.insert(
+                    "@checks".to_owned(),
+                    ::serde_json::Value::Array(checks),
+                );
                 self
             }
         }
     });
+    let component_type = name;
 
     Ok(quote! {
         #(#definitions)*
         #docs
-        #[derive(Debug)]
+        #[derive(Clone, Debug)]
         #[must_use]
-        pub struct #builder(::sdui::Element);
+        pub struct #builder {
+            props: ::serde_json::Map<String, ::serde_json::Value>,
+            children: Vec<::reactive_ui::Child>,
+            named: Vec<::reactive_ui::NamedEntry>,
+            bindings: Vec<::reactive_ui::ReactiveBinding>,
+        }
 
         impl #builder {
             pub fn new(
                 #(#parameters),*
             ) -> Self {
-                let element = ::sdui::Element::new(
-                    ::a2ui::Component::new("", #name).catalog_id(CATALOG_ID)
-                )
-                .catalog_document(CATALOG_DOCUMENT);
+                let mut builder = Self::empty();
                 #(#required_setters)*
-                Self(element)
+                builder
+            }
+
+            fn empty() -> Self {
+                Self {
+                    props: ::serde_json::Map::new(),
+                    children: Vec::new(),
+                    named: Vec::new(),
+                    bindings: Vec::new(),
+                }
             }
 
             pub fn catalog_id(mut self, catalog_id: impl Into<String>) -> Self {
-                self.0 = self.0.property("@catalogId", catalog_id.into());
+                self.props.insert(
+                    "@catalogId".to_owned(),
+                    ::serde_json::Value::String(catalog_id.into()),
+                );
                 self
             }
 
             #(#optional_setters)*
             #check_setter
+
+            fn node(&self) -> ::reactive_ui::ComponentNode {
+                let mut node = ::reactive_ui::ComponentNode::new(#component_type)
+                    .with_props(::serde_json::Value::Object(self.props.clone()))
+                    .with_bindings(self.bindings.clone());
+                for child in &self.children {
+                    ::std::clone::Clone::clone(child).push_to(&mut node);
+                }
+                for entry in &self.named {
+                    entry.push_to(&mut node);
+                }
+                node
+            }
         }
 
-        impl From<#builder> for ::sdui::Element {
-            fn from(value: #builder) -> Self {
-                value.0
+        impl ::reactive_ui::ComponentBuilder for #builder {
+            type Props = Self;
+            type State = ::reactive_ui::ComponentState;
+
+            fn create_state(&self, _props: &Self::Props) -> Self::State {
+                ::reactive_ui::ComponentState::new(self.node())
+            }
+
+            fn build(
+                &self,
+                _props: &Self::Props,
+                state: &Self::State,
+            ) -> ::reactive_ui::ComponentNode {
+                ::std::clone::Clone::clone(state.root())
+            }
+
+            fn mount(&self, _props: &Self::Props) -> ::reactive_ui::ComponentMount<Self::State> {
+                let node = self.node();
+                Box::pin(async move {
+                    let node = ::reactive_ui::resolve_templates(node).await;
+                    let state = ::reactive_ui::ComponentState::new(node);
+                    let root = ::std::clone::Clone::clone(state.root());
+                    (state, root)
+                })
+            }
+
+            fn update(
+                &self,
+                _props: &Self::Props,
+                state: &mut Self::State,
+                _assignment: &::reactive_ui::IdAssignment,
+            ) -> Vec<::reactive_ui::ComponentMessage> {
+                state.update()
             }
         }
 
         #default_impl
     })
+}
+
+/// Generates the statements that store one property on the builder.
+fn apply_property(
+    kind: &PropertyKind,
+    wire_name: &str,
+    rust_name: &Ident,
+    receiver: &TokenStream,
+) -> TokenStream {
+    let wire = wire_name.to_owned();
+    match kind {
+        PropertyKind::DynamicString
+        | PropertyKind::DynamicNumber
+        | PropertyKind::DynamicBoolean
+        | PropertyKind::DynamicStringList
+        | PropertyKind::DynamicValue => {
+            let dynamic = match kind {
+                PropertyKind::DynamicString => quote!(::reactive_ui::DynamicString),
+                PropertyKind::DynamicNumber => quote!(::reactive_ui::DynamicNumber),
+                PropertyKind::DynamicBoolean => quote!(::reactive_ui::DynamicBoolean),
+                PropertyKind::DynamicStringList => quote!(::reactive_ui::DynamicStringList),
+                _ => quote!(::reactive_ui::DynamicValue),
+            };
+            quote! {
+                match #dynamic::from(#rust_name) {
+                    ::reactive_ui::Dynamic::Static(value) => {
+                        #receiver.props.insert(#wire.to_owned(), value);
+                    }
+                    ::reactive_ui::Dynamic::Literal(value) => {
+                        #receiver.props.insert(#wire.to_owned(), value);
+                    }
+                    ::reactive_ui::Dynamic::Signal(binding) => {
+                        #receiver.bindings.push(binding.property(#wire));
+                    }
+                }
+            }
+        }
+        PropertyKind::ChildList => quote! {
+            #receiver.children = ::reactive_ui::IntoChildren::into_children(#rust_name);
+        },
+        PropertyKind::Child => quote! {
+            let child: ::reactive_ui::Child = #rust_name.into();
+            #receiver.named.push(child.into_named(#wire, None, ::serde_json::Value::Null));
+        },
+        PropertyKind::ChildReferences(item) => quote! {
+            for (index, entry) in #rust_name.into_iter().enumerate() {
+                #receiver.named.push(#item::into_named(entry, #wire, index));
+            }
+        },
+        PropertyKind::Action => quote! {
+            let value: ::a2ui::Action = #rust_name.into();
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::FunctionCall => quote! {
+            let value: ::a2ui::FunctionCall = #rust_name.into();
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::DataBinding => quote! {
+            let value: ::a2ui::DataBinding = #rust_name.into();
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::String => quote! {
+            let value: String = #rust_name.into();
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::String(value));
+        },
+        PropertyKind::Number => quote! {
+            let value: f64 = #rust_name;
+            #receiver.props.insert(
+                #wire.to_owned(),
+                ::serde_json::Value::from(::a2ui::number(value)),
+            );
+        },
+        PropertyKind::Integer => quote! {
+            let value: i64 = #rust_name;
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::Boolean => quote! {
+            let value: bool = #rust_name;
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::Enum(_) => quote! {
+            #receiver.props.insert(#wire.to_owned(), ::serde_json::Value::from(#rust_name));
+        },
+        PropertyKind::Json => quote! {
+            #receiver.props.insert(#wire.to_owned(), #rust_name);
+        },
+    }
 }
 
 fn render_component_property(
@@ -424,16 +516,27 @@ fn render_child_references(
     let item_name = name.strip_suffix('s').unwrap_or(name);
     let item_builder = type_ident(&format!("{builder}{}", pascal_case(item_name)))?;
     let mut parameters = Vec::new();
-    let mut setters = Vec::new();
+    let mut applications = Vec::new();
     let mut definitions = Vec::new();
-    let mut child_value = None;
+    let mut child_ident = None;
 
     for required_name in required {
         let property_schema = item_properties
             .get(required_name)
             .ok_or_else(|| format!("missing child-reference property {required_name}"))?;
+        if required_name == child_property {
+            child_ident = Some(value_ident(required_name)?);
+            continue;
+        }
+        if reference_name(property_schema).is_some_and(|name| {
+            matches!(
+                name,
+                "ChildList" | "Child" | "ComponentId" | "Action" | "FunctionCall"
+            )
+        }) {
+            return Ok(None);
+        }
         let Property {
-            wire_name,
             rust_name,
             kind,
             definition,
@@ -444,33 +547,42 @@ fn render_child_references(
             quote!(#rust_name: #input)
         });
         definitions.push(definition);
-        if matches!(&kind, PropertyKind::Child) {
-            child_value = Some(rust_name);
-            continue;
-        }
-        if matches!(&kind, PropertyKind::ChildList | PropertyKind::Action) {
-            return Ok(None);
-        }
-        let value = input_value(&kind, &rust_name);
-        setters.push(quote! {
-            properties.insert(#wire_name.to_owned(), #value);
-        });
+        applications.push(apply_entry_property(&kind, required_name, &rust_name));
     }
-    let child_value = child_value.ok_or("child-reference property is required")?;
+    let child_ident = child_ident.ok_or("child-reference property is required")?;
     let docs = doc_attributes(schema.get("description").and_then(Value::as_str));
     let definition = quote! {
         #(#definitions)*
-        #[derive(Debug)]
+        #[derive(Clone, Debug)]
         #[must_use]
-        pub struct #item_builder((::serde_json::Map<String, ::serde_json::Value>, ::sdui::Element));
+        pub struct #item_builder {
+            props: ::serde_json::Map<String, ::serde_json::Value>,
+            child: ::reactive_ui::Child,
+        }
 
         impl #item_builder {
             pub fn new(
-                #(#parameters),*
+                #(#parameters,)*
+                #child_ident: impl Into<::reactive_ui::Child>,
             ) -> Self {
-                let mut properties = ::serde_json::Map::new();
-                #(#setters)*
-                Self((properties, Into::<::sdui::Element>::into(#child_value)))
+                let mut props = ::serde_json::Map::new();
+                #(#applications)*
+                Self {
+                    props,
+                    child: #child_ident.into(),
+                }
+            }
+
+            pub fn into_named(
+                self,
+                property: impl Into<String>,
+                index: usize,
+            ) -> ::reactive_ui::NamedEntry {
+                self.child.into_named(
+                    property,
+                    Some(index),
+                    ::serde_json::Value::Object(self.props),
+                )
             }
         }
     };
@@ -478,10 +590,76 @@ fn render_child_references(
     Ok(Some(Property {
         wire_name: name.to_owned(),
         rust_name: value_ident(name)?,
-        kind: PropertyKind::ChildReferences(item_builder, child_property.to_owned()),
+        kind: PropertyKind::ChildReferences(item_builder),
         definition,
         docs,
     }))
+}
+
+/// Generates the statements that store one entry property on a local props map.
+fn apply_entry_property(kind: &PropertyKind, wire_name: &str, rust_name: &Ident) -> TokenStream {
+    let wire = wire_name.to_owned();
+    match kind {
+        PropertyKind::DynamicString
+        | PropertyKind::DynamicNumber
+        | PropertyKind::DynamicBoolean
+        | PropertyKind::DynamicStringList
+        | PropertyKind::DynamicValue => {
+            let dynamic = match kind {
+                PropertyKind::DynamicString => quote!(::reactive_ui::DynamicString),
+                PropertyKind::DynamicNumber => quote!(::reactive_ui::DynamicNumber),
+                PropertyKind::DynamicBoolean => quote!(::reactive_ui::DynamicBoolean),
+                PropertyKind::DynamicStringList => quote!(::reactive_ui::DynamicStringList),
+                _ => quote!(::reactive_ui::DynamicValue),
+            };
+            quote! {
+                match #dynamic::from(#rust_name) {
+                    ::reactive_ui::Dynamic::Static(value) => {
+                        props.insert(#wire.to_owned(), value);
+                    }
+                    ::reactive_ui::Dynamic::Literal(value) => {
+                        props.insert(#wire.to_owned(), value);
+                    }
+                    ::reactive_ui::Dynamic::Signal(_) => panic!(
+                        "child-reference entries do not support signal bindings"
+                    ),
+                }
+            }
+        }
+        PropertyKind::String => quote! {
+            let value: String = #rust_name.into();
+            props.insert(#wire.to_owned(), ::serde_json::Value::String(value));
+        },
+        PropertyKind::Number => quote! {
+            let value: f64 = #rust_name;
+            props.insert(
+                #wire.to_owned(),
+                ::serde_json::Value::from(::a2ui::number(value)),
+            );
+        },
+        PropertyKind::Integer => quote! {
+            let value: i64 = #rust_name;
+            props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::Boolean => quote! {
+            let value: bool = #rust_name;
+            props.insert(#wire.to_owned(), ::serde_json::Value::from(value));
+        },
+        PropertyKind::Enum(_) => quote! {
+            props.insert(#wire.to_owned(), ::serde_json::Value::from(#rust_name));
+        },
+        PropertyKind::Json => quote! {
+            props.insert(#wire.to_owned(), #rust_name);
+        },
+        PropertyKind::Child
+        | PropertyKind::ChildList
+        | PropertyKind::ChildReferences(_)
+        | PropertyKind::Action
+        | PropertyKind::FunctionCall
+        | PropertyKind::DataBinding => {
+            unreachable!("child-reference entries cannot contain child properties")
+        }
+    }
 }
 
 fn child_reference_items(schema: &Value) -> Option<(&Map<String, Value>, Vec<&str>, &str)> {
@@ -623,7 +801,7 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
     }
     let parameters = inputs.iter().map(|property| {
         let rust_name = &property.rust_name;
-        let input = input_type(&property.kind);
+        let input = function_input_type(&property.kind);
         quote!(#rust_name: #input)
     });
     let setters = inputs.iter().map(|property| {
@@ -635,7 +813,7 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
     let optional_setters = optional.iter().map(|property| {
         let wire_name = &property.wire_name;
         let rust_name = &property.rust_name;
-        let input = input_type(&property.kind);
+        let input = function_input_type(&property.kind);
         let value = input_value(&property.kind, rust_name);
         let docs = &property.docs;
         quote! {
@@ -684,12 +862,6 @@ fn render_function(name: &str, schema: &Value) -> Result<TokenStream, Box<dyn Er
             impl From<#builder> for ::a2ui::Action {
                 fn from(value: #builder) -> Self {
                     ::a2ui::FunctionCall::from(value).into()
-                }
-            }
-
-            impl From<#builder> for ::sdui::Action {
-                fn from(value: #builder) -> Self {
-                    ::a2ui::Action::from(::a2ui::FunctionCall::from(value)).into()
                 }
             }
         }
@@ -799,17 +971,18 @@ fn string_enum(schema: &Value) -> Option<Vec<String>> {
     })
 }
 
+/// Catalog component authoring types. Dynamic values accept reactive signals.
 fn input_type(kind: &PropertyKind) -> TokenStream {
     match kind {
-        PropertyKind::DynamicString => quote!(impl Into<::a2ui::DynamicString>),
-        PropertyKind::DynamicNumber => quote!(impl Into<::a2ui::DynamicNumber>),
-        PropertyKind::DynamicBoolean => quote!(impl Into<::a2ui::DynamicBoolean>),
-        PropertyKind::DynamicStringList => quote!(impl Into<::a2ui::DynamicStringList>),
-        PropertyKind::DynamicValue => quote!(impl Into<::a2ui::DynamicValue>),
-        PropertyKind::ChildList => quote!(impl ::sdui::IntoChildren),
-        PropertyKind::Child => quote!(impl Into<::sdui::Element>),
-        PropertyKind::ChildReferences(item, _) => quote!(impl IntoIterator<Item = #item>),
-        PropertyKind::Action => quote!(impl Into<::sdui::Action>),
+        PropertyKind::DynamicString => quote!(impl Into<::reactive_ui::DynamicString>),
+        PropertyKind::DynamicNumber => quote!(impl Into<::reactive_ui::DynamicNumber>),
+        PropertyKind::DynamicBoolean => quote!(impl Into<::reactive_ui::DynamicBoolean>),
+        PropertyKind::DynamicStringList => quote!(impl Into<::reactive_ui::DynamicStringList>),
+        PropertyKind::DynamicValue => quote!(impl Into<::reactive_ui::DynamicValue>),
+        PropertyKind::ChildList => quote!(impl ::reactive_ui::IntoChildren),
+        PropertyKind::Child => quote!(impl Into<::reactive_ui::Child>),
+        PropertyKind::ChildReferences(item) => quote!(impl IntoIterator<Item = #item>),
+        PropertyKind::Action => quote!(impl Into<::a2ui::Action>),
         PropertyKind::FunctionCall => quote!(impl Into<::a2ui::FunctionCall>),
         PropertyKind::DataBinding => quote!(impl Into<::a2ui::DataBinding>),
         PropertyKind::String => quote!(impl Into<String>),
@@ -860,7 +1033,29 @@ fn input_value(kind: &PropertyKind, name: &Ident) -> TokenStream {
         PropertyKind::Integer | PropertyKind::Boolean | PropertyKind::Enum(_) => {
             quote!(::serde_json::Value::from(#name))
         }
-        PropertyKind::ChildReferences(_, _) | PropertyKind::Json => quote!(#name),
+        PropertyKind::ChildReferences(_) | PropertyKind::Json => quote!(#name),
+    }
+}
+
+/// Catalog function authoring types. These stay on protocol dynamic values.
+fn function_input_type(kind: &PropertyKind) -> TokenStream {
+    match kind {
+        PropertyKind::DynamicString => quote!(impl Into<::a2ui::DynamicString>),
+        PropertyKind::DynamicNumber => quote!(impl Into<::a2ui::DynamicNumber>),
+        PropertyKind::DynamicBoolean => quote!(impl Into<::a2ui::DynamicBoolean>),
+        PropertyKind::DynamicStringList => quote!(impl Into<::a2ui::DynamicStringList>),
+        PropertyKind::DynamicValue => quote!(impl Into<::a2ui::DynamicValue>),
+        PropertyKind::ChildList => quote!(impl Into<::a2ui::ChildList>),
+        PropertyKind::Child | PropertyKind::String => quote!(impl Into<String>),
+        PropertyKind::ChildReferences(item) => quote!(impl IntoIterator<Item = #item>),
+        PropertyKind::Action => quote!(impl Into<::a2ui::Action>),
+        PropertyKind::FunctionCall => quote!(impl Into<::a2ui::FunctionCall>),
+        PropertyKind::DataBinding => quote!(impl Into<::a2ui::DataBinding>),
+        PropertyKind::Number => quote!(f64),
+        PropertyKind::Integer => quote!(i64),
+        PropertyKind::Boolean => quote!(bool),
+        PropertyKind::Json => quote!(::serde_json::Value),
+        PropertyKind::Enum(name) => quote!(#name),
     }
 }
 
@@ -964,11 +1159,11 @@ mod tests {
             .to_string();
         let normalized = generated.split_whitespace().collect::<String>();
         assert!(generated.contains("pub struct Text"));
-        assert!(normalized.contains("text:implInto<::a2ui::DynamicString>"));
+        assert!(normalized.contains("text:implInto<::reactive_ui::DynamicString>"));
         assert!(generated.contains("pub fn variant"));
         assert!(generated.contains("pub enum TextVariant"));
-        assert!(normalized.contains(".catalog_id(CATALOG_ID)"));
-        assert!(normalized.contains(".catalog_document(CATALOG_DOCUMENT)"));
+        assert!(normalized.contains("::reactive_ui::ComponentBuilderforText"));
+        assert!(normalized.contains("::reactive_ui::ComponentState::new(self.node())"));
     }
 
     #[test]
@@ -1024,6 +1219,7 @@ mod tests {
         assert!(generated.contains("pub struct TabsTab"));
         assert!(generated.contains("pub fn format_currency"));
         assert!(generated.contains("pub fn open_url"));
+        assert!(!generated.contains("::sdui::"));
     }
 
     #[test]

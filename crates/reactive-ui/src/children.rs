@@ -28,34 +28,26 @@ impl Child {
         }
     }
 
-    /// Reserve a named child slot in a node.
-    pub fn push_named_to(
+    /// Convert this child into one entry of a named component property.
+    pub fn into_named(
         self,
-        node: &mut ComponentNode,
-        property: &str,
+        property: impl Into<String>,
         index: Option<usize>,
         props: serde_json::Value,
-    ) {
+    ) -> NamedEntry {
         match self {
-            Self::Node(child) => node.named.push(NamedChild {
-                property: property.to_owned(),
+            Self::Node(node) => NamedEntry::Node(NamedChild {
+                property: property.into(),
                 index,
                 props,
-                node: child,
+                node,
             }),
-            Self::Template(template) => {
-                let slot = node.named.len();
-                node.named.push(NamedChild {
-                    property: property.to_owned(),
-                    index,
-                    props,
-                    node: ComponentNode::new("Pending"),
-                });
-                node.pending.push(PendingChild {
-                    slot: PendingSlot::Named(slot),
-                    template,
-                });
-            }
+            Self::Template(template) => NamedEntry::Template {
+                property: property.into(),
+                index,
+                props,
+                template,
+            },
         }
     }
 }
@@ -69,6 +61,51 @@ impl From<ComponentNode> for Child {
 impl From<ChildTemplate> for Child {
     fn from(template: ChildTemplate) -> Self {
         Self::Template(template)
+    }
+}
+
+/// One named child of a component, kept by builders until the node is built.
+#[derive(Clone, Debug)]
+pub enum NamedEntry {
+    /// A built named child.
+    Node(NamedChild),
+    /// A named child mounted as an async template.
+    Template {
+        /// Component property that drives this child.
+        property: String,
+        /// Position inside a child-reference array property.
+        index: Option<usize>,
+        /// Entry props for child-reference properties.
+        props: serde_json::Value,
+        /// The template awaiting resolution.
+        template: ChildTemplate,
+    },
+}
+
+impl NamedEntry {
+    /// Push this entry into a node's named children.
+    pub fn push_to(&self, node: &mut ComponentNode) {
+        match self {
+            Self::Node(named) => node.named.push(named.clone()),
+            Self::Template {
+                property,
+                index,
+                props,
+                template,
+            } => {
+                let slot = node.named.len();
+                node.named.push(NamedChild {
+                    property: property.clone(),
+                    index: *index,
+                    props: props.clone(),
+                    node: ComponentNode::new("Pending"),
+                });
+                node.pending.push(PendingChild {
+                    slot: PendingSlot::Named(slot),
+                    template: template.clone(),
+                });
+            }
+        }
     }
 }
 

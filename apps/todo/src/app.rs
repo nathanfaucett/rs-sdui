@@ -38,7 +38,7 @@ pub async fn mount(
     let mut instance = ReactiveInstance::mount(
         TodoAppBuilder::new(),
         TodoProps { app: app.clone() },
-        A2uiRenderer::new(surface_id, v1::CATALOG_ID),
+        A2uiRenderer::new(surface_id, v1::CATALOG_ID).with_catalogs(catalog_documents()),
         transport,
     )
     .await?;

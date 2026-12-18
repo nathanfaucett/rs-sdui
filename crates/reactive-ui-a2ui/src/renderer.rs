@@ -10,6 +10,8 @@ use reactive_ui::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 /// One standard A2UI message in either direction.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,6 +29,8 @@ pub struct A2uiRenderer {
     surface_id: String,
     catalog_id: String,
     allow_orphan_components: bool,
+    /// Component declarations of the catalogs the surface mounts, by name.
+    components: HashMap<String, Value>,
 }
 
 impl A2uiRenderer {
@@ -37,6 +41,7 @@ impl A2uiRenderer {
             surface_id: surface_id.into(),
             catalog_id: catalog_id.into(),
             allow_orphan_components: true,
+            components: HashMap::new(),
         }
     }
 
@@ -44,6 +49,24 @@ impl A2uiRenderer {
     #[must_use]
     pub fn surface_id(&self) -> &str {
         &self.surface_id
+    }
+
+    /// Declare the catalogs the surface mounts.
+    ///
+    /// A layout component requires its child list, so an empty subtree still
+    /// declares an empty list. A component that names its children through a
+    /// property never receives one.
+    #[must_use]
+    pub fn with_catalogs(mut self, documents: impl IntoIterator<Item = Value>) -> Self {
+        for document in documents {
+            let Some(components) = document.get("components").and_then(Value::as_object) else {
+                continue;
+            };
+            for (name, declaration) in components {
+                self.components.insert(name.clone(), declaration.clone());
+            }
+        }
+        self
     }
 
     /// Control whether remove and replace may orphan old component definitions.
@@ -85,8 +108,13 @@ impl A2uiRenderer {
                 let child_node = from_data(child);
                 let mut components = Vec::new();
                 let mut data = Value::Object(Map::new());
-                let child_assignment =
-                    render_node(&child_node, &child_assignment, &mut components, &mut data)?;
+                let child_assignment = render_node(
+                    &child_node,
+                    &child_assignment,
+                    &self.components,
+                    &mut components,
+                    &mut data,
+                )?;
                 parent.children.insert(index, child_assignment);
                 components.push(component_from_assignment(parent));
                 output.push(agent(UpdateComponents::new(&self.surface_id, components)));
@@ -126,8 +154,13 @@ impl A2uiRenderer {
                 let child_node = from_data(child);
                 let mut components = Vec::new();
                 let mut data = Value::Object(Map::new());
-                let child_assignment =
-                    render_node(&child_node, &child_assignment, &mut components, &mut data)?;
+                let child_assignment = render_node(
+                    &child_node,
+                    &child_assignment,
+                    &self.components,
+                    &mut components,
+                    &mut data,
+                )?;
                 parent.children[index] = child_assignment;
                 components.push(component_from_assignment(parent));
                 output.push(agent(UpdateComponents::new(&self.surface_id, components)));
@@ -170,7 +203,13 @@ impl A2uiRenderer {
                     .ok_or(RenderError::ComponentNotFound(component_id))?;
                 let mut components = Vec::new();
                 let mut data = Value::Object(Map::new());
-                let rebuilt = render_node(&from_data(node), &rebuilt, &mut components, &mut data)?;
+                let rebuilt = render_node(
+                    &from_data(node),
+                    &rebuilt,
+                    &self.components,
+                    &mut components,
+                    &mut data,
+                )?;
                 *target = rebuilt;
                 output.push(agent(UpdateComponents::new(&self.surface_id, components)));
             }
@@ -291,7 +330,7 @@ impl Renderer<ErasedReactive> for A2uiRenderer {
         root: &ComponentNode<ErasedReactive>,
         assignment: IdAssignment,
     ) -> Result<RenderOutput<Self::Message>, RenderError> {
-        let (components, assignment, data_model) = build_tree(root, &assignment)?;
+        let (components, assignment, data_model) = build_tree(root, &assignment, &self.components)?;
         let surface = CreateSurface::new(&self.surface_id, &self.catalog_id)
             .components(components)
             .data_model(data_model)
@@ -303,6 +342,18 @@ impl Renderer<ErasedReactive> for A2uiRenderer {
     }
 }
 
+/// Whether one component type declares a required `children` property.
+fn requires_child_list(
+    component_type: &str,
+    layouts: &HashMap<String, Value, impl BuildHasher>,
+) -> bool {
+    layouts
+        .get(component_type)
+        .and_then(|declaration| declaration.get("required"))
+        .and_then(Value::as_array)
+        .is_some_and(|required| required.iter().any(|name| name == "children"))
+}
+
 /// Build a flat A2UI component tree and enrich its ID assignment with live props.
 ///
 /// # Errors
@@ -311,10 +362,11 @@ impl Renderer<ErasedReactive> for A2uiRenderer {
 pub fn build_tree(
     root: &ComponentNode,
     assignment: &IdAssignment,
+    layouts: &HashMap<String, Value, impl BuildHasher>,
 ) -> Result<(Vec<Component>, IdAssignment, DataModel), RenderError> {
     let mut components = Vec::new();
     let mut data = Value::Object(Map::new());
-    let assignment = render_node(root, assignment, &mut components, &mut data)?;
+    let assignment = render_node(root, assignment, layouts, &mut components, &mut data)?;
     let Value::Object(data_model) = data else {
         return Err(RenderError::Other(
             "the root data model must be an object".into(),
@@ -323,9 +375,14 @@ pub fn build_tree(
     Ok((components, assignment, DataModel(data_model)))
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one function builds the whole flat component list"
+)]
 fn render_node(
     node: &ComponentNode,
     assignment: &IdAssignment,
+    layouts: &HashMap<String, Value, impl BuildHasher>,
     components: &mut Vec<Component>,
     data: &mut Value,
 ) -> Result<IdAssignment, RenderError> {
@@ -353,7 +410,10 @@ fn render_node(
         insert_data_value(data, &path, binding.source.to_value())?;
     }
     result.props = Value::Object(props.clone());
-    if !node.children.is_empty() {
+    // A layout component requires its child list, so an empty subtree still
+    // declares an empty list. A component that names its children through a
+    // property never receives one.
+    if !node.children.is_empty() || requires_child_list(&node.component_type, layouts) {
         props.insert(
             "children".to_string(),
             Value::Array(
@@ -402,7 +462,9 @@ fn render_node(
         .children
         .iter()
         .zip(&assignment.children)
-        .map(|(child, child_assignment)| render_node(child, child_assignment, components, data))
+        .map(|(child, child_assignment)| {
+            render_node(child, child_assignment, layouts, components, data)
+        })
         .collect::<Result<_, _>>()?;
     result.named = node
         .named
@@ -411,8 +473,13 @@ fn render_node(
         .map(|(named, named_assignment)| {
             let mut assignment = named_assignment.clone();
             assignment.props = named.props.clone();
-            assignment.assignment =
-                render_node(&named.node, &named_assignment.assignment, components, data)?;
+            assignment.assignment = render_node(
+                &named.node,
+                &named_assignment.assignment,
+                layouts,
+                components,
+                data,
+            )?;
             Ok::<_, RenderError>(assignment)
         })
         .collect::<Result<_, _>>()?;

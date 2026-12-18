@@ -10,9 +10,9 @@ use a2ui::{CheckRule, DataBinding, DataPath, FunctionCall};
 use reactive_ui::{
     ComponentNode, Dynamic, ForBuilder, ShowBuilder, Signal, child_template, component, function,
 };
+use sdui_todo::TodoApp;
 use sdui_todo::basic::v1;
 use sdui_todo::view::{TodoAppBuilder, TodoProps};
-use sdui_todo::TodoApp;
 use serde_json::{Value, json};
 
 use crate::application::app::{

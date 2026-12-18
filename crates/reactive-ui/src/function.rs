@@ -199,8 +199,9 @@ where
     /// Schema-only catalog documents declaring every registered function.
     ///
     /// Documents are grouped by catalog ID in deterministic order. Argument
-    /// schemas stay permissive: the Rust handler validates its typed input,
-    /// and clients receive declarations only, never implementations.
+    /// objects stay open: the Rust handler validates its typed input, and a
+    /// declaration never carries the argument types a renderer would need to
+    /// close the object again.
     #[must_use]
     pub fn catalog_documents(&self) -> Vec<Value> {
         let mut catalogs = BTreeMap::<&str, serde_json::Map<String, Value>>::new();
@@ -212,7 +213,7 @@ where
                     "returnType": handler.return_type(),
                     "properties": {
                         "@call": {"const": name},
-                        "args": {"type": "object"},
+                        "args": {"type": "object", "additionalProperties": true},
                     },
                     "required": ["@call", "args"],
                 }),

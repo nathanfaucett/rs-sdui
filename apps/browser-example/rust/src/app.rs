@@ -15,12 +15,12 @@ use sdui_todo::view::{
 };
 use serde_json::Value;
 
-use crate::application::host;
 use crate::browser::{
     AddInstanceFunction, BrowserContext, BrowserShellBuilder, BrowserShellProps,
     RemoveInstanceFunction, SetBackendFunction, SetConnectionStatusFunction, SetOnlineFunction,
 };
 use crate::state::BrowserApp;
+use sdui_todo::basic::v1;
 
 /// The mounted browser shell.
 pub type ShellInstance = ReactiveInstance<BrowserShellBuilder, A2uiRenderer, NoopTransport>;
@@ -44,7 +44,10 @@ pub async fn mount(
             app: app.clone(),
             inline: inline.clone(),
         },
-        A2uiRenderer::new(surface_id, host::CATALOG_ID),
+        // The shell surface mounts mostly basic components, so the basic
+        // catalog is its default. The application and host components name
+        // their own catalog.
+        A2uiRenderer::new(surface_id, v1::CATALOG_ID).with_catalogs(catalog_documents()),
         NoopTransport,
     )
     .await?;

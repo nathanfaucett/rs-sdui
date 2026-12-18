@@ -167,6 +167,140 @@ mod tests {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+mod websocket {
+    use super::{TransportError, TransportMessage};
+    use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+    use futures_util::{SinkExt, StreamExt};
+    use std::sync::Mutex;
+    use tokio_tungstenite::tungstenite::Message;
+
+    /// A WebSocket transport that speaks `TransportMessage` JSON frames.
+    ///
+    /// One task owns the socket, so a synchronous component update never waits on
+    /// network I/O. The transport is single-attempt: it connects once and the
+    /// application owns any reconnect loop with backoff.
+    #[derive(Debug)]
+    pub struct WsTransport {
+        outbound: UnboundedSender<TransportMessage>,
+        inbound: Mutex<UnboundedReceiver<TransportMessage>>,
+    }
+
+    impl WsTransport {
+        /// Connect one WebSocket endpoint and start its socket task.
+        ///
+        /// # Errors
+        ///
+        /// Returns an error when the handshake fails.
+        pub async fn connect(url: impl Into<String>) -> Result<Self, TransportError> {
+            let stream = tokio_tungstenite::connect_async(url.into())
+                .await
+                .map_err(|error| TransportError::new("connect", error.to_string()))?
+                .0;
+            let (outbound, mut outbound_messages) = unbounded::<TransportMessage>();
+            let (inbound, inbound_messages) = unbounded::<TransportMessage>();
+            tokio::spawn(async move {
+                let (mut writer, mut reader) = stream.split();
+                loop {
+                    tokio::select! {
+                        message = outbound_messages.next() => {
+                            let Some(message) = message else {
+                                break;
+                            };
+                            let closing = is_close(&message);
+                            let text = match encode(&message) {
+                                Ok(text) => text,
+                                Err(error) => {
+                                    eprintln!("A2UI WebSocket dropped a message: {error}");
+                                    break;
+                                }
+                            };
+                            if writer.send(Message::Text(text.into())).await.is_err() {
+                                break;
+                            }
+                            if closing {
+                                break;
+                            }
+                        }
+                        frame = reader.next() => {
+                            let Some(frame) = frame else {
+                                break;
+                            };
+                            match frame {
+                                Ok(Message::Text(text)) => match decode(&text) {
+                                    Ok(message) => {
+                                        if inbound.unbounded_send(message).is_err() {
+                                            break;
+                                        }
+                                    }
+                                    Err(error) => {
+                                        eprintln!("A2UI WebSocket rejected a frame: {error}");
+                                        break;
+                                    }
+                                },
+                                // The socket task answers a keepalive probe itself.
+                                Ok(Message::Ping(payload)) => {
+                                    if writer.send(Message::Pong(payload)).await.is_err() {
+                                        break;
+                                    }
+                                }
+                                Ok(Message::Close(_)) | Err(_) => break,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            });
+            Ok(Self {
+                outbound,
+                inbound: Mutex::new(inbound_messages),
+            })
+        }
+    }
+
+    impl super::Transport for WsTransport {
+        fn send(&self, message: TransportMessage) -> Result<(), TransportError> {
+            self.outbound
+                .unbounded_send(message)
+                .map_err(|error| TransportError::new("send", error.to_string()))
+        }
+
+        fn try_receive(&self) -> Result<Option<TransportMessage>, TransportError> {
+            let mut inbound = self
+                .inbound
+                .lock()
+                .map_err(|error| TransportError::new("receive", error.to_string()))?;
+            Ok(inbound.try_next().ok().flatten())
+        }
+
+        fn close(&self) -> Result<(), TransportError> {
+            self.send(TransportMessage::Control(super::TransportControl::Close))
+        }
+    }
+
+    /// Whether one message asks the transport to close.
+    const fn is_close(message: &TransportMessage) -> bool {
+        matches!(
+            message,
+            TransportMessage::Control(super::TransportControl::Close)
+        )
+    }
+
+    /// One message encoded as one text frame.
+    fn encode(message: &TransportMessage) -> Result<String, TransportError> {
+        serde_json::to_string(message)
+            .map_err(|error| TransportError::new("encode", error.to_string()))
+    }
+
+    /// One text frame decoded as a message.
+    fn decode(text: &str) -> Result<TransportMessage, TransportError> {
+        serde_json::from_str(text).map_err(|error| TransportError::new("decode", error.to_string()))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use websocket::WsTransport;
+
 /// A transport with no peer. Sends are accepted and dropped.
 ///
 /// Applications that own their whole loop, such as an in-process server or a

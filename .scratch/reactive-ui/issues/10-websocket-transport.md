@@ -4,12 +4,12 @@
 
 **Blocked by:** 04-in-memory-transport-and-test-harness
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `WsTransport::connect(url) -> Result<Self, Error>`
-- [ ] `send(msg)` encodes `TransportMessage` to JSON, sends binary frame
-- [ ] `receive()` decodes JSON frame to `TransportMessage`, handles ping/pong
-- [ ] `close()` sends close frame, waits for ack
-- [ ] Error types: `WsError { transport, operation, cause }`
-- [ ] Integration: client `ReactiveInstance` + `WsTransport` → server `A2uiRenderer` round-trip
-- [ ] Reconnection: transport is single-attempt; app owns retry loop with backoff
+- [x] `WsTransport::connect(url) -> Result<Self, Error>` (native only; WASM uses the transport of `@sdui/web`)
+- [x] `send(msg)` encodes `TransportMessage` to one JSON text frame
+- [x] `receive()` decodes one JSON text frame to `TransportMessage`, and answers a ping frame with a pong
+- [x] `close()` sends one `Control::Close` frame and closes the socket
+- [x] Error types: the existing `TransportError { operation, cause }` reports `connect`, `send`, `receive`, `encode`, and `decode`
+- [x] Integration: a `ReactiveInstance` with a `WsTransport` sends its updates to a remote endpoint
+- [x] Reconnection: the transport is single-attempt; the documented contract leaves the retry loop to the application

@@ -40,6 +40,8 @@ pub use signal::{
 pub use template::{
     ChildFuture, ChildTemplate, ComponentMount, Template, resolve_templates, template,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use transport::WsTransport;
 pub use transport::{
     InMemoryTransport, NoopTransport, Transport, TransportControl, TransportError, TransportMessage,
 };

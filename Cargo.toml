@@ -25,6 +25,10 @@ futures-channel = { version = "0.3", default-features = false, features = [
     "alloc",
 ] }
 futures-timer = "3"
+futures-util = { version = "0.3", default-features = false, features = [
+    "sink",
+    "std",
+] }
 form_urlencoded = "1"
 jsonschema = { version = "=0.63.1", default-features = false }
 prettyplease = "0.2"

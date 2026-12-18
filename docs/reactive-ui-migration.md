@@ -5,12 +5,12 @@ one so existing applications move to `reactive-ui`.
 
 ## Crates
 
-| Retired | Replacement |
-| --- | --- |
-| `sdui` application runtime | `reactive-ui` + `reactive-ui-a2ui` |
-| `sdui-derive` macros | `reactive-ui-macro` |
+| Retired                        | Replacement                                      |
+| ------------------------------ | ------------------------------------------------ |
+| `sdui` application runtime     | `reactive-ui` + `reactive-ui-a2ui`               |
+| `sdui-derive` macros           | `reactive-ui-macro`                              |
 | `sdui-codegen` static builders | `sdui-codegen` reactive `ComponentBuilder` impls |
-| `sdui::function` | unchanged: catalog and RPC stay in `sdui` |
+| `sdui::function`               | unchanged: catalog and RPC stay in `sdui`        |
 
 ## Components
 
@@ -40,16 +40,37 @@ async fn TodoApp(props: TodoProps) -> Template {
 ## State and paths
 
 `Signal` holds the application state; `Derived` and `ReadSignal::map` project
-it. Components bind to data-model paths with `DataPath`, never strings:
+it. State types derive `Paths`, so every data-model path comes from a state
+field and no path string is written by hand:
 
 ```rust
-Signal::new(TodoApp::default())                    // one app signal
-app.read_only().map(|app| app.title)               // a derived value
-draft.bind(TodoApp::paths().draft())               // a typed path
+use reactive_ui::Paths;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Paths)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoApp {
+    draft: String,
+    todos: Vec<Todo>,
+    summary: Summary,
+}
+
+Signal::new(TodoApp::default())                        // one app signal
+app.read_only().map(|app| app.title)                   // a derived value
+draft.bind(TodoApp::paths().draft())                   // a typed path
+title.bind(TodoApp::paths().todos(3).title())          // a keyed row path
+caption.bind(TodoApp::paths().summary().remaining_text()) // a nested path
 ```
 
-Keep path accessors next to the state type (`TodoApp::paths()`) and one
-data-model projection (`TodoApp::data_model()`) for argument resolution.
+- The derive reads the serde rename rules, so the path segments match the
+  serialized data-model keys.
+- A `Vec` field gives a keyed accessor that takes the runtime key.
+- `#[paths(skip)]` keeps a state field out of the data model.
+- `#[paths(leaf)]` marks a field whose value is a scalar, such as an enum.
+
+`DataPath` no longer takes a named string segment: only generated builder code
+appends one, and a runtime collection key still uses `index`. Keep one
+data-model projection (`TodoApp::data_model()`) for function-argument
+resolution, and write it with `reactive_ui::write_path` at typed paths.
 
 ## Conditional rendering
 

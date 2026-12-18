@@ -1,3 +1,3 @@
-//! Component and function definition macros.
+//! Component, function, and path definition macros.
 
-pub use reactive_ui_macro::{component, function};
+pub use reactive_ui_macro::{Paths, component, function};

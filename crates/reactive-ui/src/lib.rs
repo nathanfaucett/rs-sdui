@@ -1,5 +1,10 @@
 //! Core reactive primitives for signal-driven UI.
 
+// Generated code paths types through the crate name, so the same expansion
+// compiles inside this crate and inside every application crate.
+#[allow(unused_extern_crates, reason = "only macro output resolves the alias")]
+extern crate self as reactive_ui;
+
 pub mod builder;
 pub mod children;
 pub mod component;
@@ -28,10 +33,10 @@ pub use component::{
 pub use control::{ForBuilder, ForState, IntoBranch, ShowBuilder, ShowState, child_template};
 pub use dynamic::{
     Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,
-    DynamicValue,
+    DynamicValue, write_path,
 };
 pub use function::{FunctionContext, FunctionHandler, FunctionRegistration, FunctionRegistry};
-pub use macros::{component, function};
+pub use macros::{Paths, component, function};
 pub use platform::{MaybeSend, MaybeSync};
 pub use renderer::{CollectingRenderer, NoopRenderer, Renderer};
 pub use signal::{

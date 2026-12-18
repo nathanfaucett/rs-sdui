@@ -19,7 +19,7 @@ use crate::application::app::{
     CATALOG_ID as APPLICATION_CATALOG_ID, Container, ContainerMaxWidth, functions as app_functions,
 };
 use crate::application::host::{ApplicationHost, CATALOG_ID as HOST_CATALOG_ID};
-use crate::state::{BrowserApp, BrowserInstance, BrowserInstancePaths, BrowserPaths};
+use crate::state::{BrowserApp, BrowserInstance, BrowserInstancePaths};
 
 /// Catalog that owns the browser shell commands.
 pub const COMMAND_CATALOG_ID: &str = "browser:commands";
@@ -186,7 +186,7 @@ fn theme_button(label: &str, mode: app_functions::SetThemeMode) -> v1::Button {
 
 /// One browser instance card.
 fn instance_card(app: &Signal<BrowserApp>, instance: &BrowserInstance) -> ComponentNode {
-    let paths = BrowserPaths.instance(&instance.id);
+    let paths = BrowserApp::paths().instances(&instance.id);
     let id = instance.id.clone();
     let online_id = id.clone();
     let online = app.read_only().map(move |app| is_online(&app, &online_id));

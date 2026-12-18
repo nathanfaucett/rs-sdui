@@ -146,7 +146,7 @@ fn the_shell_mounts_composition_and_runs_both_catalogs() {
     assert_eq!(hosts.len(), 2, "one host per browser instance");
     assert_eq!(hosts[0]["targetSurfaceId"], json!("main"));
     assert_eq!(hosts[0]["application"], json!("todo"));
-    let first = BrowserApp::paths().instance("1");
+    let first = BrowserApp::paths().instances("1");
     assert_eq!(
         hosts[0]["session"],
         json!({"@path": first.session().as_str()})
@@ -246,7 +246,7 @@ fn the_shell_mounts_composition_and_runs_both_catalogs() {
     let reported = instance.snapshot().expect("snapshot must render");
     let model = data_model(&create_surface_from(&reported.messages));
     assert_eq!(
-        model.pointer(BrowserApp::paths().instance("1").status().as_str()),
+        model.pointer(BrowserApp::paths().instances("1").status().as_str()),
         Some(&json!("connected"))
     );
 
@@ -263,11 +263,11 @@ fn the_shell_mounts_composition_and_runs_both_catalogs() {
     let surface = create_surface_from(&snapshot.messages);
     let model = data_model(&surface);
     assert_eq!(
-        model.pointer(BrowserApp::paths().instance("3").id().as_str()),
+        model.pointer(BrowserApp::paths().instances("3").id().as_str()),
         Some(&json!("3"))
     );
     assert_eq!(
-        model.pointer(BrowserApp::paths().instance("1").status().as_str()),
+        model.pointer(BrowserApp::paths().instances("1").status().as_str()),
         Some(&json!("connected"))
     );
     assert_eq!(inline.get().todos.len(), 1);

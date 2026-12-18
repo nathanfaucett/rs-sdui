@@ -136,7 +136,7 @@ fn renderer_message(message: RendererToAgentMessage) -> Message {
 
 /// Asserts that a task added a todo with the expected ID and title.
 fn assert_task_title(task: &Task, id: u64, title: &str) {
-    let path = TodoApp::paths().todo(id).title();
+    let path = TodoApp::paths().todos(id).title();
     assert!(
         decode_task(task).messages.iter().any(|message| {
             matches!(
@@ -165,7 +165,7 @@ fn surface_task_title(messages: &[AgentToRendererMessage], id: u64) -> Option<St
             .0
             .clone(),
     )
-    .pointer(TodoApp::paths().todo(id).title().as_str())
+    .pointer(TodoApp::paths().todos(id).title().as_str())
     .and_then(|value| value.as_str().map(str::to_owned))
 }
 

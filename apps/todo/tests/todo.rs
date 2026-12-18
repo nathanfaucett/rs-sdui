@@ -133,7 +133,7 @@ fn adding_a_task_mounts_one_row() {
     let model = data_model(&snapshot);
     let id = app.get().todos[0].id;
     assert_eq!(
-        model.pointer(TodoApp::paths().todo(id).title().as_str()),
+        model.pointer(TodoApp::paths().todos(id).title().as_str()),
         Some(&json!("write tests"))
     );
 }
@@ -297,7 +297,7 @@ fn renaming_a_task_resolves_the_live_title_binding() {
         &call(
             "call-2",
             "renameTodo",
-            json!({"id": id, "title": binding(&TodoApp::paths().todo(id).title())}),
+            json!({"id": id, "title": binding(&TodoApp::paths().todos(id).title())}),
         ),
     );
 

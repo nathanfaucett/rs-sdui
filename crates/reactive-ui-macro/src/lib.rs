@@ -2,6 +2,7 @@
 
 mod component;
 mod function;
+mod paths;
 
 use proc_macro::TokenStream;
 
@@ -17,6 +18,14 @@ pub fn component(_args: TokenStream, input: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn function(args: TokenStream, input: TokenStream) -> TokenStream {
     function::expand(args.into(), input.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Derive typed data-model path builders from a state struct.
+#[proc_macro_derive(Paths, attributes(paths))]
+pub fn derive_paths(input: TokenStream) -> TokenStream {
+    paths::expand(input.into())
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

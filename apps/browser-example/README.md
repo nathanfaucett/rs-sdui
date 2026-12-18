@@ -21,7 +21,7 @@ There are no application-specific Svelte components, TypeScript catalog document
 
 `BrowserApp` owns `inline_todo: TodoApp` and `instances: Vec<BrowserInstance>`. The inline Todo uses `sdui_todo::application().inline(...)`, so its native components, state prefix, and scoped command catalogs join the shell surface without a second command source. The parent field owns the inline initial state and complete atomic transition.
 
-Each remote instance uses `RemoteApplication::new("todo", backend)`. Typed item paths supply backend, session, desired `online` state, and status identity. Every remote host creates an independent processor and transport connection. Its remote backend supplies `main` as the canonical surface ID; remote processors do not share surface state with the shell or each other.
+Each remote instance uses `RemoteApplication::new("todo", backend)`. `BrowserApp` and `BrowserInstance` derive `Paths`, so typed state paths supply backend, session, desired `online` state, and status identity. Every remote host creates an independent processor and transport connection. Its remote backend supplies `main` as the canonical surface ID; remote processors do not share surface state with the shell or each other.
 
 Rust commands add and remove instances, select `worker` or `websocket`, and set desired connectivity. The generic host applies application, backend, session, target, or connectivity changes by closing the old connection and disposing its processor before creating a fresh session. A bound session edit is held during focus and applied on focusout. Empty or invalid sessions do not connect.
 

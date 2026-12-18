@@ -13,9 +13,9 @@ use serde_json::{Map, Number, Value};
 /// A data-model path built from typed segments.
 ///
 /// Authoring APIs take a `DataPath` instead of a string, so a path cannot drift
-/// from the state shape through a hand-written literal. State types expose typed
-/// accessors that build paths from segments; the string form is available only
-/// at the protocol boundary.
+/// from the state shape through a hand-written literal. State types derive
+/// `Paths`, which emits the typed accessors that build paths from segments; the
+/// string form is available only at the protocol boundary.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DataPath(String);
@@ -27,22 +27,23 @@ impl DataPath {
     }
 
     /// Append one named segment.
+    ///
+    /// Only generated `Paths` builder code calls this method, so a hand-written
+    /// segment cannot name a field that the state does not declare. Read paths
+    /// from a `Paths` builder instead.
+    #[doc(hidden)]
     pub fn segment(mut self, segment: impl Into<String>) -> Self {
         self.0.push('/');
         self.0.push_str(&segment.into());
         self
     }
 
-    /// Append one numeric segment, such as a task ID.
+    /// Append one numeric segment, such as a runtime key.
+    ///
+    /// Collection keys are data, not state field names, so this method keeps its
+    /// display input. A named segment always comes from a `Paths` builder.
     pub fn index(self, index: impl fmt::Display) -> Self {
         self.segment(index.to_string())
-    }
-
-    /// Build a path from segments.
-    pub fn from_segments<S: AsRef<str>>(segments: impl IntoIterator<Item = S>) -> Self {
-        segments
-            .into_iter()
-            .fold(Self::root(), |path, segment| path.segment(segment.as_ref()))
     }
 
     /// The path string used on the wire.
@@ -445,5 +446,21 @@ mod tests {
         let input = json!({"@call": "formatDate", "unknown": true});
         let _ = serde_json::from_value::<FunctionCall>(input)
             .expect_err("unknown function-call fields must fail");
+    }
+
+    #[test]
+    fn paths_compose_from_named_segments_and_keys() {
+        let path = DataPath::root().segment("todos").index(3).segment("title");
+
+        assert_eq!(path.as_str(), "/todos/3/title");
+        assert_eq!(path.to_string(), "/todos/3/title");
+        assert_eq!(DataPath::root().segment("draft").as_str(), "/draft");
+    }
+
+    #[test]
+    fn path_keys_accept_any_display_value() {
+        assert_eq!(DataPath::root().index(2_u64).as_str(), "/2");
+        assert_eq!(DataPath::root().index("2").as_str(), "/2");
+        assert_eq!(DataPath::root().index(2_u64).to_string(), "/2");
     }
 }

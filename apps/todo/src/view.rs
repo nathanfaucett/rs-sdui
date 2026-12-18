@@ -110,7 +110,7 @@ pub async fn TodoApp(props: TodoProps) -> Template {
     let has_completed = app
         .read_only()
         .map(|app| app.todos.iter().any(|todo| todo.completed));
-    let remaining = app.read_only().map(|app| app.summary.remaining_text());
+    let remaining = app.read_only().map(|app| app.summary.remaining_text);
 
     v1::Column::new((
         composer(&draft),
@@ -125,7 +125,7 @@ pub async fn TodoApp(props: TodoProps) -> Template {
             ))
             .else_(v1::Column::new(())),
         ShowBuilder::new(no_todos).then(caption("No tasks yet. Add one above.")),
-        caption(remaining.bind(TodoApp::paths().remaining_text())),
+        caption(remaining.bind(TodoApp::paths().summary().remaining_text())),
         filters(&app),
         ShowBuilder::new(has_completed).then(v1::Button::new(
             v1::Text::new("Clear completed"),
@@ -181,7 +181,7 @@ fn filter_button(app: &Signal<TodoApp>, filter: Filter, label: &str) -> ShowBuil
 
 /// One task card.
 fn card(app: &Signal<TodoApp>, id: u64) -> ComponentNode {
-    let title = TodoApp::paths().todo(id).title();
+    let title = TodoApp::paths().todos(id).title();
     v1::Card::new(v1::Column::new((
         v1::TextField::new("Title", title_binding(app, id)).checks([non_blank_title(&title)]),
         v1::Row::new((
@@ -214,7 +214,7 @@ fn card(app: &Signal<TodoApp>, id: u64) -> ComponentNode {
 /// Reads one task title from the live state.
 fn title_binding(app: &Signal<TodoApp>, id: u64) -> reactive_ui::DynamicString {
     reactive_ui::DynamicString::signal(
-        TodoApp::paths().todo(id).title(),
+        TodoApp::paths().todos(id).title(),
         app.read_only().map(move |app| {
             app.todos
                 .iter()

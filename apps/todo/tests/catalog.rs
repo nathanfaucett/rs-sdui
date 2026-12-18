@@ -1,8 +1,16 @@
 //! Generated catalog functions and nested children with the reactive builders.
 
-use a2ui::{CheckRule, DataBinding, DataPath, FunctionCall};
+use a2ui::{CheckRule, DataBinding, FunctionCall};
+use reactive_ui::Paths;
 use sdui_todo::basic::v1;
 use serde_json::json;
+
+/// The catalog example state the generated functions bind to.
+#[allow(dead_code, reason = "fixture fields exist to declare data-model paths")]
+#[derive(Clone, Debug, Default, Paths)]
+struct PriceState {
+    price: i64,
+}
 
 #[test]
 fn generated_functions_emit_standard_function_calls() {
@@ -57,7 +65,7 @@ fn generated_validation_functions_work_as_check_rule_conditions() {
 
 /// The price path the generated functions bind to.
 fn price() -> DataBinding {
-    DataBinding::from(DataPath::from_segments(["price"]))
+    DataBinding::from(PriceState::paths().price())
 }
 
 #[test]

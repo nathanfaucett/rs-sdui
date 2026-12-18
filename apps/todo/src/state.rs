@@ -1,4 +1,4 @@
-use reactive_ui::DataPath;
+use reactive_ui::Paths;
 use serde::{Deserialize, Serialize};
 
 /// One visible filter of the todo list.
@@ -14,47 +14,9 @@ pub enum Filter {
     Completed,
 }
 
-/// Typed paths into the todo data model.
-///
-/// The view and the function resolver use these accessors instead of path
-/// strings, so a rename of the data model has one place to change.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct TodoPaths;
-
-/// Typed paths below one task ID.
-#[derive(Clone, Debug)]
-pub struct TodoItemPaths(DataPath);
-
-impl TodoPaths {
-    /// The draft title being edited.
-    #[must_use]
-    pub fn draft(self) -> DataPath {
-        DataPath::root().segment("draft")
-    }
-
-    /// The "N tasks remaining" caption.
-    #[must_use]
-    pub fn remaining_text(self) -> DataPath {
-        DataPath::root().segment("summary").segment("remainingText")
-    }
-
-    /// Paths below one task ID.
-    #[must_use]
-    pub fn todo(self, id: u64) -> TodoItemPaths {
-        TodoItemPaths(DataPath::root().segment("todos").index(id))
-    }
-}
-
-impl TodoItemPaths {
-    /// The task title.
-    #[must_use]
-    pub fn title(&self) -> DataPath {
-        self.0.clone().segment("title")
-    }
-}
-
 /// One task.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, Paths)]
+#[serde(rename_all = "camelCase")]
 pub struct Todo {
     pub id: u64,
     pub title: String,
@@ -62,24 +24,33 @@ pub struct Todo {
 }
 
 /// Counts shown above the list.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+///
+/// Every field below declares a data-model path, so the view binds against the
+/// path a state change writes.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, Paths)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
+    /// The number of tasks that are not complete.
     pub remaining: usize,
+    /// The number of tasks that are complete.
     pub completed: usize,
+    /// Whether any task exists.
     pub has_todos: bool,
+    /// Whether any task is not complete.
     pub has_active: bool,
+    /// Whether any task is complete.
     pub has_completed: bool,
+    /// The "N tasks remaining" caption.
+    pub remaining_text: String,
 }
 
 impl Summary {
-    /// The "N tasks remaining" caption.
+    /// The "N tasks remaining" caption of one count.
     #[must_use]
-    pub fn remaining_text(&self) -> String {
+    pub fn caption(remaining: usize) -> String {
         format!(
-            "{} {} remaining",
-            self.remaining,
-            if self.remaining == 1 { "task" } else { "tasks" }
+            "{remaining} {} remaining",
+            if remaining == 1 { "task" } else { "tasks" }
         )
     }
 
@@ -94,7 +65,16 @@ impl Summary {
             has_todos: !todos.is_empty(),
             has_active: remaining > 0,
             has_completed: completed > 0,
+            remaining_text: Self::caption(remaining),
         }
+    }
+}
+
+impl Default for Summary {
+    /// The summary of an empty list, so the caption stays derived from the
+    /// counts instead of defaulting to an empty string.
+    fn default() -> Self {
+        Self::from_todos(&[])
     }
 }
 

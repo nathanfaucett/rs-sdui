@@ -6,9 +6,25 @@
 
 use crate::builder::ReactiveBinding;
 use crate::signal::{ErasedReactive, Reactive};
+use serde_json::{Map, Value};
 use std::fmt;
 
 pub use a2ui::DataPath;
+
+/// Writes one value into a data model at a typed path.
+///
+/// Each segment the path names becomes one object entry, so a data model
+/// projection carries the shape of the paths the components bind against.
+pub fn write_path(model: &mut Value, path: &DataPath, value: Value) {
+    let mut current = model;
+    for segment in path.as_str().split('/').skip(1) {
+        if !current.is_object() {
+            *current = Value::Object(Map::new());
+        }
+        current = &mut current[segment];
+    }
+    *current = value;
+}
 
 /// A reactive value bound to a data-model path.
 #[derive(Clone, Debug)]
@@ -194,7 +210,36 @@ impl fmt::Display for Dynamic {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Paths;
     use crate::signal::Signal;
+
+    /// The price one generated function binds to.
+    #[allow(dead_code, reason = "fixture fields exist to declare data-model paths")]
+    #[derive(Clone, Debug, Default, Paths)]
+    struct PriceState {
+        price: i64,
+    }
+
+    /// The count one component mirrors into the data model.
+    #[allow(dead_code, reason = "fixture fields exist to declare data-model paths")]
+    #[derive(Clone, Debug, Default, Paths)]
+    struct CountState {
+        count: i64,
+    }
+
+    /// The title one protocol dynamic value binds to.
+    #[allow(dead_code, reason = "fixture fields exist to declare data-model paths")]
+    #[derive(Clone, Debug, Default, Paths)]
+    struct TitleState {
+        title: String,
+    }
+
+    /// One keyed collection the projection writes into.
+    #[allow(dead_code, reason = "fixture fields exist to declare data-model paths")]
+    #[derive(Clone, Debug, Default, Paths)]
+    struct CartState {
+        prices: Vec<PriceState>,
+    }
 
     #[test]
     fn static_values_keep_their_literal() {
@@ -206,9 +251,7 @@ mod tests {
 
     #[test]
     fn data_bindings_stay_literal() {
-        let value = DynamicString::from(a2ui::DataBinding::from(a2ui::DataPath::from_segments([
-            "price",
-        ])));
+        let value = DynamicString::from(a2ui::DataBinding::from(PriceState::paths().price()));
 
         assert!(value.as_static().is_none());
         assert!(value.as_signal().is_none());
@@ -218,7 +261,7 @@ mod tests {
     #[test]
     fn bound_signals_carry_their_path() {
         let count = Signal::new(2);
-        let value = DynamicNumber::from(count.read_only().bind(DataPath::root().segment("count")));
+        let value = DynamicNumber::from(count.read_only().bind(CountState::paths().count()));
 
         let binding = value.as_signal().expect("bound value must be a signal");
         assert_eq!(binding.path, "/count");
@@ -226,19 +269,30 @@ mod tests {
     }
 
     #[test]
-    fn data_paths_compose_from_segments() {
-        let path = DataPath::from_segments(["todos", "3"]).segment("title");
-        assert_eq!(path.as_str(), "/todos/3/title");
+    fn write_path_builds_the_model_shape_of_typed_paths() {
+        let mut model = Value::Object(Map::new());
+
+        write_path(
+            &mut model,
+            &PriceState::paths().price(),
+            serde_json::json!(2),
+        );
+        write_path(
+            &mut model,
+            &CartState::paths().prices(3).price(),
+            serde_json::json!(5),
+        );
+
         assert_eq!(
-            DataPath::root().segment("todos").index(3).to_string(),
-            "/todos/3"
+            model,
+            serde_json::json!({"price": 2, "prices": {"3": {"price": 5}}})
         );
     }
 
     #[test]
     fn protocol_dynamic_values_stay_literal() {
         let value = DynamicString::from(a2ui::DynamicString::from(a2ui::DataBinding::from(
-            a2ui::DataPath::from_segments(["title"]),
+            TitleState::paths().title(),
         )));
 
         assert!(value.as_static().is_none());

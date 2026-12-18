@@ -1,14 +1,22 @@
 //! Pure state transitions for the todo list.
 
-use crate::state::{Filter, Summary, Todo, TodoPaths};
+use reactive_ui::{Paths, write_path};
+use serde_json::{Map, Value, json};
+
+use crate::state::{Filter, Summary, SummaryPaths, Todo, TodoPaths};
 
 /// One todo list.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+///
+/// Field names shape the data-model paths the view binds against, and
+/// `filter` and `next_id` stay out of the data model.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, Paths)]
 #[serde(rename_all = "camelCase")]
 pub struct TodoApp {
     pub draft: String,
     pub todos: Vec<Todo>,
+    #[paths(skip)]
     pub filter: Filter,
+    #[paths(skip)]
     pub next_id: u64,
     #[serde(default)]
     pub summary: Summary,
@@ -27,33 +35,26 @@ impl Default for TodoApp {
 }
 
 impl TodoApp {
-    /// Typed paths into the todo data model.
-    #[must_use]
-    pub const fn paths() -> TodoPaths {
-        TodoPaths
-    }
-
     /// Project the live state into the data model the view binds against.
     ///
     /// Function calls resolve their `@path` arguments against this projection,
-    /// so the view and the resolver share one definition of every path.
+    /// so the view and the resolver share one definition of every path. The
+    /// projection writes at typed paths, so no data-model key is written by
+    /// hand.
     #[must_use]
-    pub fn data_model(&self) -> serde_json::Value {
-        let todos = self
-            .todos
-            .iter()
-            .map(|todo| {
-                (
-                    todo.id.to_string(),
-                    serde_json::json!({"title": todo.title}),
-                )
-            })
-            .collect::<serde_json::Map<_, _>>();
-        serde_json::json!({
-            "draft": self.draft,
-            "summary": {"remainingText": self.summary.remaining_text()},
-            "todos": todos,
-        })
+    pub fn data_model(&self) -> Value {
+        let paths = Self::paths();
+        let mut model = Value::Object(Map::new());
+        write_path(&mut model, &paths.draft(), json!(self.draft));
+        write_path(
+            &mut model,
+            &paths.summary().remaining_text(),
+            json!(self.summary.remaining_text),
+        );
+        for todo in &self.todos {
+            write_path(&mut model, &paths.todos(todo.id).title(), json!(todo.title));
+        }
+        model
     }
 
     /// Adds a trimmed title and advances the next ID.

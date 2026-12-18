@@ -4,12 +4,12 @@
 
 **Blocked by:** 02-component-builder-trait-and-virtual-tree, 03-component-and-function-macros
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Codegen reads catalog schema, generates `struct XxxBuilder { props... }` implementing `ComponentBuilder`
-- [ ] Props struct mirrors catalog properties; `DynamicString`/`DynamicBoolean` → `ReadSignal<String>`/`ReadSignal<bool>` etc.
-- [ ] `build` produces `ComponentNode` with `component_type`, props, reactive bindings for signal props
-- [ ] `create_state` captures initial values for diffing in `update`
-- [ ] `update` compares props, emits `UpdateProps` for changed values
-- [ ] Primitive builders (`Text`, `Button`, `Input`, `Column`, `Row`, `List`, `Card`, etc.) all generated
-- [ ] Breaking change: `sdui` `Element`/`ViewScope`/`Template` removed; migration guide for existing apps
+- [x] Codegen reads the catalog documents and generates one builder per component
+- [x] The builder mirrors catalog properties: a property takes `impl Into<Dynamic>`, and a `Signal`/`Derived` binds to a typed data path
+- [x] `build` produces a `ComponentNode` with the component type, its props, and reactive bindings for signal properties
+- [x] `create_state` captures the built node so `update` diffs the live values
+- [x] `update` emits `UpdateProps` and `UpdateData` for changed values, and stays quiet when nothing changed
+- [x] Every component of the basic, application, application host, and example catalogs is generated
+- [x] Breaking change: `sdui` `Element`/`ViewScope`/`Template` were retired in this change and every example migrated

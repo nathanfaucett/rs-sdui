@@ -20,7 +20,6 @@ a2a-client = { package = "a2a-client-lf", version = "0.2.9", default-features = 
 a2a-server = { package = "a2a-server-lf", version = "0.5.3", default-features = false }
 sdui = { path = "crates/sdui" }
 sdui-codegen = { path = "crates/sdui-codegen" }
-sdui-derive = { path = "crates/sdui-derive" }
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 futures-channel = { version = "0.3", default-features = false, features = [
     "alloc",

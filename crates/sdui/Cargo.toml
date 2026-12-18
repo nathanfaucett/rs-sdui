@@ -1,40 +1,28 @@
 [package]
 name = "sdui"
-description = "Server-driven UI applications and authoring for the official A2UI v1.0 protocol"
+description = "A2UI v1.0 function declarations, validation, and RPC processing"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-keywords = ["sdui", "a2ui", "state", "ui", "wasm"]
-categories = ["api-bindings", "gui", "wasm"]
-
-[features]
-default = []
-function = ["dep:futures-channel", "dep:futures-timer", "dep:jsonschema"]
+keywords = ["sdui", "a2ui", "function"]
+categories = ["api-bindings"]
 
 [dependencies]
 a2ui.workspace = true
-sdui-derive.workspace = true
-futures-channel = { workspace = true, optional = true }
-futures-timer = { workspace = true, optional = true }
-jsonschema = { workspace = true, optional = true }
+futures-channel.workspace = true
+futures-timer.workspace = true
+jsonschema.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-unicode-ident.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-futures-timer = { workspace = true, features = [
-    "wasm-bindgen",
-], optional = true }
-wasm-bindgen.workspace = true
-
+futures-timer = { workspace = true, features = ["wasm-bindgen"] }
 
 [dev-dependencies]
 futures.workspace = true
-trybuild = "1"
-
 
 [lints]
 workspace = true

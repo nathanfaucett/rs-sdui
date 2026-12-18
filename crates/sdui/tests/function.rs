@@ -1,4 +1,3 @@
-#![cfg(feature = "function")]
 
 #[path = "function/agent.rs"]
 mod agent;

@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use a2ui::{CheckRule, DataBinding, FunctionCall};
-use reactive_ui::{ComponentNode, DataPath, ForBuilder, ShowBuilder, Signal, component, function};
+use a2ui::{CheckRule, DataBinding, DataPath, FunctionCall};
+use reactive_ui::{ComponentNode, ForBuilder, ShowBuilder, Signal, component, function};
 use serde_json::json;
 
 use crate::actions::TodoApp;
@@ -148,7 +148,7 @@ fn composer(draft: &reactive_ui::Derived<String>) -> v1::Row {
             v1::Text::new("+"),
             FunctionCall::new("addTodo")
                 .catalog_id(COMMAND_CATALOG_ID)
-                .arg("title", DataBinding::new(TodoApp::paths().draft().as_str())),
+                .arg("title", DataBinding::from(TodoApp::paths().draft())),
         )
         .variant(v1::ButtonVariant::Primary)
         .checks([non_blank_title(&TodoApp::paths().draft())]),
@@ -190,7 +190,7 @@ fn card(app: &Signal<TodoApp>, id: u64) -> ComponentNode {
                 FunctionCall::new("renameTodo")
                     .catalog_id(COMMAND_CATALOG_ID)
                     .arg("id", json!(id))
-                    .arg("title", DataBinding::new(title.as_str())),
+                    .arg("title", DataBinding::from(title.clone())),
             )
             .checks([non_blank_title(&title)]),
             v1::Button::new(
@@ -243,7 +243,7 @@ fn filter_call(filter: Filter) -> FunctionCall {
 
 /// One check rule that rejects a whitespace-only title.
 fn non_blank_title(path: &DataPath) -> CheckRule {
-    CheckRule::new(v1::functions::regex("\\S", DataBinding::new(path.as_str())))
+    CheckRule::new(v1::functions::regex("\\S", DataBinding::from(path.clone())))
         .message("Enter a non-whitespace title")
 }
 

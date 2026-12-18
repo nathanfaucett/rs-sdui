@@ -13,7 +13,7 @@ pub use capability::{
 };
 pub use component::{CheckRule, ChildList, ChildTemplate, Component, Condition};
 pub use dynamic::{
-    Action, DataBinding, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,
+    Action, DataBinding, DataPath, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,
     DynamicValue, Event, FunctionCall, number,
 };
 pub use message::{

@@ -36,7 +36,7 @@ chrono = { version = "0.4", optional = true }
 futures = { workspace = true, optional = true }
 reactive-ui = { path = "../reactive-ui", optional = true }
 reactive-ui-a2ui = { path = "../reactive-ui-a2ui", optional = true }
-sdui = { workspace = true, features = ["function"], optional = true }
+sdui = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, optional = true }
@@ -50,7 +50,7 @@ axum = "0.8"
 futures.workspace = true
 reactive-ui = { path = "../reactive-ui" }
 reactive-ui-a2ui = { path = "../reactive-ui-a2ui" }
-sdui = { workspace = true, features = ["function"] }
+sdui.workspace = true
 sdui-todo = { path = "../../apps/todo" }
 tokio.workspace = true
 tracing = "0.1"

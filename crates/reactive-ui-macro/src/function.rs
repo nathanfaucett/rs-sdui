@@ -3,7 +3,10 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
-use syn::{Expr, ExprLit, FnArg, ItemFn, Lit, LitStr, MetaNameValue, Pat, ReturnType, Token, Type};
+use syn::{
+    Expr, ExprLit, FnArg, GenericArgument, ItemFn, Lit, LitStr, MetaNameValue, Pat, PathArguments,
+    ReturnType, Token, Type,
+};
 
 #[allow(clippy::too_many_lines, reason = "one macro expansion pipeline")]
 pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream> {
@@ -162,7 +165,8 @@ fn declared_return_type(output: &ReturnType) -> &'static str {
     let ReturnType::Type(_, ty) = output else {
         return "object";
     };
-    match ty.as_ref() {
+    let ty = result_ok_type(ty).unwrap_or(ty);
+    match ty {
         Type::Tuple(tuple) if tuple.elems.is_empty() => "void",
         Type::Path(path) => {
             let Some(segment) = path.path.segments.last() else {
@@ -183,6 +187,24 @@ fn declared_return_type(output: &ReturnType) -> &'static str {
         },
         Type::Slice(_) => "array",
         _ => "object",
+    }
+}
+
+/// The `Ok` type of a `Result`, when the type is a result.
+fn result_ok_type(ty: &Type) -> Option<&Type> {
+    let Type::Path(path) = ty else {
+        return None;
+    };
+    let segment = path.path.segments.last()?;
+    if segment.ident != "Result" {
+        return None;
+    }
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    match arguments.args.first()? {
+        GenericArgument::Type(ok) => Some(ok),
+        _ => None,
     }
 }
 

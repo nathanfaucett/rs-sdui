@@ -5,19 +5,83 @@
     reason = "fluent authoring methods return new values"
 )]
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 
+/// A data-model path built from typed segments.
+///
+/// Authoring APIs take a `DataPath` instead of a string, so a path cannot drift
+/// from the state shape through a hand-written literal. State types expose typed
+/// accessors that build paths from segments; the string form is available only
+/// at the protocol boundary.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct DataPath(String);
+
+impl DataPath {
+    /// The data-model root.
+    pub const fn root() -> Self {
+        Self(String::new())
+    }
+
+    /// Append one named segment.
+    pub fn segment(mut self, segment: impl Into<String>) -> Self {
+        self.0.push('/');
+        self.0.push_str(&segment.into());
+        self
+    }
+
+    /// Append one numeric segment, such as a task ID.
+    pub fn index(self, index: impl fmt::Display) -> Self {
+        self.segment(index.to_string())
+    }
+
+    /// Build a path from segments.
+    pub fn from_segments<S: AsRef<str>>(segments: impl IntoIterator<Item = S>) -> Self {
+        segments
+            .into_iter()
+            .fold(Self::root(), |path, segment| path.segment(segment.as_ref()))
+    }
+
+    /// The path string used on the wire.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for DataPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// An RFC 6901 data-model reference. Relative paths are valid inside list templates.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+///
+/// A binding is built from a [`DataPath`], never from a raw string, so every
+/// bound path comes from a typed state accessor.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DataBinding {
     #[serde(rename = "@path")]
-    pub path: String,
+    path: DataPath,
 }
 
 impl DataBinding {
-    pub fn new(path: impl Into<String>) -> Self {
-        Self { path: path.into() }
+    /// Binds to one data-model path.
+    pub fn new(path: DataPath) -> Self {
+        Self { path }
+    }
+
+    /// The bound data-model path.
+    pub fn path(&self) -> &str {
+        self.path.as_str()
+    }
+}
+
+impl From<DataPath> for DataBinding {
+    fn from(path: DataPath) -> Self {
+        Self::new(path)
     }
 }
 

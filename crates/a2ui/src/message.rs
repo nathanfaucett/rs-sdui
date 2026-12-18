@@ -627,15 +627,22 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{DataBinding, Event};
+    use crate::{DataBinding, DataPath, Event};
 
     #[test]
     fn serializes_the_official_inline_create_surface_shape() {
         let message = CreateSurface::new("booking", "travel:flights")
             .components([
                 Component::new("root", "Column").property("children", json!(["flight"])),
-                Component::new("flight", "Text")
-                    .property("text", DataBinding::new("/flights/0/summary")),
+                Component::new("flight", "Text").property(
+                    "text",
+                    DataBinding::from(
+                        DataPath::root()
+                            .segment("flights")
+                            .index(0)
+                            .segment("summary"),
+                    ),
+                ),
             ])
             .data_model(DataModel::new().with(
                 "flights",
@@ -703,7 +710,10 @@ mod tests {
 
     #[test]
     fn event_context_uses_data_bindings() {
-        let event = Event::new("confirm_booking").context("price", DataBinding::new("/price"));
+        let event = Event::new("confirm_booking").context(
+            "price",
+            DataBinding::from(DataPath::root().segment("price")),
+        );
         assert_eq!(
             serde_json::to_value(event).expect("event must serialize"),
             json!({"name": "confirm_booking", "context": {"price": {"@path": "/price"}}})

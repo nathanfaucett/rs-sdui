@@ -14,6 +14,7 @@ pub mod template;
 pub mod test_utils;
 pub mod transport;
 
+pub use a2ui::DataPath;
 pub use builder::{
     ComponentBuilder, ComponentMessage, ComponentNode, ComponentNodeData, FunctionCall,
     FunctionResult, IdAssignment, NamedAssignment, NamedChild, NamedChildData, NodeUpdate,
@@ -26,8 +27,8 @@ pub use component::{
 };
 pub use control::{ForBuilder, ForState, IntoBranch, ShowBuilder, ShowState, child_template};
 pub use dynamic::{
-    Bind, Bound, DataPath, Dynamic, DynamicBoolean, DynamicNumber, DynamicString,
-    DynamicStringList, DynamicValue,
+    Bind, Bound, Dynamic, DynamicBoolean, DynamicNumber, DynamicString, DynamicStringList,
+    DynamicValue,
 };
 pub use function::{FunctionContext, FunctionHandler, FunctionRegistration, FunctionRegistry};
 pub use macros::{component, function};

@@ -1,6 +1,6 @@
 [package]
 name = "sdui-browser-example"
-description = "Browser and native hosts for the reusable Todo SDUI application"
+description = "Browser and native hosts for the reactive Todo A2UI application"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -14,7 +14,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 a2ui.workspace = true
-sdui.workspace = true
+reactive-ui = { path = "../../../crates/reactive-ui" }
+reactive-ui-a2ui = { path = "../../../crates/reactive-ui-a2ui" }
 sdui-todo = { path = "../../todo", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
@@ -26,8 +27,13 @@ tokio.workspace = true
 tokio-tungstenite.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+tokio.workspace = true
 
 [build-dependencies]
 sdui-codegen.workspace = true

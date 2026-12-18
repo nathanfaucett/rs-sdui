@@ -1,13 +1,13 @@
 //! Generated catalog functions and nested children with the reactive builders.
 
-use a2ui::{CheckRule, DataBinding, FunctionCall};
+use a2ui::{CheckRule, DataBinding, DataPath, FunctionCall};
 use sdui_todo::basic::v1;
 use serde_json::json;
 
 #[test]
 fn generated_functions_emit_standard_function_calls() {
     let call = FunctionCall::from(
-        v1::functions::format_currency("USD", DataBinding::new("/price"))
+        v1::functions::format_currency("USD", price())
             .decimals(2)
             .grouping(true),
     );
@@ -28,10 +28,7 @@ fn generated_functions_emit_standard_function_calls() {
 
 #[test]
 fn generated_functions_work_as_component_inputs() {
-    let text = v1::Text::new(v1::functions::format_currency(
-        "USD",
-        DataBinding::new("/price"),
-    ));
+    let text = v1::Text::new(v1::functions::format_currency("USD", price()));
     let node = reactive_ui::ComponentNode::from(text).to_data();
 
     assert_eq!(node.component_type, "Text");
@@ -47,8 +44,7 @@ fn generated_functions_work_as_component_inputs() {
 
 #[test]
 fn generated_validation_functions_work_as_check_rule_conditions() {
-    let rule = CheckRule::new(v1::functions::required(DataBinding::new("/price")))
-        .message("Price is required");
+    let rule = CheckRule::new(v1::functions::required(price())).message("Price is required");
 
     let value = serde_json::to_value(rule).expect("check rule must serialize");
     assert_eq!(value["condition"]["@call"], json!("required"));
@@ -57,6 +53,11 @@ fn generated_validation_functions_work_as_check_rule_conditions() {
         json!({"value": {"@path": "/price"}})
     );
     assert_eq!(value["message"], json!("Price is required"));
+}
+
+/// The price path the generated functions bind to.
+fn price() -> DataBinding {
+    DataBinding::from(DataPath::from_segments(["price"]))
 }
 
 #[test]

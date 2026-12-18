@@ -8,56 +8,7 @@ use crate::builder::ReactiveBinding;
 use crate::signal::{ErasedReactive, Reactive};
 use std::fmt;
 
-/// A data-model path built from typed segments.
-///
-/// Bindings take a `DataPath` instead of a string, so a path cannot drift from
-/// the state shape through a hand-written literal. State types expose typed
-/// accessors that build paths from segments; the string form is used only at
-/// the protocol boundary.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct DataPath(String);
-
-impl DataPath {
-    /// The data-model root.
-    #[must_use]
-    pub const fn root() -> Self {
-        Self(String::new())
-    }
-
-    /// Append one named segment.
-    #[must_use]
-    pub fn segment(mut self, segment: impl Into<String>) -> Self {
-        self.0.push('/');
-        self.0.push_str(&segment.into());
-        self
-    }
-
-    /// Append one numeric segment, such as a task ID.
-    #[must_use]
-    pub fn index(self, index: impl fmt::Display) -> Self {
-        self.segment(index.to_string())
-    }
-
-    /// Build a path from segments.
-    #[must_use]
-    pub fn from_segments<S: AsRef<str>>(segments: impl IntoIterator<Item = S>) -> Self {
-        segments
-            .into_iter()
-            .fold(Self::root(), |path, segment| path.segment(segment.as_ref()))
-    }
-
-    /// The path string used on the wire.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for DataPath {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+pub use a2ui::DataPath;
 
 /// A reactive value bound to a data-model path.
 #[derive(Clone, Debug)]
@@ -102,7 +53,7 @@ impl<R: Reactive> Bind for R {
 
 impl<R: Reactive> From<Bound<R>> for ReactiveBinding<ErasedReactive> {
     fn from(bound: Bound<R>) -> Self {
-        Self::new(bound.path.0, bound.source)
+        Self::new(bound.path.as_str(), bound.source)
     }
 }
 
@@ -138,7 +89,7 @@ impl Dynamic {
 
     /// Bind a signal to a data-model path for this property.
     pub fn signal<R: Reactive>(path: impl Into<DataPath>, source: R) -> Self {
-        Self::Signal(ReactiveBinding::new(path.into().0, source))
+        Self::Signal(ReactiveBinding::new(path.into().as_str(), source))
     }
 }
 
@@ -269,8 +220,9 @@ mod tests {
 
     #[test]
     fn protocol_dynamic_values_stay_literal() {
-        let value =
-            DynamicString::from(a2ui::DynamicString::from(a2ui::DataBinding::new("/title")));
+        let value = DynamicString::from(a2ui::DynamicString::from(a2ui::DataBinding::from(
+            a2ui::DataPath::from_segments(["title"]),
+        )));
 
         assert!(value.as_static().is_none());
         assert!(value.as_signal().is_none());

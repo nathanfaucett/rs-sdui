@@ -248,7 +248,7 @@ where
         self.handlers.get(&(catalog, name)).map_or_else(
             || {
                 let message = format!("unknown function {catalog}/{name}");
-                Box::pin(async move { FunctionResult::error(message) }) as FunctionFuture
+                Box::pin(async move { FunctionResult::unknown_function(message) }) as FunctionFuture
             },
             |handler| handler.execute(args, context),
         )

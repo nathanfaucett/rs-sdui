@@ -176,6 +176,12 @@ impl From<a2ui::FunctionCall> for Dynamic {
     }
 }
 
+impl From<a2ui::DataBinding> for Dynamic {
+    fn from(value: a2ui::DataBinding) -> Self {
+        Self::Literal(value.into())
+    }
+}
+
 impl fmt::Display for Dynamic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -196,6 +202,17 @@ mod tests {
 
         assert_eq!(value.as_static(), Some(&serde_json::json!("hello")));
         assert!(value.as_signal().is_none());
+    }
+
+    #[test]
+    fn data_bindings_stay_literal() {
+        let value = DynamicString::from(a2ui::DataBinding::from(a2ui::DataPath::from_segments([
+            "price",
+        ])));
+
+        assert!(value.as_static().is_none());
+        assert!(value.as_signal().is_none());
+        assert_eq!(value.to_string(), "{\"@path\":\"/price\"}");
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::{collections::HashMap, io, net::SocketAddr, sync::Arc};
 use a2ui::{AgentToRendererMessage, RendererToAgentMessage};
 use form_urlencoded::parse as parse_query;
 use futures::{SinkExt, StreamExt, stream::SplitSink};
-use sdui::MountedApplication;
+use reactive_ui_a2ui::A2uiMessage;
 use tokio::{
     net::{TcpListener, TcpStream},
     sync::{Mutex, broadcast},
@@ -18,24 +18,58 @@ use tokio_tungstenite::{
     },
 };
 
-use sdui_todo::{TodoApp, application};
+use sdui_todo::TodoInstance;
 
 const SURFACE_ID: &str = "main";
 
 struct Session {
-    application: MountedApplication<TodoApp>,
+    application: TodoInstance,
     updates: broadcast::Sender<AgentToRendererMessage>,
 }
 
 impl Session {
-    fn new() -> io::Result<Self> {
-        let (application, _) = application().mount(SURFACE_ID).map_err(io::Error::other)?;
+    async fn new() -> io::Result<Self> {
+        let (application, _app) = sdui_todo::mount(SURFACE_ID)
+            .await
+            .map_err(io::Error::other)?;
         let (updates, _) = broadcast::channel(256);
         Ok(Self {
             application,
             updates,
         })
     }
+
+    fn catalog_documents() -> Vec<serde_json::Value> {
+        sdui_todo::catalog_documents()
+    }
+
+    fn snapshot(&self) -> io::Result<Vec<AgentToRendererMessage>> {
+        let snapshot = self.application.snapshot().map_err(io::Error::other)?;
+        Ok(agent_messages(snapshot.messages))
+    }
+
+    async fn handle_message(
+        &mut self,
+        message: RendererToAgentMessage,
+    ) -> io::Result<Vec<AgentToRendererMessage>> {
+        let messages = self
+            .application
+            .handle_message(&message)
+            .await
+            .map_err(io::Error::other)?;
+        Ok(agent_messages(messages))
+    }
+}
+
+/// Keeps only the messages a renderer accepts.
+fn agent_messages(messages: Vec<A2uiMessage>) -> Vec<AgentToRendererMessage> {
+    messages
+        .into_iter()
+        .filter_map(|message| match message {
+            A2uiMessage::Agent(message) => Some(message),
+            A2uiMessage::Renderer(_) => None,
+        })
+        .collect()
 }
 
 type SharedSession = Arc<Mutex<Session>>;
@@ -106,7 +140,7 @@ async fn get_session(sessions: &Sessions, id: String) -> io::Result<SharedSessio
         return Ok(Arc::clone(session));
     }
 
-    let session = Arc::new(Mutex::new(Session::new()?));
+    let session = Arc::new(Mutex::new(Session::new().await?));
     sessions.insert(id, Arc::clone(&session));
     drop(sessions);
     Ok(session)
@@ -120,8 +154,8 @@ async fn handle_socket(
     let (catalogs, snapshot, mut updates) = {
         let session = session.lock().await;
         let updates = session.updates.subscribe();
-        let catalogs = session.application.catalog_documents().to_vec();
-        let snapshot = session.application.snapshot();
+        let catalogs = Session::catalog_documents();
+        let snapshot = session.snapshot()?;
         drop(session);
         (catalogs, snapshot, updates)
     };
@@ -146,7 +180,7 @@ async fn handle_socket(
                         };
 
                         let mut session = session.lock().await;
-                        match session.application.handle_message(message).await {
+                        match session.handle_message(message).await {
                             Ok(messages) => {
                                 for message in messages {
                                     let _ = session.updates.send(message);
@@ -330,16 +364,32 @@ mod tests {
         let mut late = connect(address, "native-commands").await;
         assert_eq!(receive(&mut late).await, catalogs);
         let late_snapshot = receive(&mut late).await;
+        let snapshot_model = late_snapshot["createSurface"]["dataModel"].clone();
+        // The snapshot replays the live tree: the renamed task, the empty draft,
+        // and the summary the view binds to.
         assert_eq!(
-            late_snapshot["createSurface"]["components"],
-            initial["createSurface"]["components"]
+            snapshot_model.pointer("/todos/2/title"),
+            Some(&json!("Native renamed"))
         );
+        assert_eq!(snapshot_model.pointer("/draft"), Some(&json!("")));
         assert_eq!(
-            late_snapshot["createSurface"]["dataModel"]["todos"],
-            json!([{"id": 2, "title": "Native renamed", "completed": false}])
+            snapshot_model.pointer("/summary/remainingText"),
+            Some(&json!("1 task remaining"))
+        );
+        assert!(
+            late_snapshot["createSurface"]["components"]
+                .as_array()
+                .expect("components")
+                .iter()
+                .any(|component| {
+                    component["component"] == "TextField"
+                        && component["label"] == json!("Title")
+                        && component["value"] == json!({"@path": "/todos/2/title"})
+                }),
+            "the live task card is mounted"
         );
         assert!(late_snapshot.get("agentFunctionResponse").is_none());
-        let unchanged_model = late_snapshot["createSurface"]["dataModel"].clone();
+        let unchanged_model = snapshot_model;
 
         for (id, call, code) in [
             (
@@ -417,8 +467,9 @@ mod tests {
         assert_eq!(receive(&mut independent).await, catalogs);
         let independent_snapshot = receive(&mut independent).await;
         assert_eq!(
-            independent_snapshot["createSurface"]["dataModel"]["todos"],
-            json!([])
+            independent_snapshot["createSurface"]["dataModel"],
+            json!({"draft": "", "summary": {"remainingText": "0 tasks remaining"}}),
+            "an independent session starts with no tasks"
         );
 
         server.abort();
@@ -516,11 +567,11 @@ mod tests {
     fn assert_success(messages: &[Value], id: &str) {
         assert!(messages.len() > 1);
         let (response, updates) = messages.split_last().expect("response is last");
-        assert!(
-            updates
-                .iter()
-                .all(|message| message.get("updateDataModel").is_some())
-        );
+        // A reactive command emits data updates and component updates, but no
+        // other message kind.
+        assert!(updates.iter().all(|message| {
+            message.get("updateDataModel").is_some() || message.get("updateComponents").is_some()
+        }));
         assert_eq!(
             response.pointer("/agentFunctionResponse/functionCallId"),
             Some(&json!(id))

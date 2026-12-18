@@ -590,12 +590,22 @@ impl FunctionResult {
         }
     }
 
-    /// Create an error result with the generic `FUNCTION_ERROR` code.
-    pub fn error(error: impl Into<String>) -> Self {
-        Self::failure(a2ui::FunctionError {
-            code: "FUNCTION_ERROR".to_string(),
-            message: error.into(),
-        })
+    /// Create an error result for a call the runtime cannot read.
+    #[must_use]
+    pub fn invalid_call(message: impl Into<String>) -> Self {
+        Self::failure(a2ui::FunctionError::invalid_call(message))
+    }
+
+    /// Create an error result for a handler that ran and failed.
+    #[must_use]
+    pub fn execution_error(message: impl Into<String>) -> Self {
+        Self::failure(a2ui::FunctionError::execution(message))
+    }
+
+    /// Create an error result for a call no handler answers.
+    #[must_use]
+    pub fn unknown_function(message: impl Into<String>) -> Self {
+        Self::failure(a2ui::FunctionError::unknown_function(message))
     }
 
     /// Create an error result with a standard error code.
@@ -842,11 +852,11 @@ mod tests {
         assert_eq!(success.value, Some(json!({"data": 123})));
         assert!(success.error.is_none());
 
-        let error = FunctionResult::error("something failed");
+        let error = FunctionResult::execution_error("something failed");
         assert!(!error.success);
         assert!(error.value.is_none());
         let failure = error.error.expect("failure carries an error");
-        assert_eq!(failure.code, "FUNCTION_ERROR");
+        assert_eq!(failure.code, a2ui::FunctionError::EXECUTION_ERROR);
         assert_eq!(failure.message, "something failed");
     }
 

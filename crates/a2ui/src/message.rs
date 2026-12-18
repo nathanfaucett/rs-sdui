@@ -247,12 +247,41 @@ pub struct FunctionError {
 }
 
 impl FunctionError {
+    /// The call cannot be read: its arguments, catalog, or surface are wrong.
     pub const INVALID_FUNCTION_CALL: &'static str = "INVALID_FUNCTION_CALL";
+    /// The handler ran and failed.
+    pub const EXECUTION_ERROR: &'static str = "EXECUTION_ERROR";
+    /// No handler is registered for the called name.
+    pub const UNKNOWN_FUNCTION: &'static str = "UNKNOWN_FUNCTION";
 
     fn invalid_function_call() -> Self {
         Self {
             code: Self::INVALID_FUNCTION_CALL.to_owned(),
             message: "callFunction.catalogId is required".to_owned(),
+        }
+    }
+
+    /// One error that reports a call the runtime cannot read.
+    pub fn invalid_call(message: impl Into<String>) -> Self {
+        Self {
+            code: Self::INVALID_FUNCTION_CALL.to_owned(),
+            message: message.into(),
+        }
+    }
+
+    /// One error that reports a handler failure.
+    pub fn execution(message: impl Into<String>) -> Self {
+        Self {
+            code: Self::EXECUTION_ERROR.to_owned(),
+            message: message.into(),
+        }
+    }
+
+    /// One error that reports a call no handler answers.
+    pub fn unknown_function(message: impl Into<String>) -> Self {
+        Self {
+            code: Self::UNKNOWN_FUNCTION.to_owned(),
+            message: message.into(),
         }
     }
 }

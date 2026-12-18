@@ -1,286 +1,338 @@
-use a2ui::{Action, CheckRule, DataBinding, DynamicBoolean, DynamicStringList, FunctionCall};
-use sdui::{
-    A2uiData, ActionResult, Application, CatalogDefinition, Command, Element, FormatTemplate,
-    RemoteApplication, Template, ViewScope,
+//! The reactive browser shell: state handlers and the shell view.
+//!
+//! The shell mounts the inline Todo application as a nested child component and
+//! one `ApplicationHost` per browser instance. Conditional rendering uses `Show`
+//! and keyed lists use `For`, so inactive branches leave the mounted tree.
+
+use std::fmt;
+
+use a2ui::{CheckRule, DataBinding, DataPath, FunctionCall};
+use reactive_ui::{
+    ComponentNode, Dynamic, ForBuilder, ShowBuilder, Signal, child_template, component, function,
 };
-use sdui_todo::{TodoApp, basic::v1};
-use serde::{Deserialize, Serialize};
+use sdui_todo::basic::v1;
+use sdui_todo::view::{TodoAppBuilder, TodoProps};
+use sdui_todo::TodoApp;
+use serde_json::{Value, json};
 
-use crate::application::app::{Container, ContainerMaxWidth};
-use v1::{
-    Button, ButtonVariant, Card, Column, Row, RowAlign, RowJustify, Text, TextField,
-    TextFieldVariant, TextVariant,
+use crate::application::app::{
+    CATALOG_ID as APPLICATION_CATALOG_ID, Container, ContainerMaxWidth, functions as app_functions,
 };
+use crate::application::host::{ApplicationHost, CATALOG_ID as HOST_CATALOG_ID};
+use crate::state::{BrowserApp, BrowserInstance, BrowserInstancePaths, BrowserPaths};
 
-const COMMANDS: CatalogDefinition = CatalogDefinition::new("browser:commands", "Browser commands");
+/// Catalog that owns the browser shell commands.
+pub const COMMAND_CATALOG_ID: &str = "browser:commands";
 
-const APPLICATION_CATALOG_ID: &str = "https://raw.githubusercontent.com/nathanfaucett/rs-sdui/main/packages/a2ui-svelte-application/catalog.json";
+/// The canonical surface the host components render into.
+pub const REMOTE_SURFACE_ID: &str = "main";
 
-fn set_theme_action(mode: &str) -> Action {
-    let mut call = FunctionCall::new("setTheme").catalog_id(APPLICATION_CATALOG_ID);
-    call.args.insert("mode".to_owned(), serde_json::json!(mode));
-    Action::FunctionCall(call)
+/// The shell surface itself.
+pub const SURFACE_ID: &str = "shell";
+
+/// Context that every shell command handler receives.
+#[derive(Clone)]
+pub struct BrowserContext {
+    /// The whole shell state.
+    pub app: Signal<BrowserApp>,
 }
 
-#[derive(A2uiData, Clone, Debug, Serialize)]
-pub struct BrowserInstance {
-    pub id: String,
-    pub backend: Vec<String>,
-    pub session: String,
-    pub online: bool,
-    pub status: String,
+/// Adds one browser instance.
+///
+/// # Errors
+///
+/// Returns an error when the instance ID space is exhausted.
+#[function(catalog = "browser:commands")]
+pub async fn add_instance(ctx: BrowserContext) -> Result<(), String> {
+    let next = ctx.app.get().add_instance()?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-impl BrowserInstance {
-    fn new(id: u64) -> Self {
-        Self {
-            id: id.to_string(),
-            backend: vec!["worker".to_owned()],
-            session: "browser-example".to_owned(),
-            online: true,
-            status: "offline".to_owned(),
-        }
-    }
+/// Removes one browser instance.
+///
+/// # Errors
+///
+/// Returns an error when the instance no longer exists.
+#[function(catalog = "browser:commands")]
+pub async fn remove_instance(ctx: BrowserContext, id: String) -> Result<(), String> {
+    let next = ctx.app.get().remove_instance(&id)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-#[derive(A2uiData, Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserApp {
-    pub instances: Vec<BrowserInstance>,
-    pub next_id: u64,
-    pub inline_todo: TodoApp,
+/// Selects the transport backend of one instance.
+///
+/// # Errors
+///
+/// Returns an error for an unknown instance or backend.
+#[function(catalog = "browser:commands")]
+pub async fn set_backend(ctx: BrowserContext, id: String, backend: String) -> Result<(), String> {
+    validate_backend(&backend)?;
+    let next = ctx
+        .app
+        .get()
+        .update_instance(&id, |instance| instance.backend = backend)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-impl Default for BrowserApp {
-    fn default() -> Self {
-        Self {
-            instances: vec![BrowserInstance::new(1), BrowserInstance::new(2)],
-            next_id: 3,
-            inline_todo: TodoApp::default(),
-        }
-    }
+/// Sets the online flag of one instance.
+///
+/// # Errors
+///
+/// Returns an error when the instance no longer exists.
+#[function(catalog = "browser:commands")]
+pub async fn set_online(ctx: BrowserContext, id: String, online: bool) -> Result<(), String> {
+    let next = ctx
+        .app
+        .get()
+        .update_instance(&id, |instance| instance.online = online)?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-impl BrowserApp {
-    /// Declares the complete browser shell in Rust.
-    #[must_use]
-    pub fn view(scope: ViewScope<Self>) -> Element {
-        browser_view(&scope.paths()).into()
-    }
-
-    fn add_instance(&self) -> ActionResult<Self> {
-        let next_id = self
-            .next_id
-            .checked_add(1)
-            .ok_or("browser instance ID space exhausted")?;
-        let mut next = self.clone();
-        next.instances.push(BrowserInstance::new(self.next_id));
-        next.next_id = next_id;
-        Ok(next)
-    }
-
-    fn remove_instance(&self, id: &str) -> ActionResult<Self> {
-        if !self.instances.iter().any(|instance| instance.id == id) {
-            return Err(format!("browser instance {id} no longer exists").into());
-        }
-        let mut next = self.clone();
-        next.instances.retain(|instance| instance.id != id);
-        Ok(next)
-    }
-
-    fn update_instance(
-        &self,
-        id: &str,
-        update: impl FnOnce(&mut BrowserInstance),
-    ) -> ActionResult<Self> {
-        let mut next = self.clone();
-        let instance = next
-            .instances
-            .iter_mut()
-            .find(|instance| instance.id == id)
-            .ok_or_else(|| format!("browser instance {id} no longer exists"))?;
-        update(instance);
-        Ok(next)
-    }
-
-    fn set_connection_status(&self, args: SetConnectionStatus) -> ActionResult<Self> {
-        validate_backend(&args.backend)?;
-        validate_session(&args.session)?;
-        if !matches!(args.status.as_str(), "connected" | "offline" | "error") {
-            return Err(format!("unknown connection status {:?}", args.status).into());
-        }
-        self.update_instance(&args.id, |instance| {
-            instance.status = args.status;
-            instance.backend = vec![args.backend];
-            instance.session = args.session;
-            instance.online = args.online;
-        })
-    }
-}
-
-/// Builds the Rust-defined browser application.
-#[must_use]
-pub fn browser_application() -> Application<BrowserApp> {
-    Application::new(v1::CATALOG_ID, BrowserApp::default(), BrowserApp::view)
-}
-
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-struct AddInstance {}
-
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-struct RemoveInstance {
-    id: String,
-}
-
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-struct SetBackend {
-    id: String,
-    backend: String,
-}
-
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-struct SetOnline {
-    id: String,
-    online: bool,
-}
-
-#[derive(Command, Deserialize)]
-#[command(catalog = COMMANDS)]
-struct SetConnectionStatus {
+/// Applies the status a remote host reports for one instance.
+///
+/// # Errors
+///
+/// Returns an error for an unknown instance, backend, session, or status.
+#[function(catalog = "browser:commands")]
+pub async fn set_connection_status(
+    ctx: BrowserContext,
     id: String,
     status: String,
     backend: String,
     session: String,
     online: bool,
+) -> Result<(), String> {
+    validate_backend(&backend)?;
+    if !matches!(status.as_str(), "connected" | "offline" | "error") {
+        return Err(format!("unknown connection status {status:?}"));
+    }
+    let next = ctx.app.get().update_instance(&id, |instance| {
+        instance.status = status;
+        instance.backend = backend;
+        instance.session = session;
+        instance.online = online;
+    })?;
+    ctx.app.set(next);
+    Ok(())
 }
 
-fn browser_view(paths: &BrowserAppPaths) -> Container {
-    let add = AddInstance::handler(|state: &BrowserApp, _args: AddInstance| state.add_instance());
+/// Props of the browser shell.
+#[derive(Clone)]
+pub struct BrowserShellProps {
+    /// The whole shell state.
+    pub app: Signal<BrowserApp>,
+    /// The inline Todo application state.
+    pub inline: Signal<TodoApp>,
+}
+
+/// The browser shell.
+#[component]
+pub async fn BrowserShell(props: BrowserShellProps) -> reactive_ui::Template {
+    let app = props.app;
+    let inline = props.inline;
+    let instances = app.read_only().map(|app| app.instances);
+
     Container::new(
-        Column::new((
-            Row::new((
-                Column::new((
-                    Text::new("Rust + A2UI").variant(TextVariant::Caption),
-                    Text::new("A2UI Todo List"),
-                    Text::new(
+        v1::Column::new((
+            v1::Row::new((
+                v1::Column::new((
+                    v1::Text::new("Rust + A2UI").variant(v1::TextVariant::Caption),
+                    v1::Text::new("A2UI Todo List"),
+                    v1::Text::new(
                         "Run the same Rust Todo application inline, in a WASM SharedWorker, or on the Rust WebSocket server. Instances with the same backend and session ID share state; a different ID creates an independent runtime.",
                     )
-                    .variant(TextVariant::Caption),
+                    .variant(v1::TextVariant::Caption),
                 ))
-                .weight(serde_json::json!(1)),
-                Row::new((
-                    Button::new(Text::new("Light"), set_theme_action("light")).variant(ButtonVariant::Default),
-                    Button::new(Text::new("Dark"), set_theme_action("dark")).variant(ButtonVariant::Default),
-                    Button::new(Text::new("System"), set_theme_action("system")).variant(ButtonVariant::Default),
+                .weight(json!(1)),
+                v1::Row::new((
+                    theme_button("Light", app_functions::SetThemeMode::Light),
+                    theme_button("Dark", app_functions::SetThemeMode::Dark),
+                    theme_button("System", app_functions::SetThemeMode::System),
                 )),
-                Button::new(Text::new("Add instance"), add.call()).variant(ButtonVariant::Primary),
+                v1::Button::new(v1::Text::new("Add instance"), shell_call("addInstance"))
+                    .variant(v1::ButtonVariant::Primary),
             ))
-            .justify(RowJustify::SpaceBetween)
-            .align(RowAlign::Center),
-            Card::new(Column::new((
-                Text::new("Inline Todo \u{00b7} native shared-surface composition"),
-                sdui_todo::application().inline(paths.inline_todo()),
+            .justify(v1::RowJustify::SpaceBetween)
+            .align(v1::RowAlign::Center),
+            v1::Card::new(v1::Column::new((
+                v1::Text::new("Inline Todo · native shared-surface composition"),
+                child_template(TodoAppBuilder::new(), TodoProps { app: inline }),
             ))),
-            Row::new(Template::new(paths.instances(), |item| {
-                instance_view(&item)
-            }))
-            .align(RowAlign::Start)
-            .justify(RowJustify::Start),
-            Text::new("Standard A2UI JSON \u{00b7} shared Rust sessions \u{00b7} renderer-independent transports")
-                .variant(TextVariant::Caption),
+            ForBuilder::new(
+                instances,
+                |instance: &BrowserInstance| instance.id.clone(),
+                move |instance: &BrowserInstance| instance_card(&app, instance),
+            )
+            .container("Row"),
+            v1::Text::new(
+                "Standard A2UI JSON · shared Rust sessions · renderer-independent transports",
+            )
+            .variant(v1::TextVariant::Caption),
         )),
     )
+    .catalog_id(APPLICATION_CATALOG_ID)
     .max_width(ContainerMaxWidth::Xl)
 }
 
-fn instance_view(item: &BrowserInstancePaths<BrowserInstance>) -> Element {
-    let _backend = SetBackend::handler(|state: &BrowserApp, args: SetBackend| {
-        validate_backend(&args.backend)?;
-        state.update_instance(&args.id, |instance| instance.backend = vec![args.backend])
-    });
-    let online = SetOnline::handler(|state: &BrowserApp, args: SetOnline| {
-        state.update_instance(&args.id, |instance| instance.online = args.online)
-    });
-    let status = SetConnectionStatus::handler(|state: &BrowserApp, args: SetConnectionStatus| {
-        state.set_connection_status(args)
-    });
-    let remove = RemoveInstance::handler(|state: &BrowserApp, args: RemoveInstance| {
-        state.remove_instance(&args.id)
-    });
-    let id = item.id();
-    let connected = item.online();
+/// One theme button.
+fn theme_button(label: &str, mode: app_functions::SetThemeMode) -> v1::Button {
+    v1::Button::new(v1::Text::new(label), app_functions::set_theme(mode))
+        .variant(v1::ButtonVariant::Default)
+}
 
-    let backend_options = serde_json::json!([
-        {"label": "WASM SharedWorker", "value": "worker"},
-        {"label": "Rust WebSocket", "value": "websocket"},
-    ]);
-    let backend_value: DynamicStringList = DataBinding::from(item.backend()).into();
+/// One browser instance card.
+fn instance_card(app: &Signal<BrowserApp>, instance: &BrowserInstance) -> ComponentNode {
+    let paths = BrowserPaths.instance(&instance.id);
+    let id = instance.id.clone();
+    let online_id = id.clone();
+    let online = app.read_only().map(move |app| is_online(&app, &online_id));
+    let offline_id = id.clone();
+    let offline = app
+        .read_only()
+        .map(move |app| !is_online(&app, &offline_id));
+    let backend_id = id.clone();
+    let backend = app
+        .read_only()
+        .map(move |app| backend_of(&app, &backend_id));
+    let session_id = id.clone();
+    let session = app
+        .read_only()
+        .map(move |app| session_of(&app, &session_id));
+    let status_id = id.clone();
+    let status = app.read_only().map(move |app| status_of(&app, &status_id));
+    let id_value_id = id.clone();
+    let id_value = app.read_only().map(move |app| id_of(&app, &id_value_id));
 
-    Card::new(Column::new((
-        Row::new((
-            Text::new(v1::functions::format_string(
-                FormatTemplate::new("Instance ${id}").path("id", id.clone()),
-            )),
-            Text::new(v1::functions::format_string(
-                FormatTemplate::new("Status: ${status}").path("status", item.status()),
-            ))
-            .variant(TextVariant::Caption),
-            Button::new(Text::new("Remove"), remove.call(id.clone())),
+    v1::Card::new(v1::Column::new((
+        v1::Row::new((
+            v1::Text::new(id.clone()),
+            v1::Text::new(Dynamic::signal(paths.status(), status))
+                .variant(v1::TextVariant::Caption),
+            v1::Button::new(
+                v1::Text::new("Remove"),
+                shell_call("removeInstance").arg("id", json!(id)),
+            ),
         )),
-        v1::ChoicePicker::new(backend_options, backend_value)
+        v1::ChoicePicker::new(backend_options(), Dynamic::signal(paths.backend(), backend))
             .variant(v1::ChoicePickerVariant::MutuallyExclusive)
             .display_style(v1::ChoicePickerDisplayStyle::Chips)
             .label("Backend"),
-        TextField::new("Session ID", item.session())
-            .variant(TextFieldVariant::ShortText)
-            .checks([
-                CheckRule::new(v1::functions::required(item.session()))
-                    .message("Enter a session ID."),
-                CheckRule::new(v1::functions::regex("\\S", item.session()))
-                    .message("Enter a session ID."),
-            ]),
-        hidden(
-            Button::new(Text::new("Go offline"), online.call(id.clone(), false)),
-            v1::functions::not(connected.clone()),
-        ),
-        hidden(
-            Button::new(Text::new("Go online"), online.call(id.clone(), true)),
-            connected,
-        ),
-        RemoteApplication::new("todo", item.backend().index(0))
-            .session(item.session())
-            .online(item.online())
-            .status_id(id.clone())
-            .on_status(status.call(id, "", "", "", false))
-            .embed("main"),
+        v1::TextField::new("Session ID", Dynamic::signal(paths.session(), session))
+            .checks([non_blank_session(&paths.session())]),
+        ShowBuilder::new(offline).then(v1::Button::new(
+            v1::Text::new("Go offline"),
+            shell_call("setOnline")
+                .arg("id", json!(id))
+                .arg("online", json!(false)),
+        )),
+        ShowBuilder::new(online.clone()).then(v1::Button::new(
+            v1::Text::new("Go online"),
+            shell_call("setOnline")
+                .arg("id", json!(id))
+                .arg("online", json!(true)),
+        )),
+        ApplicationHost::new(REMOTE_SURFACE_ID)
+            .application("todo")
+            .backend(DataBinding::from(paths.backend()))
+            .session(DataBinding::from(paths.session()))
+            .online(Dynamic::signal(paths.online(), online))
+            .status_id(Dynamic::signal(paths.id(), id_value))
+            .status_call(status_call(&paths).into())
+            .catalog_id(HOST_CATALOG_ID),
     )))
     .into()
 }
 
-fn hidden(view: impl Into<Element>, condition: impl Into<DynamicBoolean>) -> Element {
-    view.into().property(
-        "@accessibility",
-        serde_json::json!({"hidden": condition.into()}),
-    )
+/// The backends one instance can select.
+fn backend_options() -> Value {
+    json!([
+        {"label": "WASM SharedWorker", "value": "worker"},
+        {"label": "Rust WebSocket", "value": "websocket"},
+    ])
 }
 
-fn validate_backend(backend: &str) -> ActionResult<()> {
+/// The status call one host sends when its remote status changes.
+fn status_call(paths: &BrowserInstancePaths) -> FunctionCall {
+    shell_call("setConnectionStatus")
+        .arg("id", DataBinding::from(paths.id()))
+        .arg("status", json!(""))
+        .arg("backend", json!(""))
+        .arg("session", json!(""))
+        .arg("online", json!(false))
+}
+
+/// One catalog function call in the shell catalog.
+fn shell_call(name: &str) -> FunctionCall {
+    FunctionCall::new(name).catalog_id(COMMAND_CATALOG_ID)
+}
+
+/// One check rule that rejects a whitespace-only session ID.
+fn non_blank_session(path: &DataPath) -> CheckRule {
+    CheckRule::new(v1::functions::regex("\\S", DataBinding::from(path.clone())))
+        .message("Enter a session ID.")
+}
+
+/// One backend the shell accepts.
+fn validate_backend(backend: &str) -> Result<(), String> {
     if matches!(backend, "worker" | "websocket") {
         Ok(())
     } else {
-        Err(format!("unknown browser backend {backend:?}").into())
+        Err(format!("unknown browser backend {backend:?}"))
     }
 }
 
-fn validate_session(session: &str) -> ActionResult<()> {
-    let session = session.trim();
-    if session.is_empty() || session.len() > 128 || session.chars().any(char::is_control) {
-        Err("a session ID needs 1-128 printable characters".into())
-    } else {
-        Ok(())
+/// Whether one instance is online.
+fn is_online(app: &BrowserApp, id: &str) -> bool {
+    instance_field(app, id, |instance| instance.online).unwrap_or(false)
+}
+
+/// The transport backend of one instance.
+fn backend_of(app: &BrowserApp, id: &str) -> String {
+    instance_field(app, id, |instance| instance.backend.clone()).unwrap_or_default()
+}
+
+/// The session ID of one instance.
+fn session_of(app: &BrowserApp, id: &str) -> String {
+    instance_field(app, id, |instance| instance.session.clone()).unwrap_or_default()
+}
+
+/// The status of one instance.
+fn status_of(app: &BrowserApp, id: &str) -> String {
+    instance_field(app, id, |instance| instance.status.clone()).unwrap_or_default()
+}
+
+/// The ID of one instance, or an empty ID when it was removed.
+fn id_of(app: &BrowserApp, id: &str) -> String {
+    app.instances
+        .iter()
+        .find(|instance| instance.id == id)
+        .map_or_else(String::new, |instance| instance.id.clone())
+}
+
+/// One field of the instance with this ID.
+fn instance_field<T>(
+    app: &BrowserApp,
+    id: &str,
+    field: impl FnOnce(&BrowserInstance) -> T,
+) -> Option<T> {
+    app.instances
+        .iter()
+        .find(|instance| instance.id == id)
+        .map(field)
+}
+
+impl fmt::Debug for BrowserContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BrowserContext").finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for BrowserShellProps {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BrowserShellProps").finish_non_exhaustive()
     }
 }

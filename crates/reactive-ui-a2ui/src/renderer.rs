@@ -332,9 +332,16 @@ fn render_node(
     if node.children.len() != assignment.children.len()
         || node.named.len() != assignment.named.len()
     {
-        return Err(RenderError::Other(
-            "component and assignment child counts differ".into(),
-        ));
+        return Err(RenderError::Other(format!(
+            "component {} ({}) at {} has {} children and {} named children, but its assignment has {} and {}",
+            node.component_type,
+            assignment.render_id,
+            assignment.static_path,
+            node.children.len(),
+            node.named.len(),
+            assignment.children.len(),
+            assignment.named.len()
+        )));
     }
     let mut result = assignment.clone();
     result.component_type.clone_from(&node.component_type);

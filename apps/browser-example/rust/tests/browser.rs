@@ -1,182 +1,293 @@
+//! Integration tests for the reactive browser shell.
+
 use a2ui::{
-    CallAgentFunction, CallAgentFunctionMessage, FunctionCall, ProtocolVersion,
-    RendererToAgentMessage,
+    AgentToRendererMessage, CallAgentFunction, CallAgentFunctionMessage, FunctionCall,
+    ProtocolVersion, RendererToAgentMessage,
 };
 use futures::executor::block_on;
-use sdui::APPLICATION_HOST_CATALOG_ID;
-use sdui_browser_example::browser_application;
+use reactive_ui_a2ui::A2uiMessage;
+use sdui_browser_example::{BrowserApp, SURFACE_ID, ShellInstance, mount};
 use sdui_todo::basic::v1;
 use serde_json::{Value, json};
 
-#[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "one browser scenario covers catalog bootstrap, composition, and commands"
-)]
-fn rust_shell_declares_inline_and_remote_composition_and_executes_commands() {
-    block_on(async {
-        let (mut app, initial) = browser_application().mount("shell").expect("shell mount");
-        let initial = serde_json::to_value(initial).expect("initial JSON");
-        assert_eq!(initial.as_array().expect("initial messages").len(), 1);
-        assert_eq!(app.state().instances.len(), 2);
-        let components = initial[0]["createSurface"]["components"]
-            .as_array()
-            .expect("shell components");
-        let hosts: Vec<_> = components
-            .iter()
-            .filter(|component| component["component"] == "ApplicationHost")
-            .collect();
-        assert_eq!(
-            hosts.len(),
-            1,
-            "the dynamic remote template has one host definition"
-        );
-        assert_eq!(hosts[0]["application"], json!("todo"));
-        assert_eq!(hosts[0]["backend"], json!({ "@path": "backend/0" }));
-        assert_eq!(hosts[0]["session"], json!({"@path": "session"}));
-        assert_eq!(hosts[0]["online"], json!({"@path": "online"}));
-        assert_eq!(hosts[0]["statusId"], json!({"@path": "id"}));
-        assert_eq!(hosts[0]["targetSurfaceId"], json!("main"));
-        assert_eq!(hosts[0]["statusCall"]["args"]["id"], json!({"@path": "id"}));
-        assert_eq!(hosts[0]["@catalogId"], APPLICATION_HOST_CATALOG_ID);
+fn shell() -> (
+    ShellInstance,
+    reactive_ui::Signal<BrowserApp>,
+    reactive_ui::Signal<sdui_todo::TodoApp>,
+) {
+    block_on(mount(SURFACE_ID)).expect("shell must mount")
+}
 
-        let root = components
-            .iter()
-            .find(|component| component["id"] == "root")
-            .expect("root Container");
-        assert_eq!(root["component"], "Container");
-        let application_catalog_id = root["@catalogId"].as_str().expect("application catalog ID");
-        assert!(application_catalog_id.starts_with("https://raw.githubusercontent.com/"));
-        let basic = components
-            .iter()
-            .find(|component| component["component"] == "Column")
-            .expect("Basic Column");
-        assert!(basic.get("@catalogId").is_none());
+fn create_surface(instance: &ShellInstance) -> a2ui::CreateSurfaceMessage {
+    match &instance.initial_output().messages[0] {
+        A2uiMessage::Agent(AgentToRendererMessage::CreateSurface(surface)) => surface.clone(),
+        _ => panic!("expected one createSurface message"),
+    }
+}
 
-        let catalogs = app.catalog_documents();
-        let application_catalog = catalogs
-            .iter()
-            .find(|catalog| catalog["catalogId"] == application_catalog_id)
-            .expect("application component catalog");
-        assert!(application_catalog["components"]["Container"].is_object());
-        let functions = application_catalog["functions"].as_object().expect("functions object");
-        assert_eq!(functions.len(), 1);
-        assert!(functions.contains_key("setTheme"));
-        for catalog_id in [v1::CATALOG_ID, APPLICATION_HOST_CATALOG_ID] {
-            assert!(
-                catalogs
-                    .iter()
-                    .any(|catalog| catalog["catalogId"] == catalog_id),
-                "missing component catalog {catalog_id}"
-            );
-        }
+fn data_model(surface: &a2ui::CreateSurfaceMessage) -> Value {
+    Value::Object(
+        surface
+            .create_surface
+            .data_model
+            .clone()
+            .expect("createSurface must carry a data model")
+            .0,
+    )
+}
 
-        let added = app
-            .handle_message(call("shell", "add", "addInstance", json!({})))
-            .await
-            .expect("add instance");
-        let added = serde_json::to_value(added).expect("add JSON");
-        assert!(
-            added
-                .as_array()
-                .expect("add messages")
-                .iter()
-                .any(|message| { message["updateDataModel"]["path"] == json!("/instances") })
-        );
-        assert_eq!(app.state().instances.len(), 3);
-        assert_eq!(app.state().instances[2].id, "3");
+fn components(surface: &a2ui::CreateSurfaceMessage) -> Vec<Value> {
+    surface
+        .create_surface
+        .components
+        .clone()
+        .unwrap_or_default()
+        .iter()
+        .map(|component| Value::Object(component.0.clone()))
+        .collect()
+}
 
-        let status = app
-            .handle_message(call(
-                "shell",
-                "status",
-                "setConnectionStatus",
-                json!({
-                    "id": "1",
-                    "status": "connected",
-                    "backend": "websocket",
-                    "session": "shared",
-                    "online": true
-                }),
-            ))
-            .await
-            .expect("status update");
-        assert_ne!(status, []);
-        assert_eq!(app.state().instances[0].status, "connected");
-        assert_eq!(
-            app.state().instances[0].backend,
-            vec!["websocket".to_owned()]
-        );
-        assert_eq!(app.state().instances[0].session, "shared");
-        assert_eq!(app.state().instances[1].status, "offline");
-
-        let inline_catalog = app
-            .catalog_documents()
-            .iter()
-            .find(|document| {
-                document["catalogId"]
-                    .as_str()
-                    .is_some_and(|id| id.starts_with("todo:commands:inline_"))
-            })
-            .expect("inline Todo catalog")["catalogId"]
-            .as_str()
-            .expect("inline catalog ID")
-            .to_owned();
-        app.handle_message(call_catalog(
-            "shell",
-            "inline-add",
-            &inline_catalog,
-            "addTodo",
-            json!({"title": "Inline task"}),
-        ))
-        .await
-        .expect("inline Todo command");
-        assert_eq!(app.state().inline_todo.todos.len(), 1);
-        assert_eq!(app.state().inline_todo.todos[0].title, "Inline task");
-        assert_eq!(app.state().instances.len(), 3);
-
-        let snapshot = serde_json::to_value(app.snapshot()).expect("snapshot JSON");
-        assert_eq!(snapshot.as_array().expect("snapshot messages").len(), 1);
-        assert_eq!(
-            snapshot[0]["createSurface"]["dataModel"]["instances"]
-                .as_array()
-                .expect("snapshot instances")
-                .len(),
-            3
-        );
-        assert_eq!(
-            snapshot[0]["createSurface"]["dataModel"]["inlineTodo"]["todos"][0]["title"],
-            json!("Inline task")
-        );
-    });
+fn respond(instance: &mut ShellInstance, message: &RendererToAgentMessage) -> Vec<A2uiMessage> {
+    block_on(instance.handle_message(message)).expect("message must render")
 }
 
 fn call(
-    surface_id: &str,
-    function_call_id: &str,
-    name: &str,
-    args: Value,
-) -> RendererToAgentMessage {
-    call_catalog(surface_id, function_call_id, "browser:commands", name, args)
-}
-
-fn call_catalog(
-    surface_id: &str,
     function_call_id: &str,
     catalog_id: &str,
     name: &str,
     args: Value,
 ) -> RendererToAgentMessage {
-    let mut function = FunctionCall::new(name).catalog_id(catalog_id);
-    let Value::Object(args) = args else {
-        panic!("arguments must be an object");
-    };
-    for (name, value) in args {
-        function = function.arg(name, value);
+    let mut function_call = FunctionCall::new(name).catalog_id(catalog_id);
+    if let Value::Object(entries) = args {
+        for (name, value) in entries {
+            function_call = function_call.arg(name, value);
+        }
     }
     RendererToAgentMessage::CallAgentFunction(CallAgentFunctionMessage {
         version: ProtocolVersion::V1_0,
-        call_agent_function: CallAgentFunction::new(surface_id, function_call_id, function)
-            .expect("browser command"),
+        call_agent_function: CallAgentFunction::new(SURFACE_ID, function_call_id, function_call)
+            .expect("call must build"),
     })
+}
+
+fn shell_call(function_call_id: &str, name: &str, args: Value) -> RendererToAgentMessage {
+    call(
+        function_call_id,
+        sdui_browser_example::COMMAND_CATALOG_ID,
+        name,
+        args,
+    )
+}
+
+fn todo_call(function_call_id: &str, name: &str, args: Value) -> RendererToAgentMessage {
+    call(function_call_id, sdui_todo::COMMAND_CATALOG_ID, name, args)
+}
+
+fn answered(messages: &[A2uiMessage], function_call_id: &str) -> bool {
+    messages.iter().any(|message| {
+        matches!(
+            message,
+            A2uiMessage::Agent(AgentToRendererMessage::AgentFunctionResponse(response))
+                if response.agent_function_response.function_call_id() == function_call_id
+        )
+    })
+}
+
+fn failed(messages: &[A2uiMessage], function_call_id: &str) -> bool {
+    messages.iter().any(|message| {
+        matches!(
+            message,
+            A2uiMessage::Agent(AgentToRendererMessage::AgentFunctionResponse(response))
+                if response.agent_function_response.function_call_id() == function_call_id
+                    && matches!(response.agent_function_response.result(), a2ui::FunctionResult::Error(_))
+        )
+    })
+}
+
+fn updated_components(messages: &[A2uiMessage]) -> bool {
+    messages.iter().any(|message| {
+        matches!(
+            message,
+            A2uiMessage::Agent(AgentToRendererMessage::UpdateComponents(_))
+        )
+    })
+}
+
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one shell scenario covers mount, composition, commands, and snapshots"
+)]
+fn the_shell_mounts_composition_and_runs_both_catalogs() {
+    let (mut instance, app, inline) = shell();
+    let surface = create_surface(&instance);
+    let mounted = components(&surface);
+    let host_catalog_id = surface
+        .create_surface
+        .catalog_id
+        .clone()
+        .expect("the surface names a default catalog");
+
+    let root = mounted
+        .iter()
+        .find(|component| component["id"] == "root")
+        .expect("root Container");
+    let application_catalog_id = root["@catalogId"]
+        .as_str()
+        .expect("application catalog ID")
+        .to_owned();
+    assert_eq!(root["component"], json!("Container"));
+    assert_ne!(application_catalog_id, host_catalog_id);
+
+    let hosts: Vec<_> = mounted
+        .iter()
+        .filter(|component| component["component"] == "ApplicationHost")
+        .collect();
+    assert_eq!(hosts.len(), 2, "one host per browser instance");
+    assert_eq!(hosts[0]["targetSurfaceId"], json!("main"));
+    assert_eq!(hosts[0]["application"], json!("todo"));
+    let first = BrowserApp::paths().instance("1");
+    assert_eq!(
+        hosts[0]["session"],
+        json!({"@path": first.session().as_str()})
+    );
+    assert_eq!(
+        hosts[0]["online"],
+        json!({"@path": first.online().as_str()})
+    );
+    assert_eq!(
+        hosts[0]["backend"],
+        json!({"@path": first.backend().as_str()})
+    );
+    assert_eq!(hosts[0]["statusId"], json!({"@path": first.id().as_str()}));
+
+    // The inline Todo mounts inside the shell surface with its own bindings.
+    assert!(
+        mounted
+            .iter()
+            .any(|component| component["component"] == "TextField")
+    );
+    assert_eq!(
+        data_model(&surface),
+        json!({
+            "draft": "",
+            "instances": {
+                "1": {
+                    "id": "1",
+                    "backend": "worker",
+                    "session": "browser-example",
+                    "online": true,
+                    "status": "offline",
+                },
+                "2": {
+                    "id": "2",
+                    "backend": "worker",
+                    "session": "browser-example",
+                    "online": true,
+                    "status": "offline",
+                },
+            },
+            "summary": {"remainingText": "0 tasks remaining"},
+        })
+    );
+
+    let catalogs = sdui_browser_example::catalog_documents();
+    for catalog_id in [
+        &application_catalog_id,
+        &host_catalog_id,
+        v1::CATALOG_ID,
+        sdui_browser_example::COMMAND_CATALOG_ID,
+        sdui_todo::COMMAND_CATALOG_ID,
+    ] {
+        assert!(
+            catalogs
+                .iter()
+                .any(|catalog| catalog["catalogId"] == json!(catalog_id)),
+            "missing catalog {catalog_id}"
+        );
+    }
+    assert_eq!(
+        catalogs
+            .iter()
+            .find(|catalog| catalog["catalogId"] == json!(sdui_todo::COMMAND_CATALOG_ID))
+            .expect("todo commands")["functions"]["addTodo"]["returnType"],
+        json!("void")
+    );
+
+    // Adding an instance mounts one more host row.
+    let added = respond(&mut instance, &shell_call("add", "addInstance", json!({})));
+    assert!(updated_components(&added), "a row must mount");
+    assert!(answered(&added, "add"));
+    assert_eq!(app.get().instances.len(), 3);
+
+    // The remote host status report updates one instance only.
+    let status = respond(
+        &mut instance,
+        &shell_call(
+            "status",
+            "setConnectionStatus",
+            json!({
+                "id": "1",
+                "status": "connected",
+                "backend": "websocket",
+                "session": "shared",
+                "online": false,
+            }),
+        ),
+    );
+    assert!(answered(&status, "status"));
+    assert_eq!(app.get().instances[0].status, "connected");
+    assert_eq!(app.get().instances[0].backend, "websocket");
+    assert_eq!(app.get().instances[0].session, "shared");
+    assert!(!app.get().instances[0].online);
+    assert_eq!(app.get().instances[1].status, "offline");
+
+    // The instance 1 data model follows the report.
+    let reported = instance.snapshot().expect("snapshot must render");
+    let model = data_model(&create_surface_from(&reported.messages));
+    assert_eq!(
+        model.pointer(BrowserApp::paths().instance("1").status().as_str()),
+        Some(&json!("connected"))
+    );
+
+    // The inline Todo runs on the same surface with the shared catalogs.
+    let inline_added = respond(
+        &mut instance,
+        &todo_call("inline-add", "addTodo", json!({"title": "Inline task"})),
+    );
+    assert!(answered(&inline_added, "inline-add"), "inline add answers");
+    assert_eq!(inline.get().todos.len(), 1);
+    assert_eq!(inline.get().todos[0].title, "Inline task");
+
+    let snapshot = instance.snapshot().expect("snapshot must render");
+    let surface = create_surface_from(&snapshot.messages);
+    let model = data_model(&surface);
+    assert_eq!(
+        model.pointer(BrowserApp::paths().instance("3").id().as_str()),
+        Some(&json!("3"))
+    );
+    assert_eq!(
+        model.pointer(BrowserApp::paths().instance("1").status().as_str()),
+        Some(&json!("connected"))
+    );
+    assert_eq!(inline.get().todos.len(), 1);
+
+    // An unknown instance reports an error and changes nothing.
+    let missing = respond(
+        &mut instance,
+        &shell_call("missing", "removeInstance", json!({"id": "9"})),
+    );
+    assert!(failed(&missing, "missing"));
+    assert_eq!(app.get().instances.len(), 3);
+}
+
+fn create_surface_from(messages: &[A2uiMessage]) -> a2ui::CreateSurfaceMessage {
+    messages
+        .iter()
+        .find_map(|message| match message {
+            A2uiMessage::Agent(AgentToRendererMessage::CreateSurface(surface)) => Some(surface),
+            _ => None,
+        })
+        .expect("one createSurface message")
+        .clone()
 }

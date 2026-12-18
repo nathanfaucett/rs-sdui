@@ -69,7 +69,7 @@ pub struct DataBinding {
 
 impl DataBinding {
     /// Binds to one data-model path.
-    pub fn new(path: DataPath) -> Self {
+    pub const fn new(path: DataPath) -> Self {
         Self { path }
     }
 

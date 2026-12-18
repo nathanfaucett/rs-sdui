@@ -13,6 +13,11 @@ pub enum Child {
 }
 
 impl Child {
+    /// Whether this child is already built and needs no await.
+    #[must_use]
+    pub const fn is_node(&self) -> bool {
+        matches!(self, Self::Node(_))
+    }
     /// The built node, or a placeholder for a pending template.
     #[must_use]
     pub fn into_node(self) -> ComponentNode {

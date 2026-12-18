@@ -105,11 +105,11 @@ pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream>
                     let input: #input_ident = match ::serde_json::from_value(args) {
                         Ok(input) => input,
                         Err(error) => {
-                            return ::reactive_ui::FunctionResult::error(error.to_string());
+                            return ::reactive_ui::FunctionResult::invalid_call(error.to_string());
                         }
                     };
                     if context.cancel.is_cancelled() {
-                        return ::reactive_ui::FunctionResult::error("function call cancelled");
+                        return ::reactive_ui::FunctionResult::execution_error("function call cancelled");
                     }
                     let result = #function_ident(
                         context.app_ctx,
@@ -118,9 +118,11 @@ pub fn expand(args: TokenStream, input: TokenStream) -> syn::Result<TokenStream>
                     match result {
                         Ok(value) => match ::serde_json::to_value(value) {
                             Ok(value) => ::reactive_ui::FunctionResult::success(value),
-                            Err(error) => ::reactive_ui::FunctionResult::error(error.to_string()),
+                            Err(error) => {
+                                ::reactive_ui::FunctionResult::execution_error(error.to_string())
+                            }
                         },
-                        Err(error) => ::reactive_ui::FunctionResult::error(error.to_string()),
+                        Err(error) => ::reactive_ui::FunctionResult::execution_error(error),
                     }
                 })
             }

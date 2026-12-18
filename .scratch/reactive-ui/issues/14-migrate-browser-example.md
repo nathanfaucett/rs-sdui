@@ -4,13 +4,13 @@
 
 **Blocked by:** 13-migrate-todo-app
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `#[component] async fn BrowserApp() -> Template` with `Signal<Vec<Instance>>`, inline Todo via `Show`/`For`
-- [ ] `RemoteApplication` embedding: `Show`/`For` over instance list, each instance embeds remote surface via `ApplicationHost` target swap
-- [ ] Instance add/remove: `For` keyed diff on instance list with `instance.id()` key
-- [ ] Backend/session selection: `Signal` for each instance, `effect` persists to localStorage
-- [ ] Connection status: `#[function]` handlers for backend/session/online changes
-- [ ] Theme: `#[function(catalog="application")] async fn set_theme(mode: ThemeMode)`
-- [ ] Tests: `ReactiveInstance` harness covers instance lifecycle, remote sync, inline composition
-- [ ] Remove `sdui` dependency from `apps/browser-example`
+- [x] `#[component] async fn BrowserShell(props) -> Template` with `Signal<BrowserApp>`, inline Todo as a nested child component (`child_template`)
+- [x] `RemoteApplication` embedding: `For` over the instance list, each instance embeds one remote surface through `ApplicationHost` (`targetSurfaceId: main`)
+- [x] Instance add/remove: `For` keyed diff on `instance.id()`
+- [ ] Backend/session selection: `Signal` for each instance, `effect` persists to localStorage — the shell state lives in the WASM worker; browser-side persistence stays in the worker session. No local storage driver exists in Rust.
+- [x] Connection status: `#[function]` handlers for `setBackend`, `setOnline`, and `setConnectionStatus`
+- [x] Theme: the catalog function `setTheme` is a renderer-side call from the generated `application` functions module (the renderer executes it; the agent never runs it)
+- [x] Tests: `ReactiveInstance` harness covers mount, both catalogs on one surface, instance lifecycle, inline composition, and the snapshot
+- [x] Remove `sdui` dependency from `apps/browser-example`

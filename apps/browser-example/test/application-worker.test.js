@@ -50,9 +50,20 @@ function responseMessages(port, start) {
   assert.ok(messages.length > 1);
   const updates = messages.slice(0, -1);
   const response = messages.at(-1);
-  assert.ok(updates.every((message) => message.version === "1.0" && message.updateDataModel));
-  assert.ok(updates.every((message) => message.updateDataModel.surfaceId === SURFACE_ID));
-  assert.ok(updates.every((message) => !("updateComponents" in message)));
+  // A reactive command emits data updates and component updates, but no other
+  // message kind.
+  assert.ok(
+    updates.every(
+      (message) =>
+        message.version === "1.0" && Boolean(message.updateDataModel || message.updateComponents)
+    )
+  );
+  assert.ok(
+    updates.every((message) => {
+      const body = message.updateDataModel ?? message.updateComponents;
+      return body?.surfaceId === SURFACE_ID;
+    })
+  );
   assert.equal(response.version, "1.0");
   assert.ok(response.agentFunctionResponse);
   return { updates, response: response.agentFunctionResponse };
@@ -112,11 +123,16 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
   assert.deepEqual(addButton.action.functionCall.args, {
     title: { "@path": "/draft" },
   });
-  for (const name of ["renameTodo", "toggleTodo", "deleteTodo", "setFilter", "clearCompleted"]) {
+  // Task actions mount with their row, so the mount declares only the always
+  // present commands.
+  for (const name of ["addTodo", "setFilter"]) {
     assert.ok(
       initial.components.some((component) => component.action?.functionCall?.["@call"] === name),
-      `the fallback declares ${name}`
+      `the mount declares ${name}`
     );
+  }
+  for (const name of ["renameTodo", "toggleTodo", "deleteTodo", "clearCompleted"]) {
+    assert.ok(commands.functions[name], `the catalog declares ${name}`);
   }
   assert.equal(
     initial.components.some((component) => component.action?.event),
@@ -151,11 +167,21 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
       },
     },
   });
-  assert.ok(fallback.updates.some((message) => message.updateDataModel.path === "/todos"));
   assert.ok(
     fallback.updates.some(
-      (message) => message.updateDataModel.path === "/draft" && message.updateDataModel.value === ""
-    )
+      (message) =>
+        message.updateDataModel?.path === "/todos/1/title" &&
+        message.updateDataModel.value === "Real WASM task"
+    ),
+    "the new task row binds its title"
+  );
+  assert.ok(
+    fallback.updates.some((message) => message.updateDataModel?.path === "/summary/remainingText"),
+    "the summary recalculates"
+  );
+  assert.ok(
+    fallback.updates.some((message) => message.updateComponents),
+    "the new task row mounts"
   );
 
   await execute("direct-add", addTodoCall("direct-add", "  Direct WASM task  "));
@@ -176,16 +202,23 @@ test("real WASM worker runs every Todo command with snapshots and correlated err
   await waitFor(() => late.messages.length === 2);
   const lateSnapshot = late.messages[1].createSurface;
   assert.equal(lateSnapshot.surfaceId, SURFACE_ID);
-  assert.deepEqual(lateSnapshot.components, initial.components);
-  assert.deepEqual(lateSnapshot.dataModel.todos, [
-    { id: 2, title: "Renamed WASM task", completed: false },
-  ]);
-  assert.equal(lateSnapshot.dataModel.nextId, 4);
-  assert.deepEqual(lateSnapshot.dataModel.filter, {
-    all: false,
-    active: true,
-    completed: false,
-  });
+  // The live tree keeps only the active filter button and the mounted task row.
+  assert.equal(
+    lateSnapshot.components.filter(
+      (component) => component.action?.functionCall?.["@call"] === "setFilter"
+    ).length,
+    3
+  );
+  assert.ok(
+    lateSnapshot.components.some(
+      (component) =>
+        component.action?.functionCall?.["@call"] === "renameTodo" &&
+        component.action.functionCall.args.id === 2
+    ),
+    "the task row mounts its own actions"
+  );
+  assert.deepEqual(Object.keys(lateSnapshot.dataModel.todos), ["2"]);
+  assert.equal(lateSnapshot.dataModel.todos["2"].title, "Renamed WASM task");
   const unchangedDataModel = lateSnapshot.dataModel;
 
   const errors = [

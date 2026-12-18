@@ -47,19 +47,17 @@ test("real WASM shell worker mounts Rust composition and synchronizes instances"
   await waitFor(() => second.messages.length === 2);
 
   assert.ok(first.messages[0].some((catalog) => catalog.catalogId === "browser:commands"));
-  assert.ok(
-    first.messages[0].some((catalog) => catalog.catalogId.startsWith("todo:commands:inline_"))
-  );
+  assert.ok(first.messages[0].some((catalog) => catalog.catalogId === "todo:commands"));
   assert.ok(first.messages[0].some((catalog) => catalog.components?.Container));
   assert.ok(first.messages[0].some((catalog) => catalog.components?.ApplicationHost));
   assert.ok(first.messages[0].some((catalog) => catalog.components?.Text));
   const initial = first.messages[1].createSurface;
   assert.equal(initial.surfaceId, "main");
-  assert.equal(initial.dataModel.instances.length, 2);
-  assert.equal(initial.dataModel.inlineTodo.todos.length, 0);
+  assert.equal(Object.keys(initial.dataModel.instances).length, 2);
+  assert.equal(Object.keys(initial.dataModel.todos ?? {}).length, 0);
   const hosts = initial.components.filter((component) => component.component === "ApplicationHost");
-  assert.equal(hosts.length, 1);
-  assert.deepEqual(hosts[0].statusId, { "@path": "id" });
+  assert.equal(hosts.length, 2);
+  assert.deepEqual(hosts[0].statusId, { "@path": "/instances/1/id" });
   assert.deepEqual(second.messages[1], first.messages[1]);
 
   first.onmessage({
@@ -84,7 +82,10 @@ test("real WASM shell worker mounts Rust composition and synchronizes instances"
   workerScope.onconnect({ ports: [late] });
   await waitFor(() => late.messages.length === 2);
   const snapshot = late.messages[1].createSurface;
-  assert.equal(snapshot.dataModel.instances.length, 3);
-  assert.equal(snapshot.dataModel.instances[2].id, "3");
-  assert.deepEqual(snapshot.components, initial.components);
+  assert.equal(Object.keys(snapshot.dataModel.instances).length, 3);
+  assert.equal(snapshot.dataModel.instances["3"].id, "3");
+  assert.equal(
+    snapshot.components.filter((component) => component.component === "ApplicationHost").length,
+    3
+  );
 });

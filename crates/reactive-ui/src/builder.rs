@@ -339,12 +339,27 @@ impl<R: Reactive> ComponentNode<R> {
         self
     }
 
-    /// Convert to a serializable `ComponentNodeData` (drops reactive bindings).
+    /// Convert to a serializable `ComponentNodeData`.
+    ///
+    /// A reactive binding becomes the standard `@path` value its property reads,
+    /// so a subtree that carries bindings stays valid when the message is
+    /// applied to a remote renderer. The data model itself follows the
+    /// `UpdateData` messages the tree emits.
     #[must_use]
     pub fn to_data(&self) -> ComponentNodeData {
+        let mut props = self.props.as_object().cloned().unwrap_or_default();
+        for binding in &self.reactive_bindings {
+            let path = if binding.path.starts_with('/') {
+                binding.path.clone()
+            } else {
+                format!("/{}", binding.path)
+            };
+            let property = binding.property.as_deref().unwrap_or(&binding.path);
+            props.insert(property.to_owned(), serde_json::json!({"@path": path}));
+        }
         ComponentNodeData {
             component_type: self.component_type.clone(),
-            props: self.props.clone(),
+            props: Value::Object(props),
             children: self.children.iter().map(Self::to_data).collect(),
             named: self
                 .named
@@ -911,10 +926,10 @@ mod tests {
 
         let data = node.to_data();
         assert_eq!(data.component_type, "Text");
-        assert_eq!(data.props, json!({"content": "initial"}));
+        // The binding becomes the standard data reference its property reads.
+        assert_eq!(data.props, json!({"content": {"@path": "/content"}}));
         assert_eq!(data.children.len(), 1);
         assert_eq!(data.children[0].component_type, "Span");
-        // Reactive bindings are dropped in to_data
     }
 
     /// Test RenderInput/Output creation.

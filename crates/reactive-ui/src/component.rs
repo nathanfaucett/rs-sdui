@@ -64,11 +64,27 @@ impl ComponentState {
     }
 
     /// Emit control-flow updates and data updates for changed bindings.
+    ///
+    /// Every data update precedes the control-flow messages: a component list
+    /// that mounts a new node carries `@path` props, and those paths must resolve
+    /// in the renderer data model before the component list arrives. A value a
+    /// control-flow component already emitted for a node it just mounted is not
+    /// sent a second time.
     #[doc(hidden)]
     pub fn update(&mut self, assignment: &IdAssignment) -> Vec<ComponentMessage> {
         let mut messages = run_updaters(&mut self.root, assignment);
         messages.extend(self.changed_bindings());
-        messages
+        let (data, control_flow): (Vec<_>, Vec<_>) = messages
+            .into_iter()
+            .partition(|message| matches!(message, ComponentMessage::UpdateData { .. }));
+        let mut ordered = Vec::with_capacity(data.len() + control_flow.len());
+        for message in data {
+            if !ordered.contains(&message) {
+                ordered.push(message);
+            }
+        }
+        ordered.extend(control_flow);
+        ordered
     }
 
     /// Emit data updates for bindings whose values changed.

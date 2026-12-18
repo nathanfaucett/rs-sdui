@@ -255,6 +255,38 @@ impl<R: Reactive> ComponentNode<R> {
         self
     }
 
+    /// One data update per reactive binding in this subtree.
+    ///
+    /// A subtree that mounts now carries `@path` props, so its values must reach
+    /// the renderer data model before the component list that mounts it.
+    #[must_use]
+    pub fn binding_updates(&self) -> Vec<ComponentMessage> {
+        let mut updates = Vec::new();
+        self.collect_binding_updates(&mut updates);
+        updates
+    }
+
+    /// Collect the data updates of this node and its children.
+    fn collect_binding_updates(&self, updates: &mut Vec<ComponentMessage>) {
+        for binding in &self.reactive_bindings {
+            let path = if binding.path.starts_with('/') {
+                binding.path.clone()
+            } else {
+                format!("/{}", binding.path)
+            };
+            updates.push(ComponentMessage::UpdateData {
+                path,
+                value: binding.source.to_value(),
+            });
+        }
+        for child in &self.children {
+            child.collect_binding_updates(updates);
+        }
+        for named in &self.named {
+            named.node.collect_binding_updates(updates);
+        }
+    }
+
     /// Add a reactive binding.
     #[must_use]
     pub fn with_binding(mut self, binding: ReactiveBinding<R>) -> Self {

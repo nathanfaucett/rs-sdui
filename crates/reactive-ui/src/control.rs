@@ -160,10 +160,15 @@ impl NodeUpdater for ShowUpdater {
                 inner: Arc::clone(&self.inner),
                 branch: branch_updater,
             }));
-            return NodeUpdate::Replaced(vec![ComponentMessage::ReplaceSubtree {
+            // The branch that mounts now reads `@path` props, so its values
+            // reach the renderer data model before the component list that
+            // mounts it.
+            let mut messages = branch.binding_updates();
+            messages.push(ComponentMessage::ReplaceSubtree {
                 component_id: assignment.render_id,
                 node: branch.to_data(),
-            }]);
+            });
+            return NodeUpdate::Replaced(messages);
         }
         self.branch.as_ref().map_or(NodeUpdate::Quiet, |updater| {
             updater.update(node, assignment)
@@ -334,10 +339,12 @@ impl ComponentBuilder for ShowBuilder {
         let Some(branch) = swap_branch(&state.inner, None) else {
             return Vec::new();
         };
-        vec![ComponentMessage::ReplaceSubtree {
+        let mut messages = branch.binding_updates();
+        messages.push(ComponentMessage::ReplaceSubtree {
             component_id: assignment.render_id,
             node: branch.to_data(),
-        }]
+        });
+        messages
     }
 
     fn root(&self, state: &Self::State) -> Option<ComponentNode> {
@@ -466,6 +473,9 @@ impl NodeUpdater for ForUpdater {
             rows.iter().map(|row| row.node.clone()).collect()
         };
         let mut messages = Vec::new();
+        // A row that mounts now reads `@path` props, so its values reach the
+        // renderer data model before the component list that mounts it.
+        let mut mounted_data = Vec::new();
 
         // The keys and the container's live children are aligned. Both lists are
         // changed together, so the renderer's child list and the local key list
@@ -503,6 +513,7 @@ impl NodeUpdater for ForUpdater {
                     };
                     rows.insert(index, row.clone());
                     children.insert(index, row.node.clone());
+                    mounted_data.extend(row.node.binding_updates());
                     messages.push(ComponentMessage::AddChild {
                         parent_id: assignment.render_id,
                         child: row.node.to_data(),
@@ -522,9 +533,13 @@ impl NodeUpdater for ForUpdater {
         if messages.is_empty() {
             NodeUpdate::Quiet
         } else {
+            // The mounted rows seed their data first, then the child list that
+            // reads it arrives.
+            let mut output = mounted_data;
+            output.extend(messages);
             // Add, move, and remove all reassign the row list in the renderer,
             // so rows are walked in the next pass with the fresh assignment.
-            NodeUpdate::Replaced(messages)
+            NodeUpdate::Replaced(output)
         }
     }
 }
